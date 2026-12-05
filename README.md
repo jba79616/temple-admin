@@ -34,12 +34,23 @@ cd backend && ./mvnw spring-boot:run
 
 開 http://localhost:8080 ，預設帳號 `admin` / `admin123`（第一次啟動時建立，請登入後到「使用者」重設密碼）。
 
-8080 被別的程式占用時（例如 OrbStack）改用 `PORT=18080 ./mvnw spring-boot:run`，前端開發模式用 `API_PORT=18080 npm run dev` 把代理指到同一個 port。
+### 本機設定（`.env`）
+
+要改 port 等設定時，把 `.env.example` 複製成 repo 根目錄的 `.env`（不進 git）再改。後端和前端 Vite dev server 都讀這一個檔，例如 8080 被別的程式占用時（例如 OrbStack）：
+
+```bash
+cp .env.example .env
+# 編輯 .env：
+PORT=18080                # 後端 port；npm run dev 的 /api 代理也跟著轉到這裡
+SERVER_ADDRESS=127.0.0.1  # 只綁本機
+```
+
+之後照常 `./mvnw spring-boot:run`、`npm run dev`，不用在指令前加環境變數。沒有 `.env` 時一切用預設值（後端 8080、Vite 5173）。同名環境變數比 `.env` 優先，例如 `PORT=9000 ./mvnw spring-boot:run` 臨時改 port（要讓 Vite 也跟著，同一個 shell 裡 `PORT=9000 npm run dev`）。
 
 ### 前端開發模式
 
 ```bash
-cd frontend && npm run dev   # http://localhost:5173，/api 代理到 8080（或 API_PORT 指定的 port）
+cd frontend && npm run dev   # http://localhost:5173（VITE_PORT），/api 代理到後端的 PORT（預設 8080）
 ```
 
 ## 測試
@@ -54,11 +65,15 @@ cd frontend && npm run build  # 含 tsc 型別檢查
 
 ## 環境變數
 
+以下變數都可以用環境變數設定，也可以寫在 repo 根目錄的 `.env`（見上方「本機設定」；環境變數優先）。
+
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
 | `DB_URL` | `jdbc:postgresql://localhost:55432/temple` | 資料庫連線 |
 | `DB_USER` / `DB_PASSWORD` | `temple` / `temple` | 資料庫帳密 |
-| `PORT` | `8080` | HTTP port |
+| `PORT` | `8080` | 後端 HTTP port；Vite dev server 的 `/api` 代理也轉到這個 port |
+| `SERVER_ADDRESS` | （所有介面） | 後端綁定的位址，設 `127.0.0.1` 只允許本機連線 |
+| `VITE_PORT` | `5173` | Vite dev server 自己的 port（只有 `npm run dev` 用），不能和 `PORT` 相同 |
 | `TEMPLE_ADMIN_USERNAME` / `TEMPLE_ADMIN_PASSWORD` | `admin` / `admin123` | 使用者表為空時建立的管理員 |
 | `TEMPLE_PDF_CHANNELS` | `chrome,msedge` | 轉 PDF 用的瀏覽器，依序嘗試機器上已安裝的 Chrome、Edge；都沒有時「下載 PDF」會提示改用瀏覽器列印 |
 
