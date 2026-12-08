@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# 整個系統一個映像：Node 22 建前端 → JDK 25 + Maven wrapper 打包 jar → JRE 25 執行。
+# PDF 用 Playwright 自己的 Chromium（Linux arm64 沒有 Google Chrome），TEMPLE_PDF_CHANNELS=chromium。
+
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY frontend/ ./
+# vite.config.ts 的 outDir 是 ../backend/src/main/resources/static
+RUN npm run build
+
+FROM eclipse-temurin:25-jdk-noble AS backend
+WORKDIR /src/backend
+COPY backend/mvnw backend/pom.xml ./
+COPY backend/.mvn .mvn
+RUN --mount=type=cache,target=/root/.m2 \
+    ./mvnw -B -q dependency:go-offline \
+ && ./mvnw -B -q dependency:copy-dependencies -DincludeScope=runtime \
+      -DincludeGroupIds=com.microsoft.playwright,com.google.code.gson,org.java-websocket,org.jspecify \
+      -DoutputDirectory=/playwright-lib
+COPY backend/src src
+COPY --from=frontend /src/backend/src/main/resources/static src/main/resources/static
+RUN --mount=type=cache,target=/root/.m2 \
+    ./mvnw -B -q -Dmaven.test.skip=true package \
+ && java -Djarmode=tools -jar target/temple-admin-*.jar extract --layers --launcher --destination /app
+
+FROM eclipse-temurin:25-jre-noble
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    TZ=Asia/Taipei \
+    PORT=8080 \
+    TEMPLE_PDF_CHANNELS=chromium
+# 這層只跟著 pom 的 Playwright 版本變：Chromium 與它的系統套件、中文字型（Noto Sans TC 等）。
+# libatomic1 給 Playwright driver 內附的 node（安裝和執行時都要）。
+COPY --from=backend /playwright-lib /tmp/playwright-lib
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 fonts-noto-cjk \
+ && java -cp '/tmp/playwright-lib/*' com.microsoft.playwright.CLI install --with-deps --no-shell chromium \
+ && rm -rf /var/lib/apt/lists/* /tmp/playwright-lib \
+ && useradd --system --create-home --uid 10001 temple
+WORKDIR /app
+COPY --from=backend /app/dependencies/ ./
+COPY --from=backend /app/spring-boot-loader/ ./
+COPY --from=backend /app/snapshot-dependencies/ ./
+COPY --from=backend /app/application/ ./
+USER temple
+EXPOSE 8080
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

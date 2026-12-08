@@ -1,3 +1,7 @@
+# docker compose up -d --build：資料庫 + 後端（含前端）一起跑。port 由 repo 根目錄的 .env 決定（範本 .env.example）。
+# 專案名固定，volume 一律是 temple-admin_temple_pg_data，不會因為目錄名不同而另建一個空的資料庫。
+name: temple-admin
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -14,6 +18,41 @@ services:
       - "127.0.0.1:55432:5432"
     volumes:
       - temple_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "temple", "-d", "temple", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    build: .
+    image: temple-admin:latest
+    container_name: temple-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/temple
+      DB_USER: temple
+      DB_PASSWORD: temple
+      # 容器裡固定聽 8080、所有介面；對外開哪個 port、綁哪個位址由下面 ports 決定。
+      PORT: "8080"
+      SERVER_ADDRESS: ""
+      TEMPLE_PDF_CHANNELS: chromium
+      TEMPLE_ADMIN_USERNAME: ${TEMPLE_ADMIN_USERNAME:-admin}
+      TEMPLE_ADMIN_PASSWORD: ${TEMPLE_ADMIN_PASSWORD:-admin123}
+    ports:
+      # .env 的 PORT（預設 8080）；SERVER_ADDRESS 沒設時只綁 127.0.0.1，要讓區網連設 0.0.0.0。
+      - "${SERVER_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    # Chromium 轉 PDF 用 /dev/shm，Docker 預設 64MB 太小。
+    shm_size: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
 volumes:
   temple_pg_data:

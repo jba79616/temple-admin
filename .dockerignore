@@ -1,0 +1,15 @@
+# 只送建置需要的原始碼進 build context
+.git
+.env
+.env.*
+**/.DS_Store
+docs/
+*.md
+
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+backend/target/
+backend/src/main/resources/static/
+**/.idea/
+**/*.iml

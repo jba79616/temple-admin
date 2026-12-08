@@ -11,19 +11,42 @@
 | 後端 | Spring Boot 4.1、Java 25、Spring Data JPA、Flyway、Spring Security（session 登入） |
 | 資料庫 | PostgreSQL 16 |
 | 前端 | React 19、Vite 7、TypeScript、react-router 7 |
-| 部署 | 前端 build 進 `backend/src/main/resources/static/`，整個系統是一個 jar |
+| 部署 | 前端 build 進 `backend/src/main/resources/static/`，整個系統是一個 jar；`docker compose` 把它和 PostgreSQL 一起跑 |
 
 ## 需求
 
-- Java 25（本機用 sdkman：`sdk install java 25.0.3-tem`）
-- Node.js 22
-- Docker（跑 PostgreSQL 與整合測試）
+- Docker（跑整個系統、PostgreSQL 與整合測試）
+- 只有不透過 Docker 開發時才需要：Java 25（本機用 sdkman：`sdk install java 25.0.3-tem`）、Node.js 22
 
-## 本機啟動
+## 用 Docker 啟動（平常使用）
 
 ```bash
-# 1. 資料庫（port 55432，帳密 temple/temple）
-docker compose up -d
+cp .env.example .env     # 選用：改 port 等設定，見下方「本機設定」
+docker compose up -d --build
+```
+
+- 會起兩個容器：`temple-postgres`（PostgreSQL 16，資料在 volume `temple-admin_temple_pg_data`）和 `temple-backend`（後端＋前端，映像 `temple-admin:latest`，`Dockerfile` 多階段建置：Node 22 建前端 → Maven 打包 → JRE 25 執行）。
+- 開 http://localhost:8080 （`.env` 的 `PORT`），預設帳號 `admin` / `admin123`（第一次啟動時建立，請登入後到「使用者」重設密碼）。Flyway 會自動建表與 migrate。
+- 對外的 port 只綁 `127.0.0.1`；要讓區網連線，在 `.env` 設 `SERVER_ADDRESS=0.0.0.0`。
+- 兩個容器都是 `restart: unless-stopped`：Docker 開著就會自己起來、掛掉會自動重啟；用 `docker compose stop` 停掉的不會自己起。
+- 「下載 PDF」在容器裡用 Playwright 內附的 Chromium（`TEMPLE_PDF_CHANNELS=chromium`），映像已裝好 Chromium 與中文字型。
+
+常用指令（都在 repo 根目錄跑）：
+
+```bash
+docker compose logs -f backend      # 看後端 log
+docker compose ps                   # 狀態
+docker compose up -d --build        # 改了程式（前端或後端）後重建並換掉後端容器，資料庫不受影響
+docker compose stop                 # 停止（容器與資料都保留）
+docker compose down                 # 刪除容器但保留資料 volume；不要加 -v，-v 會刪掉資料庫
+```
+
+## 本機開發（不用 Docker 跑後端）
+
+```bash
+# 1. 只起資料庫（port 55432，帳密 temple/temple）；Docker 版後端有在跑的話先停掉，避免搶同一個 port
+docker compose up -d postgres
+docker compose stop backend
 
 # 2. 前端 build 進後端 static
 cd frontend && npm install && npm run build && cd ..
@@ -32,20 +55,22 @@ cd frontend && npm install && npm run build && cd ..
 cd backend && ./mvnw spring-boot:run
 ```
 
-開 http://localhost:8080 ，預設帳號 `admin` / `admin123`（第一次啟動時建立，請登入後到「使用者」重設密碼）。
+開 http://localhost:8080 。PDF 用機器上裝的 Chrome / Edge。
 
 ### 本機設定（`.env`）
 
-要改 port 等設定時，把 `.env.example` 複製成 repo 根目錄的 `.env`（不進 git）再改。後端和前端 Vite dev server 都讀這一個檔，例如 8080 被別的程式占用時（例如 OrbStack）：
+要改 port 等設定時，把 `.env.example` 複製成 repo 根目錄的 `.env`（不進 git）再改。後端、前端 Vite dev server 和 `docker compose` 都讀這一個檔，例如 8080 被別的程式占用時：
 
 ```bash
 cp .env.example .env
 # 編輯 .env：
-PORT=18080                # 後端 port；npm run dev 的 /api 代理也跟著轉到這裡
+PORT=18080                # 後端 port；npm run dev 的 /api 代理、docker compose 對外的 port 也跟著
 SERVER_ADDRESS=127.0.0.1  # 只綁本機
 ```
 
-之後照常 `./mvnw spring-boot:run`、`npm run dev`，不用在指令前加環境變數。沒有 `.env` 時一切用預設值（後端 8080、Vite 5173）。同名環境變數比 `.env` 優先，例如 `PORT=9000 ./mvnw spring-boot:run` 臨時改 port（要讓 Vite 也跟著，同一個 shell 裡 `PORT=9000 npm run dev`）。
+之後照常 `docker compose up -d`，或 `./mvnw spring-boot:run`、`npm run dev`，不用在指令前加環境變數。沒有 `.env` 時一切用預設值（後端 8080、Vite 5173）。同名環境變數比 `.env` 優先，例如 `PORT=9000 ./mvnw spring-boot:run` 臨時改 port（要讓 Vite 也跟著，同一個 shell 裡 `PORT=9000 npm run dev`）。
+
+`SERVER_ADDRESS` 沒設時：本機直接跑的後端聽所有介面；`docker compose` 只綁 `127.0.0.1`。
 
 ### 前端開發模式
 
@@ -69,17 +94,21 @@ cd frontend && npm run build  # 含 tsc 型別檢查
 
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
-| `DB_URL` | `jdbc:postgresql://localhost:55432/temple` | 資料庫連線 |
+| `DB_URL` | `jdbc:postgresql://localhost:55432/temple` | 資料庫連線（Docker 版固定連 `postgres:5432`） |
 | `DB_USER` / `DB_PASSWORD` | `temple` / `temple` | 資料庫帳密 |
-| `PORT` | `8080` | 後端 HTTP port；Vite dev server 的 `/api` 代理也轉到這個 port |
-| `SERVER_ADDRESS` | （所有介面） | 後端綁定的位址，設 `127.0.0.1` 只允許本機連線 |
+| `PORT` | `8080` | 後端 HTTP port；Vite dev server 的 `/api` 代理也轉到這個 port；Docker 版是對外發布的 host port |
+| `SERVER_ADDRESS` | 本機：所有介面；Docker：`127.0.0.1` | 後端綁定的位址（Docker 版是 host port 綁的位址），設 `127.0.0.1` 只允許本機連線、`0.0.0.0` 開放區網 |
 | `VITE_PORT` | `5173` | Vite dev server 自己的 port（只有 `npm run dev` 用），不能和 `PORT` 相同 |
 | `TEMPLE_ADMIN_USERNAME` / `TEMPLE_ADMIN_PASSWORD` | `admin` / `admin123` | 使用者表為空時建立的管理員 |
-| `TEMPLE_PDF_CHANNELS` | `chrome,msedge` | 轉 PDF 用的瀏覽器，依序嘗試機器上已安裝的 Chrome、Edge；都沒有時「下載 PDF」會提示改用瀏覽器列印 |
+| `TEMPLE_PDF_CHANNELS` | `chrome,msedge`（Docker：`chromium`） | 轉 PDF 用的瀏覽器（Playwright channel），依序嘗試機器上已安裝的 Chrome、Edge；`chromium` 是 Playwright 內附的 Chromium（映像裡已裝）。都沒有時「下載 PDF」會提示改用瀏覽器列印 |
 
 資料庫時區請設為 `Asia/Taipei`（`docker-compose.yml` 已設定），應用層所有日期一律由程式指定，不依賴資料庫預設。
 
 ## 打包部署
+
+用 Docker（建議）：`docker compose up -d --build`，映像建置不需要本機有 Java 或 Node。
+
+不用 Docker：
 
 ```bash
 cd frontend && npm run build && cd ../backend && ./mvnw -DskipTests package
