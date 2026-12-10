@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CITIES, DISTRICTS, districtsOf, postalCode, postalCodeHint, postalCodeOfAddress, splitAddress } from './taiwan'
+import { CITIES, DISTRICTS, districtsOf, exactRegion, postalCode, postalCodeHint, postalCodeOfAddress, regionOptions, regionText, splitAddress } from './taiwan'
 
 describe('taiwan districts', () => {
   it('covers all 22 cities and 368 townships', () => {
@@ -44,5 +44,50 @@ describe('city and district fields', () => {
     expect(postalCodeHint('臺北市', '大同區')).toBe('郵遞區號 103')
     expect(postalCodeHint('臺北市', '不存在區')).toBe('查無郵遞區號，請確認鄉鎮市區名稱')
     expect(postalCodeHint(null, '大同區')).toBe('查無郵遞區號，請確認鄉鎮市區名稱')
+  })
+})
+
+describe('region autocomplete', () => {
+  const labels = (q: string, limit?: number) => regionOptions(q, limit).map((o) => o.label)
+
+  it('lists city + township pairs after one character, townships starting with it first', () => {
+    expect(labels('元')[0]).toBe('雲林縣 元長鄉 655')
+    expect(labels('長').slice(0, 2)).toEqual(['屏東縣 長治鄉 908', '臺東縣 長濱鄉 962'])
+    expect(labels('長')).toContain('雲林縣 元長鄉 655')
+    expect(labels('元長')).toEqual(['雲林縣 元長鄉 655'])
+    expect(regionOptions('元長')[0]).toEqual({ city: '雲林縣', district: '元長鄉', postalCode: '655', label: '雲林縣 元長鄉 655' })
+  })
+
+  it('offers the city alone first when a city is typed, then its townships', () => {
+    const options = regionOptions('雲林')
+    expect(options[0]).toEqual({ city: '雲林縣', district: null, label: '雲林縣' })
+    expect(options.slice(1, 3).map((o) => o.label)).toEqual(['雲林縣 斗南鎮 630', '雲林縣 大埤鄉 631'])
+  })
+
+  it('treats 台 as 臺, ignores spaces, and matches city+township typed together or the postal code', () => {
+    expect(labels('台西')[0]).toBe('雲林縣 臺西鄉 636')
+    expect(labels('台西')).toContain('臺中市 西區 403') // 依序出現的排在最後
+    expect(labels('台北市')[0]).toBe('臺北市')
+    expect(labels('臺東 長濱')).toEqual(['臺東縣 長濱鄉 962'])
+    expect(labels('雲林元長')).toEqual(['雲林縣 元長鄉 655'])
+    expect(labels('655')).toEqual(['雲林縣 元長鄉 655'])
+    expect(labels('中正')).toEqual(['臺北市 中正區 100', '基隆市 中正區 202'])
+  })
+
+  it('returns nothing for blank or unknown text and respects the limit', () => {
+    expect(regionOptions('  ')).toEqual([])
+    expect(regionOptions('火星')).toEqual([])
+    expect(regionOptions('區', 5)).toHaveLength(5)
+  })
+
+  it('shows and resolves the field text', () => {
+    expect(regionText('雲林縣', '元長鄉')).toBe('雲林縣 元長鄉')
+    expect(regionText('雲林縣', null)).toBe('雲林縣')
+    expect(regionText(null, null)).toBe('')
+    expect(exactRegion('台北市 大同區')).toMatchObject({ city: '臺北市', district: '大同區' })
+    expect(exactRegion('雲林縣元長鄉655')).toMatchObject({ city: '雲林縣', district: '元長鄉' })
+    expect(exactRegion('雲林縣')).toMatchObject({ city: '雲林縣', district: null })
+    expect(exactRegion('元長')).toBeUndefined()
+    expect(exactRegion('')).toBeUndefined()
   })
 })

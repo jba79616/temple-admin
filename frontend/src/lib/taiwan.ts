@@ -99,3 +99,73 @@ export function postalCodeHint(city: string | null | undefined, district: string
   const code = postalCode(city, district)
   return code ? `郵遞區號 ${code}` : '查無郵遞區號，請確認鄉鎮市區名稱'
 }
+
+/** 地區自動補完的一個選項：只有縣市（district 為 null）或縣市＋鄉鎮市區。 */
+export interface RegionOption {
+  city: string
+  district: string | null
+  postalCode?: string
+  /** 選項顯示的文字，例如「雲林縣 元長鄉 655」 */
+  label: string
+}
+
+const REGIONS: RegionOption[] = Object.entries(TOWNSHIPS).flatMap(([city, line]) => [
+  { city, district: null, label: city },
+  ...parse(line).map((d) => ({ city, district: d.name, postalCode: d.postalCode, label: `${city} ${d.name} ${d.postalCode}` })),
+])
+
+const compact = (s: string) => normalize(s).replace(/[\s　]+/g, '')
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  let at = 0
+  for (const ch of needle) {
+    at = haystack.indexOf(ch, at)
+    if (at < 0) return false
+    at += 1
+  }
+  return true
+}
+
+/** 數字越小越前面；undefined 表示不符合。 */
+function regionRank(option: RegionOption, q: string): number | undefined {
+  const full = option.city + (option.district ?? '')
+  if (/^\d+$/.test(q)) return option.postalCode?.startsWith(q) ? 0 : undefined
+  if (option.district === null) {
+    if (option.city.startsWith(q)) return 0
+    if (option.city.includes(q)) return 3
+    return undefined
+  }
+  if (option.district.startsWith(q)) return 0
+  if (full.startsWith(q)) return 1
+  if (option.district.includes(q)) return 2
+  if (full.includes(q)) return 3
+  if (q.length > 1 && isSubsequence(q, full)) return 4
+  return undefined
+}
+
+/**
+ * 打一兩個字就列出符合的「縣市＋鄉鎮市區」（「台」視同「臺」，也可打郵遞區號）：鄉鎮市區開頭符合的最前，
+ * 再來是縣市開頭（打縣市時縣市本身排第一，可以只選縣市）、名稱中間含這些字的，最後是依序出現這些字的（例如「雲林元長」）。
+ */
+export function regionOptions(query: string, limit = 20): RegionOption[] {
+  const q = compact(query)
+  if (!q) return []
+  return REGIONS
+    .map((option, index) => ({ option, index, rank: regionRank(option, q) }))
+    .filter((r): r is { option: RegionOption; index: number; rank: number } => r.rank !== undefined)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .slice(0, limit)
+    .map((r) => r.option)
+}
+
+/** 欄位上顯示的文字：「雲林縣 元長鄉」、只有縣市時「雲林縣」。 */
+export function regionText(city: string | null | undefined, district: string | null | undefined): string {
+  return [city, district].filter(Boolean).join(' ')
+}
+
+/** 打完沒從清單選、直接離開欄位時：完全對得上某個選項（不管空白、台臺、有沒有帶郵遞區號）才採用。 */
+export function exactRegion(text: string): RegionOption | undefined {
+  const q = compact(text).replace(/\d+$/, '')
+  if (!q) return undefined
+  return REGIONS.find((o) => o.city + (o.district ?? '') === q)
+}

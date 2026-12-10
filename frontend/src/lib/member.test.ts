@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HouseholdDetail, HouseholdSummary, MemberView } from '../api/types'
-import { birthPreview, hasInvalidGanzhi, isMemberDirty, isMemberSavable, moveConfirmText, moveTargets, otherMembers, savedMemberMessage, toMemberInput, withBirthMonth, zodiacOf } from './member'
+import { birthPreview, ganzhiOptions, ganzhiRocYears, hasInvalidGanzhi, HOUR_CHOICES, hourRange, parseHour, isMemberDirty, isMemberSavable, moveConfirmText, moveTargets, otherMembers, savedMemberMessage, toMemberInput, withBirthMonth, zodiacOf } from './member'
 
 const member = (over: Partial<MemberView> = {}): MemberView => ({
   id: 1, householdId: 10, name: '王小明', gender: 'M', head: false, sortOrder: 1, city: null, district: null, address: null, phone: null,
@@ -82,5 +82,61 @@ describe('member delete and move', () => {
 
   it('confirms the move with the target household', () => {
     expect(moveConfirmText(member(), summary(11, null))).toBe('把 王小明 移到戶 111 ？今年已安的燈會跟著過去，歷年紀錄保留。')
+  })
+})
+
+describe('hour of birth typed on the keyboard', () => {
+  it('accepts the earthly branch with or without 時, and blank or 吉 for unknown', () => {
+    expect(parseHour('子')).toBe('子')
+    expect(parseHour(' 亥時 ')).toBe('亥')
+    expect(parseHour('')).toBeNull()
+    expect(parseHour('吉')).toBeNull()
+    expect(parseHour('吉時')).toBeNull()
+  })
+
+  it('turns a clock hour into the branch, 23 and 0 both being 子', () => {
+    expect(['23', '0', '00:30'].map(parseHour)).toEqual(['子', '子', '子'])
+    expect(['1', '2', '3', '5:30', '13', '13點', '22'].map(parseHour)).toEqual(['丑', '丑', '寅', '卯', '未', '未', '亥'])
+  })
+
+  it('rejects what it cannot read', () => {
+    expect(parseHour('24')).toBeUndefined()
+    expect(parseHour('甲')).toBeUndefined()
+    expect(parseHour('子丑')).toBeUndefined()
+    expect(parseHour('ㄗ')).toBeUndefined()
+  })
+
+  it('shows the clock range of a branch', () => {
+    expect(hourRange('子')).toBe('23–1 點')
+    expect(hourRange('丑')).toBe('1–3 點')
+    expect(hourRange('亥')).toBe('21–23 點')
+    expect(hourRange('甲')).toBe('')
+  })
+})
+
+describe('ganzhi dropdown', () => {
+  it('lists the six years of a stem or the five of a branch in sexagenary order', () => {
+    expect(ganzhiOptions('甲')).toEqual(['甲子', '甲戌', '甲申', '甲午', '甲辰', '甲寅'])
+    expect(ganzhiOptions('子')).toEqual(['甲子', '丙子', '戊子', '庚子', '壬子'])
+    expect(ganzhiOptions(' 癸 ')).toHaveLength(6)
+  })
+
+  it('two characters match exactly, and nonsense or blank lists nothing', () => {
+    expect(ganzhiOptions('丙午')).toEqual(['丙午'])
+    expect(ganzhiOptions('甲丑')).toEqual([])
+    expect(ganzhiOptions('天')).toEqual([])
+    expect(ganzhiOptions('')).toEqual([])
+  })
+
+  it('shows the two latest ROC years of that ganzhi', () => {
+    expect(ganzhiRocYears('甲子', 2026)).toBe('民國 73、13 年')
+    expect(ganzhiRocYears('丙午', 2026)).toBe('民國 115、55 年')
+    expect(ganzhiRocYears('丁未', 2026)).toBe('民國 56 年')
+    expect(ganzhiRocYears('甲丑', 2026)).toBe('')
+  })
+
+  it('offers all twelve hours plus 吉', () => {
+    expect(HOUR_CHOICES).toHaveLength(13)
+    expect(HOUR_CHOICES.at(-1)).toBeNull()
   })
 })
