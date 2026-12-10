@@ -8,19 +8,38 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * 搜尋參數：{@code q} 是去頭尾空白的原字串（比戶號），{@code pattern} 是 {@code SearchText.likePattern(q)}
+ * （比姓名、電話、地址；「台」視同「臺」），{@code addr} 是 false 時不比地址（只打數字時是要找戶號或電話，
+ * 不該被門牌號碼帶出一堆戶；見 {@code SearchText.matchesAddress}）。地址比的是縣市＋鄉鎮市區＋街路門牌接起來的整串；
+ * 成員地址空白時沿用戶的，所以成員比的是 {@code Member.printCityDistrict() + printAddress()} 那一串。
+ */
 public interface HouseholdRepository extends JpaRepository<Household, Long> {
 
-    @Query("""
-        select distinct h from Household h
-        left join Member m on m.household = h and m.deletedAt is null
-        where :q = ''
-           or cast(h.householdNumber as string) = :q
-           or h.phone like concat('%', :q, '%')
-           or m.name like concat('%', :q, '%')
-           or m.phone like concat('%', :q, '%')
-        order by h.householdNumber
-        """)
-    List<Household> search(@Param("q") String q, Pageable pageable);
+    String HOUSEHOLD_ADDRESS = " replace(concat(coalesce(h.city, ''), coalesce(h.district, ''), coalesce(h.address, '')), '台', '臺') ";
+
+    String MEMBER_ADDRESS = " replace(concat("
+        + "case when m.city is null and m.district is null then concat(coalesce(h.city, ''), coalesce(h.district, '')) "
+        + "else concat(coalesce(m.city, ''), coalesce(m.district, '')) end, "
+        + "coalesce(m.address, h.address, '')), '台', '臺') ";
+
+    String LIKE = " like :pattern escape '!' ";
+
+    /** 戶號完全相同的排最前（打戶號按 Enter 開第一筆），其餘照戶號。 */
+    String NUMBER_FIRST = " order by case when cast(h.householdNumber as string) = :q then 0 else 1 end, h.householdNumber";
+
+    String MEMBER_MATCH = "replace(m.name, '台', '臺')" + LIKE
+        + " or m.phone" + LIKE
+        + " or (:addr = true and" + MEMBER_ADDRESS + LIKE + ")";
+
+    String HOUSEHOLD_FILTER = " (:q = ''"
+        + " or cast(h.householdNumber as string) = :q"
+        + " or h.phone" + LIKE
+        + " or (:addr = true and" + HOUSEHOLD_ADDRESS + LIKE + ")"
+        + " or exists (select m.id from Member m where m.household = h and m.deletedAt is null and (" + MEMBER_MATCH + ")))";
+
+    @Query("select h from Household h where" + HOUSEHOLD_FILTER + NUMBER_FIRST)
+    List<Household> search(@Param("q") String q, @Param("pattern") String pattern, @Param("addr") boolean addr, Pageable pageable);
 
     List<Household> findByLegacyIdIsNotNull();
 
@@ -28,4 +47,14 @@ public interface HouseholdRepository extends JpaRepository<Household, Long> {
 
     @Query(value = "select h from Household h order by h.householdNumber", countQuery = "select count(h) from Household h")
     Page<Household> pageAll(Pageable pageable);
+
+    String REGISTRY_HOUSEHOLD_FILTER = " where (:lit = false or exists (select r.id from AnnualLightRecord r"
+        + " where r.household = h and r.year = :year and r.active = true and r.member.deletedAt is null))"
+        + " and" + HOUSEHOLD_FILTER;
+
+    /** 戶籍清單的戶檢視：lit 只列該年有燈的戶；q 比戶號、電話、地址與任一在籍成員的姓名、電話、地址。 */
+    @Query(value = "select h from Household h " + REGISTRY_HOUSEHOLD_FILTER + NUMBER_FIRST,
+           countQuery = "select count(h) from Household h " + REGISTRY_HOUSEHOLD_FILTER)
+    Page<Household> pageRegistry(@Param("lit") boolean lit, @Param("year") int year, @Param("q") String q,
+                                 @Param("pattern") String pattern, @Param("addr") boolean addr, Pageable pageable);
 }

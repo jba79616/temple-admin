@@ -67,13 +67,67 @@ class HouseholdServiceTest {
         assertThat(service.search("林美玉")).extracting(HouseholdSummary::id).contains(h.getId());
         assertThat(service.search("志偉")).extracting(HouseholdSummary::id).contains(h.getId());
         assertThat(service.search("0912-345")).extracting(HouseholdSummary::id).contains(h.getId());
-        assertThat(service.search(String.valueOf(h.getHouseholdNumber()))).extracting(HouseholdSummary::id).containsExactly(h.getId());
+        assertThat(service.search(String.valueOf(h.getHouseholdNumber())).get(0).id()).isEqualTo(h.getId());
         assertThat(service.search("不存在的人")).isEmpty();
 
         HouseholdSummary summary = service.search("林美玉").stream().filter(s -> s.id().equals(h.getId())).findFirst().orElseThrow();
         assertThat(summary.headName()).isEqualTo("林美玉");
         assertThat(summary.memberCount()).isEqualTo(2);
         assertThat(summary.cityDistrict()).isEqualTo("新北市蘆洲區");
+    }
+
+    @Test
+    void searchMatchesHouseholdAndMemberAddressFragmentsTreatingTaiAsTai() {
+        Household h = service.create(new HouseholdInput("雲林縣", "元長鄉", "搜址村3鄰搜庄88號", null, null, null,
+            member("搜址戶長", null)), admin);
+        Member away = service.addMember(h.getId(), new MemberInput("搜址在外", "M", "台北市", "大同區", "搜外街5號", null,
+            null, null, null, null, null, null), admin);
+        Household other = service.create(new HouseholdInput("臺中市", "西區", "搜址巷9號", null, null, null, member("搜址別戶", null)), admin);
+
+        assertThat(service.search("搜庄88")).extracting(HouseholdSummary::id).containsExactly(h.getId());
+        assertThat(service.search("元長鄉搜址村")).extracting(HouseholdSummary::id).containsExactly(h.getId());
+        assertThat(service.search("搜址村 88")).extracting(HouseholdSummary::id).containsExactly(h.getId());
+        assertThat(service.search("台中市西區搜址")).extracting(HouseholdSummary::id).containsExactly(other.getId());
+
+        HouseholdSummary byHouseholdAddress = service.search("搜庄88").get(0);
+        assertThat(byHouseholdAddress.address()).isEqualTo("搜址村3鄰搜庄88號");
+        assertThat(byHouseholdAddress.cityDistrict()).isEqualTo("雲林縣元長鄉");
+        assertThat(byHouseholdAddress.matchNote()).isNull();
+
+        // 成員自己的地址：存的是「台北市」，打「臺北」或「台北」都找得到，結果列說明是哪位成員
+        for (String q : List.of("臺北市大同區搜外", "台北市大同區搜外", "搜外街5")) {
+            List<HouseholdSummary> found = service.search(q);
+            assertThat(found).extracting(HouseholdSummary::id).containsExactly(h.getId());
+            assertThat(found.get(0).matchNote()).isEqualTo("成員 搜址在外住 台北市大同區搜外街5號");
+        }
+        assertThat(service.search("搜址在外").get(0).matchNote()).isEqualTo("成員 搜址在外");
+        assertThat(service.search("搜址戶長").get(0).matchNote()).isNull();
+
+        // 成員地址空白時沿用戶的；刪除的成員不算
+        service.updateMember(away.getId(), new MemberInput("搜址在外", "M", null, null, null, null,
+            null, null, null, null, null, null), admin);
+        assertThat(service.search("搜外街")).isEmpty();
+        assertThat(service.search("100%")).isEmpty();
+    }
+
+    @Test
+    void createsAWholeHouseholdWithSeveralMembersInOneSave() {
+        Household h = service.create(new HouseholdInput("新北市", "新莊區", "多成員路1號", null, null, null,
+            member("多成員甲", null), null, List.of(member("多成員乙", "0911"), member("多成員丙", null))), admin);
+
+        var detail = service.detail(h.getId(), null);
+        assertThat(detail.members()).extracting(HouseholdDtos.MemberView::name).containsExactly("多成員甲", "多成員乙", "多成員丙");
+        assertThat(detail.members()).extracting(HouseholdDtos.MemberView::head).containsExactly(true, false, false);
+        assertThat(detail.members()).extracting(HouseholdDtos.MemberView::sortOrder).containsExactly(1, 2, 3);
+        assertThat(auditLogs.findAll()).filteredOn(a -> "members".equals(a.getTableName()) && "INSERT".equals(a.getAction()))
+            .extracting(AuditLog::getRowId).contains(detail.members().get(1).id(), detail.members().get(2).id());
+
+        // 任何一位不合規定就整戶都不建
+        long before = service.search("多成員壞").size();
+        MemberInput bad = new MemberInput("多成員壞乙", "M", null, null, null, null, "甲子", 13, null, null, null, null);
+        assertThatThrownBy(() -> service.create(new HouseholdInput(null, null, null, null, null, null,
+            member("多成員壞甲", null), null, List.of(bad)), admin)).hasMessage("月份必須是 1 到 12");
+        assertThat(service.search("多成員壞")).hasSize((int) before);
     }
 
     @Test

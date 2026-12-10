@@ -20,13 +20,15 @@ public class RegistryController {
 
     @GetMapping("/members")
     public PageView<MemberRow> members(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
-                                       @RequestParam(defaultValue = "false") boolean lit, @RequestParam(required = false) Integer year) {
-        return service.members(page, size, lit, year);
+                                       @RequestParam(defaultValue = "false") boolean lit, @RequestParam(required = false) Integer year,
+                                       @RequestParam(defaultValue = "") String q) {
+        return service.members(page, size, lit, year, q);
     }
 
     @GetMapping("/households")
     public PageView<HouseholdRow> households(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
-                                             @RequestParam(defaultValue = "false") boolean lit, @RequestParam(required = false) Integer year) {
-        return service.households(page, size, lit, year);
+                                             @RequestParam(defaultValue = "false") boolean lit, @RequestParam(required = false) Integer year,
+                                             @RequestParam(defaultValue = "") String q) {
+        return service.households(page, size, lit, year, q);
     }
 }

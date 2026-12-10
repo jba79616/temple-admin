@@ -3,12 +3,14 @@ package tw.temple.admin.household;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tw.temple.admin.audit.AuditService;
 import tw.temple.admin.calendar.Ganzhi;
 import tw.temple.admin.common.ApiException;
+import tw.temple.admin.common.SearchText;
 import tw.temple.admin.config.TempleClock;
 import tw.temple.admin.household.HouseholdDtos.DeletedMemberView;
 import tw.temple.admin.household.HouseholdDtos.HouseholdDetail;
@@ -46,13 +48,47 @@ public class HouseholdService {
         this.clock = clock;
     }
 
+    /** 戶號、電話、姓名或地址片段（戶地址與成員自己的地址都比；「台」視同「臺」）。 */
     @Transactional(readOnly = true)
     public List<HouseholdSummary> search(String q) {
         int year = config.currentYear();
         String query = q == null ? "" : q.trim();
-        return households.search(query, PageRequest.of(0, SEARCH_LIMIT)).stream()
-            .map(h -> summarize(h, year))
+        List<Household> found = households.search(query, SearchText.likePattern(query),
+            SearchText.matchesAddress(query), PageRequest.of(0, SEARCH_LIMIT));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<Member>> byHousehold = members.findByHouseholdIdInAndDeletedAtIsNullOrderBySortOrderAscIdAsc(
+                found.stream().map(Household::getId).toList()).stream()
+            .collect(Collectors.groupingBy(m -> m.getHousehold().getId()));
+        return found.stream()
+            .map(h -> {
+                List<Member> active = byHousehold.getOrDefault(h.getId(), List.of());
+                Member head = active.stream().filter(Member::isHead).findFirst().orElse(null);
+                return summarize(h, head, active.size(), year, query.isEmpty() ? null : matchNote(h, active, query));
+            })
             .toList();
+    }
+
+    /** 戶地址或戶長本人就符合時不用說明；否則指出是哪位成員的姓名或地址符合。 */
+    static String matchNote(Household h, List<Member> active, String q) {
+        if (!SearchText.matchesAddress(q)) {
+            return null;
+        }
+        if (SearchText.matches(h.cityDistrict() + (h.getAddress() == null ? "" : h.getAddress()), q)) {
+            return null;
+        }
+        for (Member m : active) {
+            String address = m.printCityDistrict() + m.printAddress();
+            if (SearchText.matches(address, q)) {
+                return (m.isHead() ? "戶長 " : "成員 ") + m.getName() + "住 " + address;
+            }
+        }
+        return active.stream()
+            .filter(m -> !m.isHead() && SearchText.matches(m.getName(), q))
+            .findFirst()
+            .map(m -> "成員 " + m.getName())
+            .orElse(null);
     }
 
     /** 搜尋框的戶號比對還混著電話模糊比對、又有筆數上限，要確定拿到那一戶得照戶號直接查。 */
@@ -66,11 +102,13 @@ public class HouseholdService {
     @Transactional(readOnly = true)
     public HouseholdSummary summarize(Household h, int year) {
         Member head = members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(h.getId()).orElse(null);
+        return summarize(h, head, members.countByHouseholdIdAndDeletedAtIsNull(h.getId()), year, null);
+    }
+
+    private HouseholdSummary summarize(Household h, Member head, int memberCount, int year, String matchNote) {
         String phone = h.getPhone() != null ? h.getPhone() : (head != null ? head.getPhone() : null);
         return new HouseholdSummary(h.getId(), h.getHouseholdNumber(), head == null ? null : head.getName(), h.cityDistrict(),
-            members.countByHouseholdIdAndDeletedAtIsNull(h.getId()),
-            records.countActive(h.getId(), year),
-            phone);
+            h.getAddress(), memberCount, records.countActive(h.getId(), year), phone, matchNote);
     }
 
     @Transactional(readOnly = true)
@@ -109,10 +147,17 @@ public class HouseholdService {
             throw ApiException.badRequest("新增戶時必須填第一位成員作為戶長");
         }
         MemberFields headFields = validated(input.head().toFields());
+        List<MemberFields> otherFields = input.others() == null ? List.of()
+            : input.others().stream().map(o -> validated(o.toFields())).toList();
         Household saved = households.save(new Household(input.toFields()));
         audit.record("households", saved.getId(), "INSERT", null, saved.snapshot(), actor);
         Member head = members.save(new Member(saved, withSortOrder(headFields, 1), true));
         audit.record("members", head.getId(), "INSERT", null, head.snapshot(), actor);
+        int sortOrder = 1;
+        for (MemberFields fields : otherFields) {
+            Member other = members.save(new Member(saved, withSortOrder(fields, ++sortOrder), false));
+            audit.record("members", other.getId(), "INSERT", null, other.snapshot(), actor);
+        }
         return saved;
     }
 

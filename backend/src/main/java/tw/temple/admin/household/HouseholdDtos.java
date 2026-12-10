@@ -24,10 +24,19 @@ public final class HouseholdDtos {
         }
     }
 
-    /** douHeadName：申報單的斗首，空白＝用戶長。 */
+    /**
+     * douHeadName：申報單的斗首，空白＝用戶長。
+     * head 與 others 只在新增戶時用：head 是第一位成員（自動設為戶長），others 是同一次存檔一起建立的其他成員，依序排在戶長後面。
+     */
     public record HouseholdInput(@Size(max = 10) String city, @Size(max = 10) String district, @Size(max = 200) String address,
                                  @Size(max = 20) String phone, @Size(max = 100) String contactNote, String notes,
-                                 @Valid MemberInput head, @Size(max = 50) String douHeadName) {
+                                 @Valid MemberInput head, @Size(max = 50) String douHeadName,
+                                 @Size(max = 50) List<@Valid MemberInput> others) {
+
+        public HouseholdInput(String city, String district, String address, String phone, String contactNote, String notes,
+                              MemberInput head, String douHeadName) {
+            this(city, district, address, phone, contactNote, notes, head, douHeadName, null);
+        }
 
         /** 沒有斗首（用戶長）時的簡寫。 */
         public HouseholdInput(String city, String district, String address, String phone, String contactNote, String notes,
@@ -41,8 +50,9 @@ public final class HouseholdDtos {
         }
     }
 
-    public record HouseholdSummary(Long id, Integer householdNumber, String headName, String cityDistrict, int memberCount,
-                                   long lanternCount, String phone) {
+    /** matchNote：搜尋時符合的是戶長以外的成員（姓名或成員自己的地址）時，說明是哪一位，例如「成員 林志偉住 臺北市大同區…」。 */
+    public record HouseholdSummary(Long id, Integer householdNumber, String headName, String cityDistrict, String address,
+                                   int memberCount, long lanternCount, String phone, String matchNote) {
     }
 
     public record MemberView(Long id, Long householdId, String name, String gender, boolean head, int sortOrder, String city,

@@ -93,4 +93,52 @@ class RegistryServiceTest {
         assertThat(row.lanternCount()).isZero();
         assertThat(registry.households(0, 200, true, null).items()).extracting(HouseholdRow::id).doesNotContain(h.getId());
     }
+
+    @Test
+    void searchesByNameAddressPhoneAndNumberInBothViews() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        Household h = households.create(new HouseholdInput("台南市", "東區", "清單搜路7號", "06-7777-1234", null, null,
+            member("清單搜戶長"), null, List.of(
+                new MemberInput("清單搜外住", "F", "高雄市", "苓雅區", "清單外街135號", "0988-000-111", null, null, null, null, null, null),
+                member("清單搜三"))), admin);
+        Household other = households.create(new HouseholdInput("臺南市", "北區", "別路1號", null, null, null, member("清單別戶")), admin);
+        var guangming = lightTypes.findByName("光明燈").orElseThrow();
+        Long headId = households.detail(h.getId(), null).members().get(0).id();
+        orders.createCounter(new CreateOrderRequest(null, h.getId(), null, null, null,
+            List.of(new ItemInput(headId, guangming.getId(), ItemAction.ADD, null, null))), admin);
+
+        // 人員檢視：姓名、住址（成員沒填用戶的）、電話（成員沒填用戶的）、戶號
+        assertThat(registry.members(0, 200, false, null, "清單搜").items()).extracting(MemberRow::name)
+            .containsExactly("清單搜戶長", "清單搜外住", "清單搜三");
+        assertThat(registry.members(0, 200, false, null, "臺南市東區清單搜路").items()).extracting(MemberRow::name)
+            .containsExactly("清單搜戶長", "清單搜三");
+        assertThat(registry.members(0, 200, false, null, "清單外街").items()).extracting(MemberRow::name).containsExactly("清單搜外住");
+        assertThat(registry.members(0, 200, false, null, "06-7777").items()).extracting(MemberRow::name)
+            .containsExactly("清單搜戶長", "清單搜三");
+        assertThat(registry.members(0, 200, false, null, "0988 000").items()).extracting(MemberRow::name).containsExactly("清單搜外住");
+        // 戶號完全相同的排最前（電話含這幾個數字的也會列出，排在後面）；只打數字不比門牌
+        assertThat(registry.members(0, 200, false, null, String.valueOf(h.getHouseholdNumber())).items().subList(0, 3))
+            .extracting(MemberRow::householdId).containsOnly(h.getId());
+        assertThat(registry.members(0, 200, false, null, "135").items()).extracting(MemberRow::name).doesNotContain("清單搜外住");
+        // 搭配「只看今年有安燈的」與分頁
+        assertThat(registry.members(0, 200, true, null, "清單搜").items()).extracting(MemberRow::name).containsExactly("清單搜戶長");
+        PageView<MemberRow> firstPage = registry.members(0, 2, false, null, "清單搜");
+        assertThat(firstPage.total()).isEqualTo(3);
+        assertThat(firstPage.totalPages()).isEqualTo(2);
+        assertThat(registry.members(1, 2, false, null, "清單搜").items()).extracting(MemberRow::name).containsExactly("清單搜三");
+
+        // 戶檢視：成員的姓名或住址符合也列出整戶（含全部成員），台／臺一樣
+        PageView<HouseholdRow> byMemberAddress = registry.households(0, 200, false, null, "高雄市苓雅區清單外");
+        assertThat(byMemberAddress.items()).extracting(HouseholdRow::id).containsExactly(h.getId());
+        assertThat(byMemberAddress.items().get(0).members()).hasSize(3);
+        assertThat(registry.households(0, 200, false, null, "台南市").items()).extracting(HouseholdRow::id)
+            .contains(h.getId(), other.getId());
+        assertThat(registry.households(0, 200, false, null, "清單搜三").items()).extracting(HouseholdRow::id).containsExactly(h.getId());
+        assertThat(registry.households(0, 200, false, null, "06-7777-1234").items()).extracting(HouseholdRow::id).containsExactly(h.getId());
+        assertThat(registry.households(0, 200, false, null, "0988-000").items()).extracting(HouseholdRow::id).containsExactly(h.getId());
+        assertThat(registry.households(0, 200, false, null, String.valueOf(other.getHouseholdNumber())).items().get(0).id())
+            .isEqualTo(other.getId());
+        assertThat(registry.households(0, 200, true, null, "清單").items()).extracting(HouseholdRow::id).containsExactly(h.getId());
+        assertThat(registry.households(0, 200, false, null, "清單完全沒有").total()).isZero();
+    }
 }

@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tw.temple.admin.common.SearchText;
 import tw.temple.admin.household.Household;
 import tw.temple.admin.household.HouseholdDtos.MemberView;
 import tw.temple.admin.household.HouseholdRepository;
@@ -44,9 +45,17 @@ public class RegistryService {
     }
 
     public PageView<MemberRow> members(int page, int size, boolean litOnly, Integer yearParam) {
+        return members(page, size, litOnly, yearParam, null);
+    }
+
+    /** q：姓名、住址（成員沒填用戶的）、電話、戶號或成員編號，「台」視同「臺」；空白不篩。 */
+    public PageView<MemberRow> members(int page, int size, boolean litOnly, Integer yearParam, String q) {
         int year = yearOf(yearParam);
         Pageable pageable = pageable(page, size);
-        Page<Member> found = litOnly ? records.pageLitMembers(year, pageable) : members.pageActive(pageable);
+        String query = q == null ? "" : q.trim();
+        Page<Member> found = query.isEmpty() && !litOnly ? members.pageActive(pageable)
+            : members.pageRegistry(litOnly, year, query, SearchText.likePattern(query),
+                SearchText.matchesAddress(query), pageable);
         Map<Character, String> taisui = memberViews.taisuiMap(year);
         List<Long> ids = found.getContent().stream().map(Member::getId).toList();
         Map<Long, List<String>> lanterns = lanternNames(ids.isEmpty() ? List.of() : records.findByYearAndMemberIdInAndActiveTrue(year, ids));
@@ -57,9 +66,17 @@ public class RegistryService {
     }
 
     public PageView<HouseholdRow> households(int page, int size, boolean litOnly, Integer yearParam) {
+        return households(page, size, litOnly, yearParam, null);
+    }
+
+    /** q：戶號、戶電話、戶地址，或任一在籍成員的姓名、電話、住址，「台」視同「臺」；空白不篩。 */
+    public PageView<HouseholdRow> households(int page, int size, boolean litOnly, Integer yearParam, String q) {
         int year = yearOf(yearParam);
         Pageable pageable = pageable(page, size);
-        Page<Household> found = litOnly ? records.pageLitHouseholds(year, pageable) : households.pageAll(pageable);
+        String query = q == null ? "" : q.trim();
+        Page<Household> found = query.isEmpty() && !litOnly ? households.pageAll(pageable)
+            : households.pageRegistry(litOnly, year, query, SearchText.likePattern(query),
+                SearchText.matchesAddress(query), pageable);
         List<Long> ids = found.getContent().stream().map(Household::getId).toList();
         Map<Long, List<Member>> membersByHousehold = ids.isEmpty() ? Map.of()
             : members.findByHouseholdIdInAndDeletedAtIsNullOrderBySortOrderAscIdAsc(ids).stream()
