@@ -68,7 +68,11 @@ public class PrintService {
     public record FormPerson(String name, String gender, String ganzhi, boolean leap, Short month, Short day, String hour) {
     }
 
-    public record FormHousehold(Integer householdNumber, String headName, String address, List<FormPerson> people) {
+    /** 同一戶裡住址相同的成員印成一個區塊：一個「住址」加欄位標題，下面列這些人。 */
+    public record FormBlock(String address, List<FormPerson> people) {
+    }
+
+    public record FormHousehold(Integer householdNumber, String headName, List<FormBlock> blocks) {
     }
 
     public record BaguaType(String code, String name) {
@@ -203,13 +207,28 @@ public class PrintService {
             cards.stream().map(PrintedCard::orderItemId).toArray(Long[]::new), clock.now());
     }
 
+    /**
+     * 參加安斗申報單照舊系統 people_list_report：LIT 選該年有安光明、文昌、太歲（GENERAL）的戶，只安八卦斗的戶不算；
+     * LIT、ALL 每戶印全戶在籍成員，依成員的列印住址分區塊，戶長那塊排第一。
+     * 八卦轉運斗（BAGUA）維持只印該年有安斗的人、一戶一個戶的住址。
+     */
     public ApplicationForm applicationForm(FormScope scope, Integer yearParam) {
         int year = yearParam == null ? config.currentYear() - 1 : yearParam;
-        Map<Household, Collection<Member>> grouped = scope == FormScope.ALL ? allByHousehold()
-            : litByHousehold(sortedRecords(year, r -> inScope(scope, r)));
-        List<FormHousehold> households = grouped.entrySet().stream()
-            .map(e -> toFormHousehold(e.getKey(), e.getValue()))
-            .toList();
+        List<FormHousehold> households;
+        if (scope == FormScope.BAGUA) {
+            households = litByHousehold(sortedRecords(year, r -> inScope(scope, r))).entrySet().stream()
+                .map(e -> new FormHousehold(e.getKey().getHouseholdNumber(), headName(e.getKey()),
+                    List.of(new FormBlock(e.getKey().cityDistrict() + (e.getKey().getAddress() == null ? "" : e.getKey().getAddress()),
+                        e.getValue().stream().map(this::toFormPerson).toList()))))
+                .toList();
+        } else {
+            Map<Household, Collection<Member>> everyone = allByHousehold();
+            Set<Long> chosen = scope == FormScope.ALL ? null : householdIds(sortedRecords(year, r -> inScope(scope, r)));
+            households = everyone.entrySet().stream()
+                .filter(e -> chosen == null || chosen.contains(e.getKey().getId()))
+                .map(e -> toFormHousehold(e.getKey(), e.getValue()))
+                .toList();
+        }
         List<BaguaType> baguaTypes = scope == FormScope.BAGUA
             ? lightTypes.findByActiveTrueOrderBySortOrderAscIdAsc().stream()
                 .filter(t -> t.getCategory() == LightCategory.BAGUA)
@@ -228,6 +247,7 @@ public class PrintService {
 
     /**
      * 列印頁整批印：範圍只決定印哪些戶，選到的戶全戶在籍成員都印，不只該年點燈的人。
+     * LIT 是該年有安光明、文昌、太歲的戶，只安八卦斗的戶不算（要印請選 BAGUA）。
      * fromNumber、toNumber 是戶號區間（含頭尾，null 表示不設限），讓全部的戶可以一批一批印。
      */
     public Wenshu wenshuByScope(FormScope scope, Integer yearParam, Integer fromNumber, Integer toNumber) {
@@ -263,9 +283,9 @@ public class PrintService {
     /** 依戶號排序，每戶是全戶在籍成員、戶長排第一。 */
     private List<List<Member>> chosenHouseholds(FormScope scope, int year) {
         Map<Household, Collection<Member>> everyone = allByHousehold();
-        Set<Long> chosen = (scope == FormScope.ALL ? everyone : litByHousehold(sortedRecords(year, r -> inScope(scope, r)))).keySet().stream()
-            .map(Household::getId)
-            .collect(Collectors.toSet());
+        Set<Long> chosen = scope == FormScope.ALL
+            ? everyone.keySet().stream().map(Household::getId).collect(Collectors.toSet())
+            : householdIds(sortedRecords(year, r -> inScope(scope, r)));
         return everyone.entrySet().stream()
             .filter(e -> chosen.contains(e.getKey().getId()))
             .map(e -> headFirst(e.getValue()))
@@ -327,8 +347,14 @@ public class PrintService {
         return new Selection(null, category);
     }
 
-    private boolean inScope(FormScope scope, AnnualLightRecord r) {
-        return scope == FormScope.LIT || r.getLightType().getCategory() == LightCategory.BAGUA;
+    /** 申報單與文疏共用的範圍：LIT 只算光明、文昌、太歲（GENERAL），只安八卦斗的不算；BAGUA 只算八卦斗。ALL 不經過這裡。 */
+    private static boolean inScope(FormScope scope, AnnualLightRecord r) {
+        LightCategory category = r.getLightType().getCategory();
+        return scope == FormScope.BAGUA ? category == LightCategory.BAGUA : category == LightCategory.GENERAL;
+    }
+
+    private static Set<Long> householdIds(List<AnnualLightRecord> records) {
+        return records.stream().map(r -> r.getHousehold().getId()).collect(Collectors.toSet());
     }
 
     private List<AnnualLightRecord> sortedRecords(int year, Predicate<AnnualLightRecord> filter) {
@@ -353,9 +379,27 @@ public class PrintService {
         return grouped;
     }
 
+    /** people 依 sort_order 排；同住址的人併成一塊，區塊照第一個人出現的順序，戶長那塊移到最前面。 */
     private FormHousehold toFormHousehold(Household h, Collection<Member> people) {
-        String address = h.cityDistrict() + (h.getAddress() == null ? "" : h.getAddress());
-        return new FormHousehold(h.getHouseholdNumber(), headName(h), address, people.stream().map(this::toFormPerson).toList());
+        Map<String, List<Member>> byAddress = new LinkedHashMap<>();
+        for (Member m : people) {
+            byAddress.computeIfAbsent(formAddress(m), k -> new ArrayList<>()).add(m);
+        }
+        Optional<Member> head = people.stream().filter(Member::isHead).findFirst();
+        String headAddress = head.map(PrintService::formAddress).orElse(null);
+        List<FormBlock> blocks = byAddress.entrySet().stream()
+            .sorted(Comparator.comparing((Map.Entry<String, List<Member>> e) -> !e.getKey().equals(headAddress)))
+            .map(e -> new FormBlock(e.getKey(), e.getValue().stream().map(this::toFormPerson).toList()))
+            .toList();
+        return new FormHousehold(h.getHouseholdNumber(), head.map(Member::getName).orElse(null), blocks);
+    }
+
+    /** 成員的列印住址；成員只填了街路（國外地址匯入時縣市鄉鎮是空的）就只印街路，不接戶的縣市鄉鎮，和舊報表一樣。 */
+    private static String formAddress(Member m) {
+        if (m.getCity() == null && m.getDistrict() == null && m.getAddress() != null) {
+            return m.getAddress();
+        }
+        return m.printCityDistrict() + m.printAddress();
     }
 
     private FormPerson toFormPerson(Member m) {

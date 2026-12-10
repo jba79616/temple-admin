@@ -11,7 +11,7 @@ type Scope = FormScope | 'HOUSEHOLD'
 
 const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
   { value: 'BAGUA', label: '該年有安斗的戶' },
-  { value: 'LIT', label: '該年有安燈的戶' },
+  { value: 'LIT', label: '該年有安光明／文昌／太歲的戶' },
   { value: 'ALL', label: '全部的戶' },
   { value: 'HOUSEHOLD', label: '輸入戶號印單戶' },
 ]

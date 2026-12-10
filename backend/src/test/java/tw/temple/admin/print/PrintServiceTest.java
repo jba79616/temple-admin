@@ -59,6 +59,10 @@ class PrintServiceTest {
         return form.households().stream().filter(x -> x.householdNumber().equals(h.getHouseholdNumber())).findFirst().orElseThrow();
     }
 
+    private static List<FormPerson> people(FormHousehold h) {
+        return h.blocks().stream().flatMap(b -> b.people().stream()).toList();
+    }
+
     @Test
     void buildsApplicationFormsFromAYearsRecords() {
         User admin = users.findByUsername("admin").orElseThrow();
@@ -81,10 +85,10 @@ class PrintServiceTest {
         assertThat(all.households()).extracting(FormHousehold::householdNumber)
             .contains(lit.getHouseholdNumber(), dark.getHouseholdNumber());
         FormHousehold litAll = find(all, lit);
-        assertThat(litAll.people()).extracting(FormPerson::name).containsExactly("王申報", "王沒安");
+        assertThat(people(litAll)).extracting(FormPerson::name).containsExactly("王申報", "王沒安");
         assertThat(litAll.headName()).isEqualTo("王申報");
-        assertThat(litAll.address()).isEqualTo("新北市三重區重新路1號");
-        FormPerson p = litAll.people().get(0);
+        assertThat(litAll.blocks()).singleElement().satisfies(b -> assertThat(b.address()).isEqualTo("新北市三重區重新路1號"));
+        FormPerson p = people(litAll).get(0);
         assertThat(p.ganzhi()).isEqualTo("甲戌");
         assertThat(p.leap()).isTrue();
         assertThat(p.month()).isEqualTo((short) 4);
@@ -94,7 +98,8 @@ class PrintServiceTest {
         ApplicationForm litForm = print.applicationForm(FormScope.LIT, year);
         assertThat(litForm.households()).extracting(FormHousehold::householdNumber)
             .contains(lit.getHouseholdNumber()).doesNotContain(dark.getHouseholdNumber());
-        assertThat(find(litForm, lit).people()).extracting(FormPerson::name).containsExactly("王申報");
+        assertThat(people(find(litForm, lit))).as("有光明燈的戶印全戶在籍成員").extracting(FormPerson::name)
+            .containsExactly("王申報", "王沒安");
 
         ApplicationForm bagua = print.applicationForm(FormScope.BAGUA, year);
         assertThat(bagua.title()).isEqualTo("八卦轉運斗");
@@ -102,7 +107,7 @@ class PrintServiceTest {
         assertThat(bagua.baguaTypes().get(0).code()).isEqualTo("01");
         assertThat(bagua.baguaTypes().get(0).name()).isEqualTo("補財庫");
         assertThat(bagua.baguaTypes().get(21).name()).isEqualTo("制太陰");
-        assertThat(find(bagua, lit).people()).extracting(FormPerson::name).containsExactly("王申報");
+        assertThat(people(find(bagua, lit))).extracting(FormPerson::name).containsExactly("王申報");
 
         Cards cards = print.cardsByYear(year, null, LightCategory.BAGUA, false);
         assertThat(cards.lightTypeName()).isEqualTo("八卦轉運斗");
@@ -123,6 +128,54 @@ class PrintServiceTest {
             assertThat(g.householdNumber()).isEqualTo(lit.getHouseholdNumber());
             assertThat(g.rows()).extracting(r -> r.name()).containsExactly("王申報");
         });
+    }
+
+    @Test
+    void applicationFormLeavesOutBaguaOnlyHouseholds() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        int year = config.currentYear();
+        Household baguaOnly = households.create(new HouseholdInput("新北市", "三重區", "重新路2號", null, null, null,
+            member("周只安斗", "甲戌", 4, false, 2, "子")), admin);
+        Long headId = households.detail(baguaOnly.getId(), null).members().get(0).id();
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        orders.createCounter(new CreateOrderRequest(year, baguaOnly.getId(), null, null, null,
+            List.of(new ItemInput(headId, caiku.getId(), ItemAction.ADD, null, null))), admin);
+
+        assertThat(print.applicationForm(FormScope.LIT, year).households()).extracting(FormHousehold::householdNumber)
+            .doesNotContain(baguaOnly.getHouseholdNumber());
+        assertThat(print.applicationForm(FormScope.BAGUA, year).households()).extracting(FormHousehold::householdNumber)
+            .contains(baguaOnly.getHouseholdNumber());
+    }
+
+    @Test
+    void applicationFormGroupsMembersByAddressWithTheHeadsBlockFirst() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        int year = config.currentYear();
+        Household h = households.create(new HouseholdInput("雲林縣", "元長鄉", "新吉村新庄46號", null, null, null,
+            member("張戶長", "壬午", 6, false, 21, null)), admin);
+        households.addMember(h.getId(), new MemberInput("張北上", "M", "新北市", "三重區", "仁忠街84號3樓", null, "辛巳", 9, false, 10,
+            "辰", null), admin);
+        households.addMember(h.getId(), member("張同住", "甲寅", 4, false, 17, null), admin);
+        households.addMember(h.getId(), new MemberInput("張北上妻", "F", "新北市", "三重區", "仁忠街84號3樓", null, "壬子", 10, false, 5,
+            "子", null), admin);
+        households.addMember(h.getId(), new MemberInput("張國外", "M", null, null, "上海市打浦路38弄2號", null, null, null, false, null,
+            null, null), admin);
+        var views = households.detail(h.getId(), null).members();
+        Long movedId = views.stream().filter(m -> m.name().equals("張北上")).findFirst().orElseThrow().id();
+        // 外地的成員排到戶長前面，戶長那塊仍要排第一
+        households.updateMember(movedId, new MemberInput("張北上", "M", "新北市", "三重區", "仁忠街84號3樓", null, "辛巳", 9, false, 10,
+            "辰", 0), admin);
+        var wenchang = lightTypes.findByName("文昌燈").orElseThrow();
+        orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+            List.of(new ItemInput(movedId, wenchang.getId(), ItemAction.ADD, null, null))), admin);
+
+        FormHousehold form = find(print.applicationForm(FormScope.LIT, year), h);
+        assertThat(form.headName()).isEqualTo("張戶長");
+        assertThat(form.blocks()).extracting(b -> b.address())
+            .as("只填街路的國外地址不接戶的縣市鄉鎮")
+            .containsExactly("雲林縣元長鄉新吉村新庄46號", "新北市三重區仁忠街84號3樓", "上海市打浦路38弄2號");
+        assertThat(form.blocks().get(0).people()).extracting(FormPerson::name).containsExactly("張戶長", "張同住");
+        assertThat(form.blocks().get(1).people()).extracting(FormPerson::name).containsExactly("張北上", "張北上妻");
     }
 
     @Test
@@ -150,7 +203,7 @@ class PrintServiceTest {
                 assertThat(r.name()).isEqualTo("陳在籍");
                 assertThat(List.of(r.birthYear(), r.birthMonth(), r.birthDay(), r.birthHour())).containsExactly("甲戌", "4", "2", "子");
             }));
-        assertThat(find(print.applicationForm(FormScope.LIT, year), h).people()).extracting(FormPerson::name).containsExactly("陳在籍");
+        assertThat(people(find(print.applicationForm(FormScope.LIT, year), h))).extracting(FormPerson::name).containsExactly("陳在籍");
         assertThat(households.search(String.valueOf(h.getHouseholdNumber()))).singleElement()
             .satisfies(s -> assertThat(s.lanternCount()).isEqualTo(1));
     }
@@ -404,7 +457,10 @@ class PrintServiceTest {
         assertThat(baguaOnly.people()).filteredOn(p -> p.name().equals("郭沒安")).singleElement()
             .satisfies(p -> assertThat(p.householdNumber()).isEqualTo(bagua.getHouseholdNumber()));
 
-        assertThat(namesOf(print.wenshuByScope(FormScope.LIT, year, null, null))).contains("郭安斗", "郭沒安", "黃光明").doesNotContain("許沒點");
+        assertThat(namesOf(print.wenshuByScope(FormScope.LIT, year, null, null))).as("有安光明文昌太歲的戶，只安八卦斗的戶不算")
+            .contains("黃光明").doesNotContain("郭安斗", "郭沒安", "許沒點");
+        assertThat(print.wenshuBatches(FormScope.LIT, year).stream().mapToInt(WenshuBatch::people).sum()).as("批次和整批印同一個範圍")
+            .isEqualTo(print.wenshuByScope(FormScope.LIT, year, null, null).people().size());
         assertThat(namesOf(print.wenshuByScope(FormScope.ALL, year, null, null))).contains("郭安斗", "郭沒安", "黃光明", "許沒點");
         assertThat(namesOf(print.wenshuByScope(FormScope.BAGUA, year - 5, null, null))).doesNotContain("郭安斗", "郭沒安");
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { print as printApi } from '../../api'
-import type { ApplicationForm, BaguaType, FormHousehold, FormPerson, FormScope } from '../../api/types'
+import type { ApplicationForm, BaguaType, FormBlock, FormHousehold, FormPerson, FormScope } from '../../api/types'
 import { rocYear } from '../../lib/roc'
 import { GENDER } from '../../lib/labels'
 import { printName } from '../../lib/names'
@@ -9,14 +9,21 @@ import PdfButton from './PdfButton'
 import './print.css'
 import './form.css'
 
-const ROWS_PER_PAGE: Record<FormScope, number> = { ALL: 24, LIT: 24, BAGUA: 23 }
-const SCOPE_LABEL: Record<FormScope, string> = { ALL: '全部的人', LIT: '該年有安燈的人', BAGUA: '該年有安斗的人' }
+const SCOPE_LABEL: Record<FormScope, string> = { ALL: '全部的人', LIT: '該年有安光明／文昌／太歲的戶', BAGUA: '該年有安斗的人' }
+
+/** 各段高度（mm）。一頁只有一個住址區塊時放得下的列數和以前一樣：一般燈 24 列、八卦斗 23 列。 */
+const TITLE_H = { general: 8.5, bagua: 37.0 }
+const NUMBER_H = 10.8
+const HEAD_H = 7.9
+const ADDRESS_H = 16.8
+const ROW_H = { general: 9.5, bagua: 8.6 }
+const ROWS_ONE_BLOCK = { general: 24, bagua: 23 }
 
 interface Xs { g: number; y: number; yl: number; leap: number; m: number; mw: number; ml: number; d: number; dl: number; h: number; hl: number }
 const X_GENERAL: Xs = { g: 58.6, y: 72.5, yl: 86.4, leap: 96.3, m: 103.2, mw: 7.2, ml: 110.9, d: 118.2, dl: 125.2, h: 131.8, hl: 139.0 }
 const X_BAGUA: Xs = { g: 57.5, y: 70.9, yl: 84.8, leap: 92.3, m: 99.3, mw: 6.9, ml: 106.4, d: 113.6, dl: 120.7, h: 127.2, hl: 134.4 }
 
-interface Sheet { household: FormHousehold; people: FormPerson[] }
+export interface Sheet { household: FormHousehold; blocks: FormBlock[] }
 
 function El({ l, t, w, h, pt = 20, cls = '', children }: { l: number; t: number; w: number; h: number; pt?: number; cls?: string; children?: ReactNode }) {
   return <div className={`fel ${cls}`} style={{ left: `${l}mm`, top: `${t}mm`, width: `${w}mm`, height: `${h}mm`, fontSize: `${pt}pt`, lineHeight: `${h}mm` }}>{children}</div>
@@ -78,27 +85,31 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
         <El l={25.0} t={1.1} w={67.7} h={6.7} pt={16}>{h.headName ?? ''}</El>
         <Line l={9.7} t={7.1} w={168.3} />
       </Band>
-      <Band h={16.8}>
-        <El l={13.2} t={0.4} w={10.6} h={6.0} pt={14} cls="b">住址</El>
-        <El l={25.0} t={0.4} w={150.3} h={6.0} pt={14}>{h.address}</El>
-        <Line l={13.8} t={5.8} w={164.2} />
-        <El l={27.7} t={11.6} w={10.1} h={5.9} pt={14} cls="b">姓名</El>
-        <El l={bagua ? 57.5 : 58.6} t={11.6} w={10.1} h={5.9} pt={14} cls="b">性別</El>
-        <El l={bagua ? 71.8 : 73.4} t={11.6} w={10.1} h={5.9} pt={14} cls="b">生辰</El>
-        {!bagua && ['光明', '文昌', '太歲'].map((name, i) => (
-          <span key={name}>
-            <El l={2.5 + i * 8.8} t={6.9} w={5.0} h={5.9} pt={14} cls="b">{name[0]}</El>
-            <El l={2.5 + i * 8.8} t={11.6} w={5.0} h={5.9} pt={14} cls="b">{name[1]}</El>
-          </span>
-        ))}
-      </Band>
-      {sheet.people.map((p, i) => (
-        <Band key={i} h={bagua ? 8.6 : 9.5}>
-          {bagua
-            ? <Box l={1.1} t={0.2} w={25.6} h={7.8} />
-            : <><Box l={0.9} t={0.3} w={8.1} h={7.8} /><Box l={9.7} t={0.3} w={8.1} h={7.8} /><Box l={18.3} t={0.3} w={8.1} h={7.8} /></>}
-          <Birth p={p} x={bagua ? X_BAGUA : X_GENERAL} />
-        </Band>
+      {sheet.blocks.map((block, b) => (
+        <div key={b}>
+          <Band h={ADDRESS_H}>
+            <El l={13.2} t={0.4} w={10.6} h={6.0} pt={14} cls="b">住址</El>
+            <El l={25.0} t={0.4} w={150.3} h={6.0} pt={14}>{block.address}</El>
+            <Line l={13.8} t={5.8} w={164.2} />
+            <El l={27.7} t={11.6} w={10.1} h={5.9} pt={14} cls="b">姓名</El>
+            <El l={bagua ? 57.5 : 58.6} t={11.6} w={10.1} h={5.9} pt={14} cls="b">性別</El>
+            <El l={bagua ? 71.8 : 73.4} t={11.6} w={10.1} h={5.9} pt={14} cls="b">生辰</El>
+            {!bagua && ['光明', '文昌', '太歲'].map((name, i) => (
+              <span key={name}>
+                <El l={2.5 + i * 8.8} t={6.9} w={5.0} h={5.9} pt={14} cls="b">{name[0]}</El>
+                <El l={2.5 + i * 8.8} t={11.6} w={5.0} h={5.9} pt={14} cls="b">{name[1]}</El>
+              </span>
+            ))}
+          </Band>
+          {block.people.map((p, i) => (
+            <Band key={i} h={bagua ? ROW_H.bagua : ROW_H.general}>
+              {bagua
+                ? <Box l={1.1} t={0.2} w={25.6} h={7.8} />
+                : <><Box l={0.9} t={0.3} w={8.1} h={7.8} /><Box l={9.7} t={0.3} w={8.1} h={7.8} /><Box l={18.3} t={0.3} w={8.1} h={7.8} /></>}
+              <Birth p={p} x={bagua ? X_BAGUA : X_GENERAL} />
+            </Band>
+          ))}
+        </div>
       ))}
       <div className="ffoot">
         <El l={95.2} t={2.6} w={12.5} h={6.0} pt={14} cls="c">{page} of {pages}</El>
@@ -108,12 +119,38 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
   )
 }
 
-function paginate(data: ApplicationForm): Sheet[] {
-  const per = ROWS_PER_PAGE[data.scope]
+/**
+ * 一戶從新的一頁開始；同一頁可以放好幾個住址區塊，依高度往下排，放不下就換頁。
+ * 區塊被切到下一頁時，下一頁重印戶號、斗首和這塊的住址與欄位標題；住址標題下面至少要接一列才放。
+ */
+export function paginate(data: ApplicationForm): Sheet[] {
+  const kind = data.scope === 'BAGUA' ? 'bagua' : 'general'
+  const top = TITLE_H[kind] + NUMBER_H + HEAD_H
+  const row = ROW_H[kind]
+  const budget = top + ADDRESS_H + ROWS_ONE_BLOCK[kind] * row + 0.01
   const sheets: Sheet[] = []
   for (const household of data.households) {
-    if (household.people.length === 0) continue
-    for (let i = 0; i < household.people.length; i += per) sheets.push({ household, people: household.people.slice(i, i + per) })
+    let page: Sheet | null = null
+    let used = 0
+    for (const block of household.blocks) {
+      let part: FormBlock | null = null
+      for (const person of block.people) {
+        const need = part ? row : ADDRESS_H + row
+        if (!page || used + need > budget) {
+          page = { household, blocks: [] }
+          sheets.push(page)
+          used = top
+          part = null
+        }
+        if (!part) {
+          part = { address: block.address, people: [] }
+          page.blocks.push(part)
+          used += ADDRESS_H
+        }
+        part.people.push(person)
+        used += row
+      }
+    }
   }
   return sheets
 }

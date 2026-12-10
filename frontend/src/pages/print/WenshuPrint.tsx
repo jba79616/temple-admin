@@ -161,7 +161,7 @@ function batchFrom(params: URLSearchParams): Batch | null {
   return from !== null && to !== null && from <= to ? { scope, year, range: { from, to } } : null
 }
 
-const SCOPE_HEADINGS: Record<FormScope, string> = { BAGUA: '安斗的戶', LIT: '有安燈的戶', ALL: '全部的戶' }
+const SCOPE_HEADINGS: Record<FormScope, string> = { BAGUA: '安斗的戶', LIT: '有安光明／文昌／太歲的戶', ALL: '全部的戶' }
 
 function batchHeading({ scope, year, range }: Batch) {
   const who = `民國 ${rocYear(year)} 年${SCOPE_HEADINGS[scope]}`

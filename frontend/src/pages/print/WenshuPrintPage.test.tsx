@@ -75,6 +75,14 @@ describe('WenshuPrint', () => {
     expect(document.title).toBe('制星補運文疏 民國 115 年安斗的戶')
   })
 
+  it('names the LIT scope after the general lights, which leave out bagua-only households', async () => {
+    wenshu.mockResolvedValue(batch)
+    await renderAt('/print/wenshu?scope=LIT&year=2026')
+
+    expect(wenshu).toHaveBeenCalledExactlyOnceWith({ scope: 'LIT', year: 2026 })
+    expect(document.title).toBe('制星補運文疏 民國 115 年有安光明／文昌／太歲的戶')
+  })
+
   it('prints one household by id with the chosen year and plain names on the sheets', async () => {
     wenshu.mockResolvedValue({ ...batch, householdNumber: 3, year: 2027, ganzhiYear: '丁未', people: batch.people.slice(0, 2) })
     await renderAt('/print/wenshu?householdId=9&year=2027')

@@ -469,11 +469,15 @@ export interface FormPerson {
   hour: string | null
 }
 
+export interface FormBlock {
+  address: string
+  people: FormPerson[]
+}
+
 export interface FormHousehold {
   householdNumber: number
   headName: string | null
-  address: string
-  people: FormPerson[]
+  blocks: FormBlock[]
 }
 
 export interface BaguaType {
