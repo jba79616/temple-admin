@@ -490,6 +490,8 @@ export interface BaguaType {
 
 export interface ApplicationForm {
   templeName: string
+  /** 印在標題廟名前面的縣市鄉鎮，例如「雲林縣元長鄉」 */
+  templeRegion: string
   year: number
   rocYear: number
   scope: FormScope

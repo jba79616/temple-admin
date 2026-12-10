@@ -98,7 +98,7 @@ export default function PrintPage() {
       </section>
       <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2>申報單</h2>
-        <div className="small muted">印給信眾勾選的表單，一戶從新的一頁開始，印全戶在籍成員、依成員住址分區塊。選哪一年的安燈資料為底，通常是去年；「有安光明、文昌、太歲的戶」不算只安八卦斗的戶。</div>
+        <div className="small muted">印給信眾勾選的表單，一戶從新的一頁開始，範圍只決定印哪些戶，選到的戶印全戶在籍成員、依成員住址分區塊。選哪一年的安燈資料為底，通常是去年；「有安光明、文昌、太歲的戶」不算只安八卦斗的戶，八卦轉運斗是該年有安八卦斗的戶。</div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <label className="fld small muted">年度
             <select className="inp" value={formYear} onChange={(e) => setFormYear(Number(e.target.value))}>{yearOptions}</select>
@@ -106,7 +106,7 @@ export default function PrintPage() {
           <div className="row" style={{ gap: 6 }}>
             <button type="button" className="btn" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=LIT&year=${formYear}`)}>申報單（該年有安光明／文昌／太歲的戶）</button>
             <button type="button" className="btn btn-ghost" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=ALL&year=${formYear}`)}>申報單（全部的人）</button>
-            <button type="button" className="btn" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}`)}>八卦轉運斗（該年有安斗的人）</button>
+            <button type="button" className="btn" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}`)}>八卦轉運斗（該年有安八卦斗的戶）</button>
           </div>
         </div>
       </section>

@@ -6,6 +6,8 @@
 .fel.i { font-style: italic; }
 .fel.r { text-align: right; }
 .fel.c { text-align: center; }
+/* 名字欄寬度固定，字級與換行由 nameLayout 先算好；萬一估得不準也只裁在欄內，不蓋到性別、生辰。 */
+.fel.fname { overflow: hidden; }
 .fbox { position: absolute; border: 0.8mm solid #000; border-radius: 2mm; box-sizing: border-box; }
 .fline { position: absolute; border-top: 0.25mm solid #000; }
 .ffoot { position: absolute; left: 5.08mm; bottom: 9.3mm; width: 203.2mm; height: 8.6mm; }

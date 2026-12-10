@@ -78,7 +78,8 @@ public class PrintService {
     public record BaguaType(String code, String name) {
     }
 
-    public record ApplicationForm(String templeName, int year, int rocYear, FormScope scope, String title,
+    /** templeRegion 印在標題的廟名前面，和舊系統一樣：「雲林縣元長鄉 無極聖殿參加安斗申報單」。 */
+    public record ApplicationForm(String templeName, String templeRegion, int year, int rocYear, FormScope scope, String title,
                                   List<BaguaType> baguaTypes, List<FormHousehold> households) {
     }
 
@@ -97,6 +98,8 @@ public class PrintService {
 
     private static final int WENSHU_BATCH_HOUSEHOLDS = 200;
     private static final String BAGUA_LABEL = "八卦轉運斗";
+    /** 申報單標題的廟所在縣市鄉鎮；系統設定的寺廟地址是空的（選填），所以照舊系統報表寫死。 */
+    static final String FORM_TEMPLE_REGION = "雲林縣元長鄉";
     private static final Comparator<AnnualLightRecord> BY_HOUSEHOLD_MEMBER_LIGHT =
         Comparator.comparing((AnnualLightRecord r) -> r.getHousehold().getHouseholdNumber())
             .thenComparing(r -> r.getMember().getSortOrder())
@@ -209,27 +212,17 @@ public class PrintService {
 
     /**
      * 參加安斗申報單照舊系統 people_list_report：LIT 選該年有安光明、文昌、太歲（GENERAL）的戶，只安八卦斗的戶不算；
-     * LIT、ALL 每戶印全戶在籍成員，依成員的列印住址分區塊，戶長那塊排第一。
-     * 八卦轉運斗（BAGUA）維持只印該年有安斗的人、一戶一個戶的住址。
+     * 八卦轉運斗（BAGUA）選該年有安八卦斗的戶。範圍只決定印哪些戶，選到的戶都印全戶在籍成員，不只該年點燈的人；
+     * 依成員的列印住址分區塊，戶長那塊排第一。
      * 斗首：戶有填斗首（households.dou_head_name）就印它，空白印本戶在籍戶長。
      */
     public ApplicationForm applicationForm(FormScope scope, Integer yearParam) {
         int year = yearParam == null ? config.currentYear() - 1 : yearParam;
-        List<FormHousehold> households;
-        if (scope == FormScope.BAGUA) {
-            households = litByHousehold(sortedRecords(year, r -> inScope(scope, r))).entrySet().stream()
-                .map(e -> new FormHousehold(e.getKey().getHouseholdNumber(), headName(e.getKey()),
-                    List.of(new FormBlock(e.getKey().cityDistrict() + (e.getKey().getAddress() == null ? "" : e.getKey().getAddress()),
-                        e.getValue().stream().map(this::toFormPerson).toList()))))
-                .toList();
-        } else {
-            Map<Household, Collection<Member>> everyone = allByHousehold();
-            Set<Long> chosen = scope == FormScope.ALL ? null : householdIds(sortedRecords(year, r -> inScope(scope, r)));
-            households = everyone.entrySet().stream()
-                .filter(e -> chosen == null || chosen.contains(e.getKey().getId()))
-                .map(e -> toFormHousehold(e.getKey(), e.getValue()))
-                .toList();
-        }
+        Set<Long> chosen = scope == FormScope.ALL ? null : householdIds(sortedRecords(year, r -> inScope(scope, r)));
+        List<FormHousehold> households = allByHousehold().entrySet().stream()
+            .filter(e -> chosen == null || chosen.contains(e.getKey().getId()))
+            .map(e -> toFormHousehold(e.getKey(), e.getValue()))
+            .toList();
         List<BaguaType> baguaTypes = scope == FormScope.BAGUA
             ? lightTypes.findByActiveTrueOrderBySortOrderAscIdAsc().stream()
                 .filter(t -> t.getCategory() == LightCategory.BAGUA)
@@ -237,7 +230,8 @@ public class PrintService {
                 .toList()
             : List.of();
         String title = scope == FormScope.BAGUA ? "八卦轉運斗" : "參加安斗申報單";
-        return new ApplicationForm(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), scope, title, baguaTypes, households);
+        return new ApplicationForm(config.get(ConfigService.TEMPLE_NAME), FORM_TEMPLE_REGION, year, Ganzhi.roc(year), scope, title,
+            baguaTypes, households);
     }
 
     public Wenshu wenshu(Long householdId, Integer yearParam) {
@@ -407,13 +401,5 @@ public class PrintService {
     private FormPerson toFormPerson(Member m) {
         return new FormPerson(m.getName(), m.getGender(), m.getBirthGanzhi(), m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(),
             m.getBirthHourBranch());
-    }
-
-    /** 斗首：戶有填斗首就印它，空白用本戶在籍戶長。 */
-    private String headName(Household h) {
-        if (h.getDouHeadName() != null) {
-            return h.getDouHeadName();
-        }
-        return members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(h.getId()).map(Member::getName).orElse(null);
     }
 }
