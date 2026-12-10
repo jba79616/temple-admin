@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>安燈系統</title>
+    <script>
+      // 列印頁一打開就開始下載列印用楷體，不用等資料回來、字畫出來才開始抓（字型有快取，第二次起直接用）
+      if (location.pathname.indexOf('/print/') === 0) {
+        // 整頁改用系統字型（見 index.css 的 .print-page），列印頁不下載 Noto Sans TC 與 Inter
+        document.documentElement.classList.add('print-page')
+        var kai = document.createElement('link')
+        kai.rel = 'preload'; kai.as = 'font'; kai.type = 'font/woff2'; kai.crossOrigin = 'anonymous'
+        kai.href = '/fonts/LXGWWenKaiTC-Regular.woff2'
+        document.head.appendChild(kai)
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

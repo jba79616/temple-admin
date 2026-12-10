@@ -83,9 +83,11 @@ export default function PrintPage() {
       return
     }
     setDownloadedCards(null)
+    // 先開始轉檔（手機要在點擊當下開新分頁），同時抓這批卡的 id
+    const opened = open(path)
     try {
       const { cards } = await printApi.cardsByYear(selection, year, unprintedOnly)
-      if (await open(path)) setDownloadedCards(printedCardsOf(cards))
+      if (await opened) setDownloadedCards(printedCardsOf(cards))
     } catch (e) {
       setError(e instanceof Error ? e.message : '讀取安燈卡失敗')
     }
@@ -108,7 +110,7 @@ export default function PrintPage() {
             <Switch id="as-pdf" checked={asPdf} onCheckedChange={setAsPdf} />
             <Label htmlFor="as-pdf">下載 PDF 檔，不開列印頁</Label>
           </div>
-          <span className="text-sm text-muted-foreground">{pdf.busy ? '伺服器轉檔中，請稍候…' : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。'}</span>
+          <span className="text-sm text-muted-foreground">{pdf.busy ? '伺服器轉檔中，請稍候…' : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。手機會在新分頁打開 PDF，再用分享或下載存檔。'}</span>
         </CardContent>
       </Card>
 

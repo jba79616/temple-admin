@@ -9,6 +9,8 @@
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', 'Noto Sans TC Variable', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    /* 列印頁工具列用系統字型：列印頁只需要楷體，不另外下載 Noto Sans TC 與 Inter */
+    --font-system: system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif;
     --font-kai: 'Temple Kai', 'BiauKai', 'DFKai-SB', 'Kaiti TC', serif;
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
@@ -157,6 +159,9 @@
 }
 
 @layer base {
+  /* 列印頁（index.html 的開頭幾行加的 class）：紙上是楷體、工具列是系統字型，整頁就不用 UI 字型。
+     html、body 本身沒有字，但瀏覽器仍會下載第一順位字型來算行高，所以根元素也要換掉 */
+  html.print-page { @apply font-system; }
   /* 數字用等寬，金額、日期、戶號對得齊 */
   .tabular-nums, td { font-variant-numeric: tabular-nums; }
 }

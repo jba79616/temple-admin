@@ -3,7 +3,7 @@ import { createHousehold, login } from './helpers'
 
 test.beforeEach(async ({ page }) => { await login(page) })
 
-test('counter: search a household, light lanterns with the keyboard, confirm the payment and jump to the next household @mobile', async ({ page, isMobile }) => {
+test('counter: search a household, light lanterns with the keyboard, confirm the payment and jump to the next household @mobile @iphone', async ({ page, isMobile }) => {
   const stamp = Date.now().toString().slice(-6)
   const h = await createHousehold(page, `冒煙${stamp}`)
   const other = await createHousehold(page, `下一戶${stamp}`)

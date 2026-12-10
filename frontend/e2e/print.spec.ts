@@ -26,3 +26,34 @@ test('household cards print page shows A4 sheets and the server PDF download wor
   const file = await download
   expect(file.suggestedFilename()).toMatch(/^安燈卡 .*\.pdf$/)
 })
+
+test('on a phone, 下載 PDF opens the PDF itself in a new tab (inline) so the browser can show, share or save it @mobile @iphone', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, '手機專用')
+  await page.goto('/print/cards?householdId=1439&year=2026')
+  await expect(page.locator('.sheet').first()).toBeVisible()
+  const [request] = await Promise.all([
+    context.waitForEvent('request', (r) => r.url().includes('/api/print/pdf')),
+    page.getByRole('button', { name: '下載 PDF' }).click(),
+  ])
+  const url = request.url()
+  // 是新分頁去開，不是本頁在背景下載
+  expect(request.frame().page()).not.toBe(page)
+  expect(url).toContain('/api/print/pdf?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&inline=true')
+  // 同一個登入（cookie）抓一次，確認真的是 PDF、而且是 inline
+  const res = await page.request.get(url)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toBe('application/pdf')
+  expect(res.headers()['content-disposition']).toMatch(/^inline;.*\.pdf/)
+  expect((await res.body()).subarray(0, 4).toString()).toBe('%PDF')
+})
+
+test('print pages use the cached Kai font and do not pull the UI fonts @mobile @iphone', async ({ page, isMobile }) => {
+  test.skip(!isMobile, '手機專用')
+  const fonts: string[] = []
+  page.on('response', (r) => { if (/\.woff2/.test(r.url())) fonts.push(`${r.url().replace(/^.*\//, '')} ${r.headers()['cache-control']}`) })
+  await page.goto('/print/cards?householdId=1439&year=2026')
+  await expect(page.locator('.sheet').first()).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  // 同一個檔可能回報兩次（預先載入＋CSS 用到時從記憶體快取拿），只看檔名
+  expect([...new Set(fonts)]).toEqual(['LXGWWenKaiTC-Regular.woff2 max-age=2592000, public'])
+})

@@ -20,7 +20,7 @@ export function PrintRoot({ page, className, children }: { page: string; classNa
 /** 上方工具列（列印時不印）：標題、說明、右邊「列印」「下載 PDF」與額外的按鈕。 */
 export function PrintToolbar({ title, info, children, className }: { title: ReactNode; info?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div data-print-toolbar="" className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-muted px-4 py-2.5 font-sans text-sm leading-normal print:hidden', className)}>
+    <div data-print-toolbar="" className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-muted px-4 py-2.5 font-system text-sm leading-normal print:hidden', className)}>
       <strong>{title}</strong>
       {info && <span className="text-muted-foreground">{info}</span>}
       <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -34,12 +34,12 @@ export function PrintToolbar({ title, info, children, className }: { title: Reac
 
 /** 工具列下方的黃色提示（列印時不印）。 */
 export function PrintNotice({ children }: { children: ReactNode }) {
-  return <div data-print-notice="" className="border-b border-warning/40 bg-warning-soft px-4 py-2 font-sans text-sm leading-normal text-warning-foreground print:hidden">{children}</div>
+  return <div data-print-notice="" className="border-b border-warning/40 bg-warning-soft px-4 py-2 font-system text-sm leading-normal text-warning-foreground print:hidden">{children}</div>
 }
 
 /** 載入中、錯誤或沒有資料時的訊息；error 時加上 error class 讓伺服器轉 PDF 能回報原因。 */
 export function PrintMessage({ error, children }: { error?: boolean; children: ReactNode }) {
-  return <div className={cn('page p-6 font-sans text-sm', error ? 'error text-destructive' : 'text-muted-foreground')}>{children}</div>
+  return <div className={cn('page p-6 font-system text-sm', error ? 'error text-destructive' : 'text-muted-foreground')}>{children}</div>
 }
 
 /** 一張紙：畫面上置中加陰影，列印時去掉；不是最後一張就在後面分頁。 */

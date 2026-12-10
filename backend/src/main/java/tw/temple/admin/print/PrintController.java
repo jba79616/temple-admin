@@ -90,9 +90,12 @@ public class PrintController {
         return service.wenshuBatches(scope, year);
     }
 
-    /** 把前端的列印頁（/print/...）在伺服器上轉成 PDF；帶著呼叫者的 session cookie 去開，所以同樣要登入。 */
+    /**
+     * 把前端的列印頁（/print/...）在伺服器上轉成 PDF；帶著呼叫者的 session cookie 去開，所以同樣要登入。
+     * 電腦版用 attachment 直接下載；手機在新分頁開這個網址並帶 inline=true，讓 iPhone Safari 用內建的 PDF 檢視器顯示、可分享或存到檔案。
+     */
     @GetMapping("/pdf")
-    public ResponseEntity<byte[]> pdf(@RequestParam String path, HttpServletRequest request) {
+    public ResponseEntity<byte[]> pdf(@RequestParam String path, @RequestParam(defaultValue = "false") boolean inline, HttpServletRequest request) {
         Map<String, String> cookies = new LinkedHashMap<>();
         if (request.getCookies() != null) {
             for (Cookie c : request.getCookies()) {
@@ -104,7 +107,7 @@ public class PrintController {
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
+                (inline ? ContentDisposition.inline() : ContentDisposition.attachment()).filename(filename, StandardCharsets.UTF_8).build().toString())
             .body(pdf.bytes());
     }
 }
