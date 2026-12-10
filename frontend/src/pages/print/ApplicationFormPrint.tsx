@@ -1,13 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { print as printApi } from '../../api'
-import type { ApplicationForm, BaguaType, FormBlock, FormHousehold, FormPerson, FormScope } from '../../api/types'
-import { rocYear } from '../../lib/roc'
-import { GENDER } from '../../lib/labels'
-import { printName } from '../../lib/names'
-import PdfButton from './PdfButton'
-import './print.css'
-import './form.css'
+import { print as printApi } from '@/api'
+import type { ApplicationForm, BaguaType, FormBlock, FormHousehold, FormPerson, FormScope } from '@/api/types'
+import { GENDER } from '@/lib/labels'
+import { printName } from '@/lib/names'
+import { rocYear } from '@/lib/roc'
+import { cn } from '@/lib/utils'
+import { FORM, mm, PT_MM as PT_MM_ } from './layout'
+import { PrintMessage, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
 const SCOPE_LABEL: Record<FormScope, string> = { ALL: '全部的人', LIT: '該年有安光明／文昌／太歲的戶', BAGUA: '該年有安八卦斗的戶' }
 
@@ -27,7 +27,7 @@ const NAME_PT = 20
 export const NAME_MIN_PT = 12
 const NAME_LINE_H = 5.0
 const NAME_PAD = 1.2
-const PT_MM = 25.4 / 72
+const PT_MM = PT_MM_
 
 export interface NameLayout { pt: number; lines: string[] }
 
@@ -81,26 +81,41 @@ const X_BAGUA: Xs = { g: 57.5, y: 70.9, yl: 84.8, leap: 92.3, m: 99.3, mw: 6.9, 
 
 export interface Sheet { household: FormHousehold; blocks: FormBlock[] }
 
+/** 一個絕對定位的字框；b 粗體、i 斜體、r 靠右、c 置中、fname 名字欄（超出裁掉，不蓋到性別、生辰）。 */
+const EL_CLASS: Record<string, string> = { b: 'font-bold', i: 'italic', r: 'text-right', c: 'text-center', fname: 'overflow-hidden' }
+
 function El({ l, t, w, h, pt = 20, lh, cls = '', children }: { l: number; t: number; w: number; h: number; pt?: number; lh?: number; cls?: string; children?: ReactNode }) {
-  return <div className={`fel ${cls}`} style={{ left: `${l}mm`, top: `${t}mm`, width: `${w}mm`, height: `${h}mm`, fontSize: `${pt}pt`, lineHeight: `${lh ?? h}mm` }}>{children}</div>
+  return (
+    <div className={cn('absolute whitespace-nowrap tabular-nums', cls.split(' ').map((c) => EL_CLASS[c]))} data-el={cls || undefined}
+      style={{ left: mm(l), top: mm(t), width: mm(w), height: mm(h), fontSize: `${pt}pt`, lineHeight: mm(lh ?? h) }}>{children}</div>
+  )
 }
 
+/** 信眾勾選的圓角方框 */
 function Box({ l, t, w, h }: { l: number; t: number; w: number; h: number }) {
-  return <div className="fbox" style={{ left: `${l}mm`, top: `${t}mm`, width: `${w}mm`, height: `${h}mm` }} />
+  return <div className="absolute border-solid border-black" style={{ left: mm(l), top: mm(t), width: mm(w), height: mm(h), borderWidth: mm(FORM.boxBorder), borderRadius: mm(FORM.boxRadius) }} />
 }
 
 function Line({ l, t, w }: { l: number; t: number; w: number }) {
-  return <div className="fline" style={{ left: `${l}mm`, top: `${t}mm`, width: `${w}mm` }} />
+  return <div className="absolute border-black" style={{ left: mm(l), top: mm(t), width: mm(w), borderTopWidth: mm(FORM.lineBorder) }} />
 }
 
 function Band({ h, children }: { h: number; children: ReactNode }) {
-  return <div className="fband" style={{ height: `${h}mm` }}>{children}</div>
+  return <div className="relative" data-band="" style={{ width: mm(FORM.width), height: mm(h) }}>{children}</div>
 }
 
+/** 八卦轉運斗頁首的 22 型對照：編號加型名直書 */
 function Legend({ types }: { types: BaguaType[] }) {
+  const g = FORM.legend
   return (
-    <div className="flegend" style={{ left: '36.7mm', top: '8.5mm', width: '111.5mm', height: '29.8mm', gridTemplateColumns: `repeat(${Math.max(types.length, 1)}, 1fr)` }}>
-      {types.map((t, i) => <div key={t.code ?? i}><span className="n">{t.code ?? String(i + 1).padStart(2, '0')}</span><span className="t">{t.name}</span></div>)}
+    <div className="absolute grid border-solid border-black"
+      style={{ left: mm(g.left), top: mm(g.top), width: mm(g.width), height: mm(g.height), borderLeftWidth: mm(FORM.legendBorder), gridTemplateColumns: `repeat(${Math.max(types.length, 1)}, 1fr)` }}>
+      {types.map((t, i) => (
+        <div key={t.code ?? i} className="flex flex-col items-center border-solid border-black" style={{ borderRightWidth: mm(FORM.legendBorder) }}>
+          <span className="font-['Noto_Sans_TC',Arial,sans-serif] font-bold" style={{ fontSize: `${g.numberPt}pt`, lineHeight: mm(g.numberLineHeight) }}>{t.code ?? String(i + 1).padStart(2, '0')}</span>
+          <span className="leading-none [text-orientation:upright] [writing-mode:vertical-rl]" style={{ fontSize: `${g.namePt}pt` }}>{t.name}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -145,7 +160,8 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
   const kind = bagua ? 'bagua' : 'general'
   const h = sheet.household
   return (
-    <div className={`sheet form-sheet ${page < pages ? 'sheet-break' : ''}`}>
+    <div data-form-sheet="" className={sheetClass(page === pages, 'relative box-content pt-(--pt) px-(--px) pb-(--pb) text-black [zoom:var(--zoom)] print:p-0')}
+      style={{ width: mm(FORM.width), height: mm(FORM.height), '--pt': mm(FORM.padTop), '--px': mm(FORM.padX), '--pb': mm(FORM.padBottom), '--zoom': FORM.zoom } as CSSProperties}>
       <Band h={bagua ? 37.0 : 8.5}>
         <El l={0} t={0} w={203.2} h={8.5} cls="c">{formHeading(data)}</El>
         {bagua && <Legend types={data.baguaTypes} />}
@@ -189,7 +205,7 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
           })}
         </div>
       ))}
-      <div className="ffoot">
+      <div className="absolute left-(--px) bottom-(--pb) print:bottom-0 print:left-0" style={{ width: mm(FORM.width), height: mm(FORM.footHeight) }}>
         <El l={95.2} t={2.6} w={12.5} h={6.0} pt={14} cls="c">{page} of {pages}</El>
         <El l={152.9} t={0} w={37.5} h={5.9} pt={14}>計　　　　　元</El>
       </div>
@@ -249,20 +265,15 @@ export default function ApplicationFormPrint() {
     document.title = data ? `${data.title} 民國${data.rocYear}年` : '申報單'
   }, [data])
 
-  if (error) return <div className="page error">{error}</div>
-  if (!data) return <div className="page muted">載入中…</div>
+  if (error) return <PrintMessage error>{error}</PrintMessage>
+  if (!data) return <PrintMessage>載入中…</PrintMessage>
   const sheets = paginate(data)
 
   return (
-    <div className="print-root form-root">
-      <style>{'@page { size: A4 portrait; margin: 6.35mm 5mm; }'}</style>
-      <div className="print-toolbar">
-        <strong>{data.title}</strong><span>民國 {rocYear(data.year)} 年 {SCOPE_LABEL[data.scope]} · {data.households.length} 戶 · {sheets.length} 頁</span>
-        <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>列印</button>
-        <PdfButton />
-      </div>
-      {sheets.length === 0 && <div className="page muted">沒有資料</div>}
+    <PrintRoot page={FORM.page}>
+      <PrintToolbar title={data.title} info={`民國 ${rocYear(data.year)} 年 ${SCOPE_LABEL[data.scope]} · ${data.households.length} 戶 · ${sheets.length} 頁`} />
+      {sheets.length === 0 && <PrintMessage>沒有資料</PrintMessage>}
       {sheets.map((s, i) => <FormSheet key={i} data={data} sheet={s} page={i + 1} pages={sheets.length} />)}
-    </div>
+    </PrintRoot>
   )
 }

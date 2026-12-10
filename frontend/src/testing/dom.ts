@@ -59,10 +59,10 @@ export async function flush(ms = 0) {
 export const buttonByText = (root: ParentNode, text: string) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text)) as HTMLButtonElement | undefined
 
-/** 照 DOM 順序列出 Tab 會停的欄位（tabIndex >= 0、沒 disabled、radio 同一組只算一個）。 */
+/** 照 DOM 順序列出 Tab 會停的欄位（tabIndex >= 0、沒 disabled、radio 同一組只算一個；Radix 的 radiogroup 本身是一站）。 */
 export function tabStops(root: ParentNode): HTMLElement[] {
   const seenRadio = new Set<string>()
-  return [...root.querySelectorAll<HTMLElement>('input, select, textarea, button, a[href]')].filter((el) => {
+  return [...root.querySelectorAll<HTMLElement>('input, select, textarea, button, a[href], [role="radiogroup"][tabindex]')].filter((el) => {
     if (el.tabIndex < 0 || (el as HTMLInputElement).disabled || el.getAttribute('type') === 'hidden') return false
     if (el instanceof HTMLInputElement && el.type === 'radio') {
       if (seenRadio.has(el.name)) return false
@@ -70,4 +70,30 @@ export function tabStops(root: ParentNode): HTMLElement[] {
     }
     return true
   })
+}
+
+/** 用 <label> 的文字找它對應的欄位（FieldLabel 的 htmlFor）。 */
+export function byLabel<T extends HTMLElement = HTMLInputElement>(root: ParentNode, text: string): T {
+  const label = [...root.querySelectorAll('label')].find((l) => l.textContent?.trim() === text)
+  if (!label) throw new Error(`找不到標籤「${text}」`)
+  const el = label.htmlFor ? document.getElementById(label.htmlFor) : label.querySelector('input, select, button')
+  if (!el) throw new Error(`標籤「${text}」沒有對應的欄位`)
+  return el as T
+}
+
+/** shadcn（Radix）Select：用鍵盤打開，回傳選項文字，再按 Esc 關掉。 */
+export async function selectOptions(trigger: HTMLElement): Promise<string[]> {
+  await key(trigger, 'Enter')
+  const texts = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? '')
+  const content = document.querySelector('[role="listbox"]')
+  if (content) await key(content, 'Escape')
+  return texts
+}
+
+/** shadcn（Radix）Select：打開後在文字相同的選項上按 Enter。 */
+export async function chooseOption(trigger: HTMLElement, text: string) {
+  await key(trigger, 'Enter')
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === text)
+  if (!option) throw new Error(`下拉選單沒有「${text}」：${[...document.querySelectorAll('[role="option"]')].map((o) => o.textContent).join('、')}`)
+  await key(option, 'Enter')
 }

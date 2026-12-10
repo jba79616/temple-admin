@@ -1,4 +1,5 @@
-import { exactRegion, postalCodeHint, regionOptions, regionText, type RegionOption } from '../lib/taiwan'
+import { exactRegion, postalCodeHint, regionOptions, regionText, type RegionOption } from '@/lib/taiwan'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import ComboInput from './ComboInput'
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
 const toOption = (o: RegionOption) => ({
   ...o,
   key: o.label,
-  label: <>{o.city}{o.district ? ` ${o.district}` : <span className="muted">（只填縣市）</span>}</>,
+  label: <>{o.city}{o.district ? ` ${o.district}` : <span className="text-muted-foreground">（只填縣市）</span>}</>,
   sub: o.postalCode,
 })
 
@@ -24,10 +25,12 @@ const toOption = (o: RegionOption) => ({
  * 確定後游標跳到地址欄。Tab 離開時採用目前反白的選項；清空欄位就是不填；打了清單裡沒有的字就離開，回到原本的值。
  */
 export default function RegionInput({ id, city, district, blankLabel, nextFieldId, onChange }: Props) {
+  const hint = district ? postalCodeHint(city, district) : !city && blankLabel ? `空白${blankLabel}` : ''
   return (
-    <div className="fld">
-      <label className="lbl" htmlFor={id}>縣市鄉鎮市區</label>
+    <Field className="gap-1.5">
+      <FieldLabel htmlFor={id}>縣市鄉鎮市區</FieldLabel>
       <ComboInput id={id} value={regionText(city, district)} placeholder="打一兩個字找，例如「元長」" listLabel="符合的縣市鄉鎮市區"
+        describedBy={hint ? `${id}-hint` : undefined}
         options={(draft) => regionOptions(draft).map(toOption)}
         onPick={(o) => onChange({ city: o.city, district: o.district })}
         onText={(text) => {
@@ -39,8 +42,7 @@ export default function RegionInput({ id, city, district, blankLabel, nextFieldI
           return true
         }}
         nextFieldId={nextFieldId} />
-      {district ? <span className="small muted">{postalCodeHint(city, district)}</span>
-        : !city && blankLabel ? <span className="small muted">空白{blankLabel}</span> : null}
-    </div>
+      {hint && <FieldDescription id={`${id}-hint`} className="text-xs">{hint}</FieldDescription>}
+    </Field>
   )
 }

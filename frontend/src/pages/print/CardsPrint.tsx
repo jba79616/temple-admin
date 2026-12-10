@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router'
-import { lightSelectionFrom, print as printApi } from '../../api'
-import type { Cards } from '../../api/types'
-import { printName } from '../../lib/names'
-import { rocYear } from '../../lib/roc'
+import { toast } from 'sonner'
+import { lightSelectionFrom, print as printApi } from '@/api'
+import type { Cards } from '@/api/types'
+import { printName } from '@/lib/names'
+import { rocYear } from '@/lib/roc'
+import { CARDS, mm, pt } from './layout'
 import MarkPrintedButton, { printedCardsOf } from './MarkPrintedButton'
-import PdfButton from './PdfButton'
-import './print.css'
-
-const PER_PAGE = 21
+import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
 export default function CardsPrint() {
   const [params] = useSearchParams()
@@ -38,38 +37,35 @@ export default function CardsPrint() {
     document.title = data ? `安燈卡 ${heading}${unprintedOnly ? ' 未印' : ''} 民國${rocYear(data.year)}年` : '安燈卡'
   }, [data, heading, unprintedOnly])
 
-  if (error) return <div className="page error">{error}</div>
-  if (!data) return <div className="page muted">載入中…</div>
+  if (error) return <PrintMessage error>{error}</PrintMessage>
+  if (!data) return <PrintMessage>載入中…</PrintMessage>
   const pages: Cards['cards'][] = []
-  for (let i = 0; i < data.cards.length; i += PER_PAGE) pages.push(data.cards.slice(i, i + PER_PAGE))
+  for (let i = 0; i < data.cards.length; i += CARDS.perPage) pages.push(data.cards.slice(i, i + CARDS.perPage))
 
   return (
-    <div className="print-root">
-      <style>{'@page { size: A4 portrait; margin: 10mm; }'}</style>
-      <div className="print-toolbar">
-        <strong>安燈卡</strong><span>{heading}{unprintedOnly ? ' · 還沒印過的' : ''} · 民國 {rocYear(data.year)} 年 · {data.cards.length} 張 · {pages.length} 頁</span>
-        <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>列印</button>
-        <PdfButton />
-        <MarkPrintedButton cards={printedCardsOf(data.cards)} onError={(message) => window.alert(message)} />
-      </div>
+    <PrintRoot page={CARDS.page}>
+      <PrintToolbar title="安燈卡" info={`${heading}${unprintedOnly ? ' · 還沒印過的' : ''} · 民國 ${rocYear(data.year)} 年 · ${data.cards.length} 張 · ${pages.length} 頁`}>
+        <MarkPrintedButton cards={printedCardsOf(data.cards)} onError={(message) => toast.error(message)} />
+      </PrintToolbar>
       {data.excludedCount > 0 && (
-        <div className="print-notice">本單另有 {data.excludedCount} 盞燈未列入：已取消、成員已刪除，或後來被其他單據異動過。仍有效的燈請到該成員目前所在戶的戶頁按「印本戶安燈卡」補印。</div>
+        <PrintNotice>本單另有 {data.excludedCount} 盞燈未列入：已取消、成員已刪除，或後來被其他單據異動過。仍有效的燈請到該成員目前所在戶的戶頁按「印本戶安燈卡」補印。</PrintNotice>
       )}
-      {pages.length === 0 && <div className="page muted">{unprintedOnly ? '沒有還沒印過的卡片' : '沒有可印的卡片'}</div>}
+      {pages.length === 0 && <PrintMessage>{unprintedOnly ? '沒有還沒印過的卡片' : '沒有可印的卡片'}</PrintMessage>}
       {pages.map((cards, pi) => (
-        <div key={pi} className={`sheet cards-sheet ${pi < pages.length - 1 ? 'sheet-break' : ''}`}>
-          <div className="cards-grid">
+        <div key={pi} className={sheetClass(pi === pages.length - 1, 'w-(--w) min-h-(--h) p-(--p) print:w-auto print:min-h-0 print:p-0')}
+          style={{ '--w': mm(CARDS.sheetWidth), '--h': mm(CARDS.sheetMinHeight), '--p': mm(CARDS.sheetPadding) } as CSSProperties}>
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${CARDS.columns}, 1fr)`, gridAutoRows: mm(CARDS.rowHeight), gap: mm(CARDS.gap) }}>
             {cards.map((c, i) => (
-              <div key={i} className="card-cell">
-                <div className="light">{c.shortName}{c.detail ? `　${c.detail}` : ''}</div>
-                <div className="name">{printName(c.name)}</div>
-                <div className="addr">{c.cityDistrict}</div>
-                <div className="addr">{c.address}</div>
+              <div key={i} className="flex flex-col items-center justify-center border border-[#333]" style={{ gap: mm(CARDS.cellGap), padding: mm(CARDS.cellPadding) }}>
+                <div className="text-[#333]" style={{ fontSize: pt(CARDS.lightPt) }}>{c.shortName}{c.detail ? `　${c.detail}` : ''}</div>
+                <div className="font-bold" style={{ fontSize: pt(CARDS.namePt), letterSpacing: `${CARDS.nameLetterSpacingPx}px` }}>{printName(c.name)}</div>
+                <div className="text-center text-[#333]" style={{ fontSize: pt(CARDS.addrPt) }}>{c.cityDistrict}</div>
+                <div className="text-center text-[#333]" style={{ fontSize: pt(CARDS.addrPt) }}>{c.address}</div>
               </div>
             ))}
           </div>
         </div>
       ))}
-    </div>
+    </PrintRoot>
   )
 }

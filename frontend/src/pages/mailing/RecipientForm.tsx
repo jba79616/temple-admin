@@ -1,24 +1,61 @@
-import { recipientFormState, type MailingForm } from '../../lib/mailing'
+import { Controller, useForm } from 'react-hook-form'
+import { recipientFormState, type MailingForm } from '@/lib/mailing'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
 
-export default function RecipientForm({ title, form, onChange, onSave, onCancel, saving }: {
-  title: string; form: MailingForm; onChange: (patch: Partial<MailingForm>) => void; onSave: () => void; onCancel: () => void; saving: boolean
+/**
+ * 新增或編輯帖子收件人（react-hook-form）。填了戶號就連到戶：寄給戶長、用戶地址，地址欄收起來；
+ * 存檔規則（戶號格式、沒連到戶要有姓名地址）用 lib/mailing 的 recipientFormState，跟後端一致。
+ */
+export default function RecipientForm({ title, initial, onSave, onCancel, saving }: {
+  title: string; initial: MailingForm; onSave: (form: MailingForm) => void; onCancel: () => void; saving: boolean
 }) {
+  const { register, control, watch, handleSubmit } = useForm<MailingForm>({ defaultValues: initial })
+  const form = watch()
   const { linked, canSave, zipHint, householdError } = recipientFormState(form)
+  const id = (name: string) => `rf-${initial.version ?? 'new'}-${name}`
   return (
-    <div className="panel">
-      <strong>{title}</strong>
-      <div className="grid-3">
-        <div className="fld"><label className="lbl">戶號（連到戶，寄給戶長、用戶地址）</label><input className="inp" inputMode="numeric" value={form.householdNumber} onChange={(e) => onChange({ householdNumber: e.target.value })} />{householdError && <div className="error small">{householdError}</div>}</div>
-        <div className="fld"><label className="lbl">{linked ? '收件人（空白＝戶長）' : '收件人'}</label><input className="inp" value={form.recipientName} onChange={(e) => onChange({ recipientName: e.target.value })} /></div>
-        <div className="fld"><label className="lbl">郵遞區號（留空會依地址自動查）</label><input className="inp" inputMode="numeric" placeholder={zipHint} value={form.zip} onChange={(e) => onChange({ zip: e.target.value })} /></div>
+    <form className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-xs" onSubmit={handleSubmit((values) => { if (canSave) onSave(values) })}>
+      <strong className="text-sm">{title}</strong>
+      <FieldGroup className="grid gap-4 sm:grid-cols-3">
+        <Field className="gap-1.5" data-invalid={!!householdError || undefined}>
+          <FieldLabel htmlFor={id('hh')}>戶號（連到戶，寄給戶長、用戶地址）</FieldLabel>
+          <Input id={id('hh')} inputMode="numeric" autoFocus aria-invalid={!!householdError} {...register('householdNumber')} />
+          <FieldError className="text-xs">{householdError}</FieldError>
+        </Field>
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={id('name')}>{linked ? '收件人（空白＝戶長）' : '收件人'}</FieldLabel>
+          <Input id={id('name')} {...register('recipientName')} />
+        </Field>
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={id('zip')}>郵遞區號（留空會依地址自動查）</FieldLabel>
+          <Input id={id('zip')} inputMode="numeric" placeholder={zipHint} {...register('zip')} />
+        </Field>
+      </FieldGroup>
+      {!linked && (
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={id('addr')}>地址（含縣市鄉鎮）</FieldLabel>
+          <Input id={id('addr')} {...register('address')} />
+        </Field>
+      )}
+      <Field className="gap-1.5">
+        <FieldLabel htmlFor={id('note')}>備註</FieldLabel>
+        <Input id={id('note')} {...register('note')} />
+      </Field>
+      <div className="flex items-center gap-2">
+        <Controller control={control} name="active" render={({ field }) => (
+          <Checkbox id={id('active')} checked={field.value} onCheckedChange={(c) => field.onChange(c === true)} />
+        )} />
+        <Label htmlFor={id('active')} className="font-normal">寄送（取消就暫停，不會刪掉）</Label>
       </div>
-      {!linked && <div className="fld"><label className="lbl">地址（含縣市鄉鎮）</label><input className="inp" value={form.address} onChange={(e) => onChange({ address: e.target.value })} /></div>}
-      <div className="fld"><label className="lbl">備註</label><input className="inp" value={form.note} onChange={(e) => onChange({ note: e.target.value })} /></div>
-      <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={form.active} onChange={(e) => onChange({ active: e.target.checked })} />寄送（取消就暫停，不會刪掉）</label>
-      <div className="row">
-        <button type="button" className="btn" onClick={onSave} disabled={saving || !canSave}>{saving ? '儲存中…' : '儲存'}</button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>取消</button>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={saving || !canSave}>{saving && <Spinner />}{saving ? '儲存中…' : '儲存'}</Button>
+        <Button type="button" variant="outline" onClick={onCancel}>取消</Button>
       </div>
-    </div>
+    </form>
   )
 }

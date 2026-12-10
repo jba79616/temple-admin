@@ -1,41 +1,65 @@
-import { useState, type FormEvent } from 'react'
-import { useAuth } from '../lib/auth'
+import { useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { FlameIcon } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+import { useAuth } from '@/lib/auth'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+
+const schema = z.object({
+  username: z.string().trim().min(1, '請輸入帳號'),
+  password: z.string().min(1, '請輸入密碼'),
+})
+
+type LoginForm = z.infer<typeof schema>
 
 export default function LoginPage() {
   const { login } = useAuth()
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
+    resolver: zodResolver(schema), defaultValues: { username: '', password: '' },
+  })
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
+  const submit = handleSubmit(async ({ username, password }) => {
     setError('')
     try {
-      await login(username.trim(), password)
+      await login(username, password)
     } catch (err) {
       setError(err instanceof Error ? err.message : '登入失敗')
-    } finally {
-      setBusy(false)
     }
-  }
+  })
 
   return (
-    <div className="login">
-      <form className="card" onSubmit={submit}>
-        <h1>安燈系統</h1>
-        <div className="fld">
-          <label className="lbl" htmlFor="u">帳號</label>
-          <input id="u" className="inp" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
-        </div>
-        <div className="fld">
-          <label className="lbl" htmlFor="p">密碼</label>
-          <input id="p" className="inp" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        </div>
-        {error && <div className="error">{error}</div>}
-        <button className="btn btn-lg" type="submit" disabled={busy || !username || !password}>登入</button>
-      </form>
+    <div className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader className="items-center text-center">
+          <div className="mx-auto mb-2 flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground"><FlameIcon className="size-5" /></div>
+          <CardTitle className="text-xl">安燈系統</CardTitle>
+          <CardDescription>請用工作人員帳號登入</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} noValidate>
+            <FieldGroup className="gap-5">
+              <Field data-invalid={!!errors.username || undefined}>
+                <FieldLabel htmlFor="u">帳號</FieldLabel>
+                <Input id="u" autoComplete="username" autoFocus aria-invalid={!!errors.username} {...register('username')} />
+                <FieldError errors={[errors.username]} />
+              </Field>
+              <Field data-invalid={!!errors.password || undefined}>
+                <FieldLabel htmlFor="p">密碼</FieldLabel>
+                <Input id="p" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register('password')} />
+                <FieldError errors={[errors.password]} />
+              </Field>
+              {error && <FieldError>{error}</FieldError>}
+              <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>{isSubmitting && <Spinner />}登入</Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   )
 }

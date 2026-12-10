@@ -1,11 +1,16 @@
 import { useState, type KeyboardEvent } from 'react'
-import { GENDER } from '../../lib/labels'
+import { UserPlusIcon } from 'lucide-react'
+import { GENDER } from '@/lib/labels'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface Props {
   onAdd: (name: string, gender: string) => Promise<void>
   onError: (message: string) => void
 }
 
+/** 矩陣最下面一列：打姓名、選性別、Enter 加入，生辰之後再補。 */
 export default function NewMemberRow({ onAdd, onError }: Props) {
   const [name, setName] = useState('')
   const [gender, setGender] = useState('M')
@@ -25,23 +30,19 @@ export default function NewMemberRow({ onAdd, onError }: Props) {
   }
 
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') { e.preventDefault(); add() }
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); add() }
   }
 
   return (
-    <div className="mrow mfoot" style={{ background: '#F9FAFB' }}>
-      <div className="mline">
-        <div className="namecell" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <label className="sr-only" htmlFor="newName">新成員姓名</label>
-          <input id="newName" className="inp" style={{ minHeight: 40 }} placeholder="新成員姓名，Enter 加入" value={name}
-            onChange={(e) => setName(e.target.value)} onKeyDown={onKey} />
-          <label className="sr-only" htmlFor="newGender">性別</label>
-          <select id="newGender" className="inp" style={{ minHeight: 40, width: 'auto' }} value={gender} onChange={(e) => setGender(e.target.value)}>
-            {Object.entries(GENDER).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select>
-        </div>
-        <div className="actions small muted"><button type="button" className="btn btn-sm" onClick={add} disabled={adding || !name.trim()}>{adding ? '加入中…' : '加入成員'}</button><span>生辰之後按「改生辰資料」補</span></div>
-      </div>
+    <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2.5">
+      <Input id="newName" aria-label="新成員姓名" className="h-9 max-w-64 min-w-40 flex-1 bg-background" placeholder="新成員姓名，Enter 加入" value={name}
+        onChange={(e) => setName(e.target.value)} onKeyDown={onKey} />
+      <Select value={gender} onValueChange={setGender}>
+        <SelectTrigger id="newGender" aria-label="性別" className="w-20 bg-background"><SelectValue /></SelectTrigger>
+        <SelectContent>{Object.entries(GENDER).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}</SelectContent>
+      </Select>
+      <Button type="button" variant="outline" onClick={add} disabled={adding || !name.trim()}><UserPlusIcon />{adding ? '加入中…' : '加入成員'}</Button>
+      <span className="text-xs text-muted-foreground">生辰之後按「改生辰資料」補</span>
     </div>
   )
 }

@@ -20,7 +20,7 @@ afterEach(() => m.unmount())
 
 const input = () => m.container.querySelector<HTMLInputElement>('#d')!
 const calButton = () => m.container.querySelector<HTMLButtonElement>('button[aria-label="登記日（民國）：開月曆"]')!
-const day = (roc: string) => m.container.querySelector<HTMLButtonElement>(`button[aria-label="民國 ${roc}"]`)!
+const day = (roc: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="民國 ${roc}"]`)!
 
 describe('RocDateInput', () => {
   it('shows the stored western date as ROC and is a plain text box, so arrow keys do not change it', async () => {
@@ -67,21 +67,21 @@ describe('RocDateInput', () => {
   it('opens a ROC calendar on the current month, picks a day by click, and blocks days after max', async () => {
     await m.render(<Harness />)
     await click(calButton())
-    expect(m.container.querySelector('[role="dialog"]')!.textContent).toContain('民國 115 年 5 月')
-    expect(day('115/05/10').getAttribute('aria-pressed')).toBe('true')
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('民國 115 年 5 月')
+    expect(day('115/05/10').closest('td')!.getAttribute('aria-selected')).toBe('true')
     await click(day('115/05/20'))
     expect(onChange).toHaveBeenLastCalledWith('2026-05-20')
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
 
     await click(calButton())
-    await click(m.container.querySelector('button[aria-label="上個月"]')!)
-    expect(m.container.textContent).toContain('民國 115 年 4 月')
+    await click(document.querySelector('button[aria-label="上個月"]')!)
+    expect(document.body.textContent).toContain('民國 115 年 4 月')
     for (let i = 0; i < 8; i++) {
-      const next = m.container.querySelector<HTMLButtonElement>('button[aria-label="下個月"]')!
-      if (!next.disabled) await click(next)
+      const next = document.querySelector<HTMLButtonElement>('button[aria-label="下個月"]')!
+      if (next.getAttribute('aria-disabled') !== 'true') await click(next)
     }
-    expect(m.container.textContent).toContain('民國 115 年 12 月')
-    expect(m.container.querySelector<HTMLButtonElement>('button[aria-label="下個月"]')!.disabled).toBe(true)
+    expect(document.body.textContent).toContain('民國 115 年 12 月')
+    expect(document.querySelector<HTMLButtonElement>('button[aria-label="下個月"]')!.getAttribute('aria-disabled')).toBe('true')
     expect(day('115/12/12').disabled).toBe(true)
     expect(day('115/12/11').disabled).toBe(false)
   })
@@ -89,15 +89,15 @@ describe('RocDateInput', () => {
   it('crosses the year boundary in ROC and closes with Escape or 關閉', async () => {
     await m.render(<Harness initial="2026-01-15" />)
     await click(calButton())
-    await click(m.container.querySelector('button[aria-label="上個月"]')!)
-    expect(m.container.textContent).toContain('民國 114 年 12 月')
-    await key(m.container.querySelector('[role="dialog"]')!, 'Escape')
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull()
+    await click(document.querySelector('button[aria-label="上個月"]')!)
+    expect(document.body.textContent).toContain('民國 114 年 12 月')
+    await key(document.querySelector('[role="dialog"]')!, 'Escape')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
     await click(calButton())
     await key(calButton(), 'Escape') // 焦點還在日曆按鈕上也能關
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
     await click(calButton())
-    await click(buttonByText(m.container, '關閉')!)
-    expect(m.container.querySelector('[role="dialog"]')).toBeNull()
+    await click(buttonByText(document, '關閉')!)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 })

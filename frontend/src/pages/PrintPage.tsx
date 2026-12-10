@@ -1,12 +1,46 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { lightTypes as lightTypesApi, print as printApi, type LightSelection } from '../api'
-import type { LightType, PrintedCard } from '../api/types'
-import { useConfig } from '../lib/config'
-import { usePdfDownload } from '../lib/pdf'
-import { ganzhiOfYear, rocYear } from '../lib/roc'
+import { FileTextIcon, IdCardIcon, ScrollTextIcon, TagIcon } from 'lucide-react'
+import { lightTypes as lightTypesApi, print as printApi, type LightSelection } from '@/api'
+import type { LightType, PrintedCard } from '@/api/types'
+import { ErrorAlert, Page } from '@/components/Page'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { useConfig } from '@/lib/config'
+import { usePdfDownload } from '@/lib/pdf'
+import { ganzhiOfYear, rocYear } from '@/lib/roc'
 import MarkPrintedButton, { printedCardsOf } from './print/MarkPrintedButton'
 import WenshuSection from './print/WenshuSection'
+
+export function YearSelect({ id, years, value, onChange }: { id: string; years: number[]; value: number; onChange: (year: number) => void }) {
+  return (
+    <Field className="w-auto gap-1.5">
+      <FieldLabel htmlFor={id} className="text-xs text-muted-foreground">年度</FieldLabel>
+      <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+        <SelectTrigger id={id} className="w-44"><SelectValue /></SelectTrigger>
+        <SelectContent>{years.map((y) => <SelectItem key={y} value={String(y)}>民國 {rocYear(y)} 年 {ganzhiOfYear(y)}</SelectItem>)}</SelectContent>
+      </Select>
+    </Field>
+  )
+}
+
+function Section({ icon, title, description, children }: { icon: ReactNode; title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">{icon}{title}</CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">{children}</CardContent>
+    </Card>
+  )
+}
 
 export default function PrintPage() {
   const { currentYear } = useConfig()
@@ -37,6 +71,10 @@ export default function PrintPage() {
     setError('')
     return pdf.download(path)
   }
+  const general = types.filter((t) => t.category === 'GENERAL')
+  const hasBagua = types.some((t) => t.category === 'BAGUA')
+  const lightQuery = light === 'BAGUA' ? 'category=BAGUA' : `lightTypeId=${light}`
+  const selection: LightSelection = light === 'BAGUA' ? { category: 'BAGUA' } : { lightTypeId: Number(light) }
   /** 直接下載 PDF 時看不到列印頁的標記按鈕，先抓這批卡的 id 留著；之後才進來的燈不在名單裡，下次照樣會印。 */
   const printCards = async () => {
     const path = `/print/cards?year=${year}&${lightQuery}${unprintedOnly ? '&unprinted=true' : ''}`
@@ -52,78 +90,74 @@ export default function PrintPage() {
       setError(e instanceof Error ? e.message : '讀取安燈卡失敗')
     }
   }
-  const yearOptions = years.map((y) => <option key={y} value={y}>民國 {rocYear(y)} 年 {ganzhiOfYear(y)}</option>)
-  const general = types.filter((t) => t.category === 'GENERAL')
-  const hasBagua = types.some((t) => t.category === 'BAGUA')
-  const lightQuery = light === 'BAGUA' ? 'category=BAGUA' : `lightTypeId=${light}`
-  const selection: LightSelection = light === 'BAGUA' ? { category: 'BAGUA' } : { lightTypeId: Number(light) }
 
   return (
-    <main className="page page-narrow">
-      {error && <div className="banner banner-bad">{error}</div>}
+    <Page width="narrow" title="列印" description="列印頁在新分頁開啟，按右上角「列印」或 Ctrl+P，也可以「下載 PDF」。">
+      <ErrorAlert>{error}</ErrorAlert>
       {downloadedCards && (
-        <div className="banner banner-ok row">
-          <span>已下載 {downloadedCards.length} 張安燈卡的 PDF，印好後再按標記。</span>
-          <MarkPrintedButton cards={downloadedCards} onError={setError} />
-        </div>
+        <Alert variant="success">
+          <AlertDescription className="flex flex-wrap items-center gap-3 text-success-foreground">
+            已下載 {downloadedCards.length} 張安燈卡的 PDF，印好後再按標記。
+            <MarkPrintedButton cards={downloadedCards} onError={setError} />
+          </AlertDescription>
+        </Alert>
       )}
-      <h1>列印</h1>
-      <section className="card card-pad row" style={{ alignItems: 'center' }}>
-        <label className="row" style={{ minHeight: 44, fontSize: 14 }}>
-          <input type="checkbox" checked={asPdf} onChange={(e) => setAsPdf(e.target.checked)} style={{ width: 20, height: 20 }} />下載 PDF 檔，不開列印頁
-        </label>
-        <span className="small muted">{pdf.busy ? '伺服器轉檔中，請稍候…' : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。'}</span>
-      </section>
-      <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2>安燈卡與疏文</h2>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="fld small muted">年度
-            <select className="inp" value={year} onChange={(e) => setYear(Number(e.target.value))}>{yearOptions}</select>
-          </label>
-          <label className="fld small muted">燈種
-            <select className="inp" value={light} onChange={(e) => setLight(e.target.value)}>
-              {general.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              {hasBagua && <option value="BAGUA">八卦轉運斗</option>}
-            </select>
-          </label>
-          <div className="row" style={{ gap: 6 }}>
-            <button type="button" className="btn" disabled={light === '' || pdf.busy} onClick={printCards}>安燈卡</button>
-            <button type="button" className="btn" disabled={light === '' || pdf.busy} onClick={() => open(`/print/name-list?year=${year}&${lightQuery}`)}>疏文</button>
+      <Card size="sm">
+        <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-3">
+            <Switch id="as-pdf" checked={asPdf} onCheckedChange={setAsPdf} />
+            <Label htmlFor="as-pdf">下載 PDF 檔，不開列印頁</Label>
           </div>
+          <span className="text-sm text-muted-foreground">{pdf.busy ? '伺服器轉檔中，請稍候…' : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。'}</span>
+        </CardContent>
+      </Card>
+
+      <Section icon={<IdCardIcon className="size-4" />} title="安燈卡與疏文"
+        description="印好後在列印頁按「已印好，標記這批」，下次就只會印之後新來的。印壞要重印就取消勾選；單戶補印到戶頁按「印本戶安燈卡」。疏文不受影響，照樣印整年。">
+        <div className="flex flex-wrap items-end gap-3">
+          <YearSelect id="cards-year" years={years} value={year} onChange={setYear} />
+          <Field className="w-auto gap-1.5">
+            <FieldLabel htmlFor="cards-light" className="text-xs text-muted-foreground">燈種</FieldLabel>
+            <Select value={light} onValueChange={setLight}>
+              <SelectTrigger id="cards-light" className="w-40"><SelectValue placeholder="載入中…" /></SelectTrigger>
+              <SelectContent>
+                {general.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
+                {hasBagua && <SelectItem value="BAGUA">八卦轉運斗</SelectItem>}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Button type="button" disabled={light === '' || pdf.busy} onClick={printCards}>安燈卡</Button>
+          <Button type="button" disabled={light === '' || pdf.busy} onClick={() => open(`/print/name-list?year=${year}&${lightQuery}`)}>疏文</Button>
         </div>
-        <label className="row" style={{ minHeight: 44, fontSize: 14 }}>
-          <input type="checkbox" checked={unprintedOnly} onChange={(e) => setUnprintedOnly(e.target.checked)} style={{ width: 20, height: 20 }} />安燈卡只印還沒印過的
-        </label>
-        <div className="small muted">印好後在列印頁按「已印好，標記這批」，下次就只會印之後新來的。印壞要重印就取消勾選；單戶補印到戶頁按「印本戶安燈卡」。疏文不受影響，照樣印整年。</div>
-      </section>
-      <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2>申報單</h2>
-        <div className="small muted">印給信眾勾選的表單，一戶從新的一頁開始，範圍只決定印哪些戶，選到的戶印全戶在籍成員、依成員住址分區塊。選哪一年的安燈資料為底，通常是去年；「有安光明、文昌、太歲的戶」不算只安八卦斗的戶，八卦轉運斗是該年有安八卦斗的戶。</div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="fld small muted">年度
-            <select className="inp" value={formYear} onChange={(e) => setFormYear(Number(e.target.value))}>{yearOptions}</select>
-          </label>
-          <div className="row" style={{ gap: 6 }}>
-            <button type="button" className="btn" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=LIT&year=${formYear}`)}>申報單（該年有安光明／文昌／太歲的戶）</button>
-            <button type="button" className="btn btn-ghost" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=ALL&year=${formYear}`)}>申報單（全部的人）</button>
-            <button type="button" className="btn" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}`)}>八卦轉運斗（該年有安八卦斗的戶）</button>
-          </div>
+        <div className="flex items-center gap-2">
+          <Checkbox id="unprinted" checked={unprintedOnly} onCheckedChange={(c) => setUnprintedOnly(c === true)} />
+          <Label htmlFor="unprinted" className="font-normal">安燈卡只印還沒印過的</Label>
         </div>
-      </section>
-      <WenshuSection yearOptions={yearOptions} busy={pdf.busy} open={open} />
-      <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2>帖子寄送標籤</h2>
-        <div className="small muted">
-          <Link to="/mailing">帖子名單</Link>裡標為寄送的收件人，依郵遞區號排序；A4 標籤紙一頁 18 張（2×9，105×33mm，照廟方原本的 Word 範本），連到戶的列印戶長與戶地址。
+      </Section>
+
+      <Section icon={<FileTextIcon className="size-4" />} title="申報單"
+        description="印給信眾勾選的表單，一戶從新的一頁開始，範圍只決定印哪些戶，選到的戶印全戶在籍成員、依成員住址分區塊。選哪一年的安燈資料為底，通常是去年；「有安光明、文昌、太歲的戶」不算只安八卦斗的戶，八卦轉運斗是該年有安八卦斗的戶。">
+        <div className="flex flex-wrap items-end gap-3">
+          <YearSelect id="form-year" years={years} value={formYear} onChange={setFormYear} />
+          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=LIT&year=${formYear}`)}>申報單（該年有安光明／文昌／太歲的戶）</Button>
+          <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=ALL&year=${formYear}`)}>申報單（全部的人）</Button>
+          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}`)}>八卦轉運斗（該年有安八卦斗的戶）</Button>
         </div>
-        <div className="row">
-          <button type="button" className="btn" disabled={pdf.busy} onClick={() => open('/print/labels')}>帖子標籤</button>
-        </div>
-      </section>
-      <section className="card card-pad small muted" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div>列印頁會在新分頁開啟，按右上角「列印」或 Ctrl+P，也可按「下載 PDF」。安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張。</div>
-        <div>列印對話框請關閉「頁首和頁尾」、邊界選「預設」、縮放 100%。單戶安燈卡從戶頁「印本戶安燈卡」或存檔後綠色橫幅的「列印本單安燈卡」列印。</div>
-      </section>
-    </main>
+      </Section>
+
+      <WenshuSection icon={<ScrollTextIcon className="size-4" />} years={years} busy={pdf.busy} open={open} />
+
+      <Section icon={<TagIcon className="size-4" />} title="帖子寄送標籤"
+        description={<><Link to="/mailing" className="text-primary underline-offset-4 hover:underline">帖子名單</Link>裡標為寄送的收件人，依郵遞區號排序；A4 標籤紙一頁 18 張（2×9，105×33mm，照廟方原本的 Word 範本），連到戶的列印戶長與戶地址。</>}>
+        <div><Button type="button" disabled={pdf.busy} onClick={() => open('/print/labels')}>帖子標籤</Button></div>
+      </Section>
+
+      <Card size="sm" className="text-sm text-muted-foreground">
+        <CardContent className="flex flex-col gap-2">
+          <p>安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張。</p>
+          <p>列印對話框請關閉「頁首和頁尾」、邊界選「預設」、縮放 100%。單戶安燈卡從戶頁「印本戶安燈卡」或存檔後綠色橫幅的「列印本單安燈卡」列印。</p>
+        </CardContent>
+      </Card>
+    </Page>
   )
 }

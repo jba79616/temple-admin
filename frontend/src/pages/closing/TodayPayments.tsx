@@ -1,30 +1,36 @@
 import { Link } from 'react-router'
-import type { DaySummary } from '../../api/types'
-import { PAYMENT_KIND } from '../../lib/labels'
-import { money, rocDateTime } from '../../lib/roc'
+import type { DaySummary } from '@/api/types'
+import { PAYMENT_KIND } from '@/lib/labels'
+import { money, rocDateTime } from '@/lib/roc'
+import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export default function TodayPayments({ summary, title }: { summary: DaySummary; title: string }) {
   return (
-    <section className="card main" style={{ overflow: 'hidden' }}>
-      <div className="card-title">{title}</div>
-      <div className="scroll-x">
-        <table className="table" style={{ minWidth: 640 }}>
-          <thead><tr><th>時間</th><th>戶</th><th>單號</th><th>種類</th><th className="right">金額</th><th>收款人 / 備註</th></tr></thead>
-          <tbody>
-            {summary.payments.map((p) => (
-              <tr key={p.id} style={{ color: p.kind !== 'CASH' ? 'var(--muted)' : p.amount < 0 ? 'var(--danger-text)' : undefined }}>
-                <td>{rocDateTime(p.createdAt).slice(-5)}</td><td>{p.householdNumber} {p.headName ?? ''}</td>
-                <td><Link to={`/orders/${p.orderId}`}>#{p.orderId}</Link></td><td><span className="tag">{PAYMENT_KIND[p.kind]}</span></td>
-                <td className="num right" style={{ fontWeight: 500 }}>{p.amount > 0 ? '+' : ''}{money(p.amount)}</td>
-                <td className="small muted">{p.receivedBy} {p.note}</td>
-              </tr>
-            ))}
-            {summary.payments.length === 0 && <tr><td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>尚無收款</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div className="line line-total" style={{ padding: '12px 16px', fontSize: 17 }}><span>系統合計（只算現金）</span><span>{money(summary.systemCash)}</span></div>
-      <div className="small muted" style={{ padding: '0 16px 12px' }}>轉功德金不動現金，不計入；匯入的歷史資料也不計入。</div>
-    </section>
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4"><CardTitle>{title}</CardTitle><CardDescription>轉功德金不動現金，不計入；匯入的歷史資料也不計入。</CardDescription></CardHeader>
+      <Table className="min-w-[620px]">
+        <TableHeader className="bg-muted/50">
+          <TableRow className="hover:bg-transparent">
+            {['時間', '戶', '單號', '種類', '金額', '收款人 / 備註'].map((h) => <TableHead key={h} className={cn('text-xs text-muted-foreground', h === '金額' && 'text-right')}>{h}</TableHead>)}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {summary.payments.map((p) => (
+            <TableRow key={p.id} className={p.kind !== 'CASH' ? 'text-muted-foreground' : p.amount < 0 ? 'text-destructive' : undefined}>
+              <TableCell>{rocDateTime(p.createdAt).slice(-5)}</TableCell><TableCell>{p.householdNumber} {p.headName ?? ''}</TableCell>
+              <TableCell><Link to={`/orders/${p.orderId}`} className="text-primary hover:underline">#{p.orderId}</Link></TableCell>
+              <TableCell><Badge variant="secondary">{PAYMENT_KIND[p.kind]}</Badge></TableCell>
+              <TableCell className="text-right font-medium">{p.amount > 0 ? '+' : ''}{money(p.amount)}</TableCell>
+              <TableCell className="text-xs text-muted-foreground">{p.receivedBy} {p.note}</TableCell>
+            </TableRow>
+          ))}
+          {summary.payments.length === 0 && <TableRow className="hover:bg-transparent"><TableCell colSpan={6} className="h-20 text-center text-muted-foreground">尚無收款</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+      <CardFooter className="justify-between border-t py-3 text-base font-bold"><span>系統合計（只算現金）</span><span className="tabular-nums">{money(summary.systemCash)}</span></CardFooter>
+    </Card>
   )
 }

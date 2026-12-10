@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => m.unmount())
 
 const input = () => m.container.querySelector<HTMLInputElement>('#r')!
-const options = () => [...m.container.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)
 
 describe('RegionInput', () => {
   it('lists matching city + township pairs as you type and Enter picks the highlighted one, then jumps to the address', async () => {
@@ -38,7 +38,7 @@ describe('RegionInput', () => {
     expect(options()).toContain('雲林縣 元長鄉655')
 
     await key(input(), 'ArrowDown')
-    expect(m.container.querySelector('[aria-selected="true"]')!.textContent).toBe('臺東縣 長濱鄉962')
+    expect(document.querySelector('[aria-selected="true"]')!.textContent).toBe('臺東縣 長濱鄉962')
     await key(input(), 'ArrowUp')
     await key(input(), 'ArrowUp') // 從第一筆往上繞到最後一筆
     await key(input(), 'ArrowDown')

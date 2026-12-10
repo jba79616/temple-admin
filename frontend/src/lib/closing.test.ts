@@ -133,19 +133,19 @@ describe('largeDifferenceConfirmText', () => {
 })
 
 describe('confirmLargeDifference', () => {
-  it('lets a small difference through without asking', () => {
+  it('lets a small difference through without asking', async () => {
     const ask = vi.fn(() => false)
-    expect(confirmLargeDifference(60_000, 50_000, ask)).toBe(true)
+    expect(await confirmLargeDifference(60_000, 50_000, ask)).toBe(true)
     expect(ask).not.toHaveBeenCalled()
   })
 
-  it('asks once with the confirm text when the difference is large', () => {
+  it('asks once with the confirm text when the difference is large', async () => {
     const ask = vi.fn(() => true)
-    expect(confirmLargeDifference(5_000, 50_000, ask)).toBe(true)
+    expect(await confirmLargeDifference(5_000, 50_000, ask)).toBe(true)
     expect(ask).toHaveBeenCalledExactlyOnceWith(largeDifferenceConfirmText(5_000, 50_000))
   })
 
-  it('stops the closing when the clerk cancels', () => {
-    expect(confirmLargeDifference(5_000, 50_000, () => false)).toBe(false)
+  it('stops the closing when the clerk cancels', async () => {
+    expect(await confirmLargeDifference(5_000, 50_000, () => false)).toBe(false)
   })
 })

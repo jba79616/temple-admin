@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react'
 import { households, lightTypes as lightTypesApi } from '../../api'
 import type { HouseholdDetail, HouseholdSummary, LightType, OrderView, Settlement } from '../../api/types'
 import { cellsFromRecords, markRecordsExisting, paidPrices, toggleCell, visibleLightTypes, withoutMembers, type Cells } from '../../lib/cells'
+import { useConfirm } from '@/components/confirm'
 import { correctionDiff, correctionItems, effectiveSettlement, settleOptions } from '../../lib/correction'
 
 export type OrderCorrection = ReturnType<typeof useOrderCorrection>
 
 export function useOrderCorrection(order: OrderView | null) {
+  const confirm = useConfirm()
   const [correcting, setCorrecting] = useState(false)
   const [detail, setDetail] = useState<HouseholdDetail | null>(null)
   const [types, setTypes] = useState<LightType[]>([])
@@ -40,8 +42,8 @@ export function useOrderCorrection(order: OrderView | null) {
     setCorrecting(true)
   }
 
-  function cancel() {
-    if (touched && !window.confirm('放棄這張更正單的修改？')) return
+  async function cancel() {
+    if (touched && !(await confirm({ title: '放棄這張更正單的修改？', confirmText: '放棄', destructive: true }))) return
     setCorrecting(false)
   }
 

@@ -1,4 +1,8 @@
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+import { Command, CommandItem, CommandList } from '@/components/ui/command'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 export interface ComboOption {
   key: string
@@ -26,26 +30,38 @@ interface Props<T extends ComboOption> {
   pickOnBlur?: boolean
   onDraft?: (draft: string | null) => void
   describedBy?: string
-  style?: CSSProperties
+  invalid?: boolean
+  className?: string
 }
 
 /**
- * 可打字的下拉選單（地區、干支年、時辰共用）：打字就在下方列出符合的選項，上下鍵選、Enter 或 Tab 採用反白的，
- * Esc 取消剛打的字，滑鼠點也可以；Enter 選完游標跳到下一個欄位。輸入法組字中按 Enter 不算。
+ * 可打字的下拉（shadcn Combobox 的做法：Popover 掛在輸入框下面，裡面是 Command 清單）。地區、干支年、時辰共用。
+ * 打字就在下方列出符合的選項，上下鍵選、Enter 或 Tab 採用反白的，Esc 取消剛打的字，滑鼠點也可以；
+ * Enter 選完游標跳到下一個欄位。輸入法組字中按 Enter 不算。焦點一直留在輸入框，清單不搶焦點。
  */
 export default function ComboInput<T extends ComboOption>({
-  id, value, placeholder, listLabel, options, browse, onPick, onText, nextFieldId, pickOnBlur = true, onDraft, describedBy, style,
+  id, value, placeholder, listLabel, options, browse, onPick, onText, nextFieldId, pickOnBlur = true, onDraft, describedBy, invalid, className,
 }: Props<T>) {
   const listId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [draft, setDraftState] = useState<string | null>(null)
   const [browsing, setBrowsingState] = useState(false)
   // Enter 選完會馬上把焦點移到下一欄、同步觸發 blur，那時 state 還沒更新；判斷一律看 ref，才不會把剛打的字又寫回去
   const draftRef = useRef<string | null>(null)
   const browsingRef = useRef(false)
   const [active, setActive] = useState(0)
+  const [activeId, setActiveId] = useState<string>()
   const list = browsing ? (browse?.() ?? []) : draft === null || !draft.trim() ? [] : options(draft)
   const open = list.length > 0
   const current = open ? list[Math.min(active, list.length - 1)] : undefined
+
+  // 鍵盤上下移動時把反白的那一項捲進清單可見範圍，並讓輸入框的 aria-activedescendant 指到它
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>('[data-selected=true]')
+    setActiveId(el?.id || undefined)
+    el?.scrollIntoView?.({ block: 'nearest' })
+  }, [current?.key, open])
 
   function setDraft(next: string | null) {
     draftRef.current = next
@@ -100,7 +116,7 @@ export default function ComboInput<T extends ComboOption>({
       }
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setActive((i) => (i + step + list.length) % list.length)
+      setActive((i) => (Math.min(i, list.length - 1) + step + list.length) % list.length)
     } else if (e.key === 'Enter') {
       if (draft === null && !browsing) return
       e.preventDefault()
@@ -108,6 +124,7 @@ export default function ComboInput<T extends ComboOption>({
     } else if (e.key === 'Escape') {
       if (draft === null && !browsing) return
       e.preventDefault()
+      e.stopPropagation()
       setBrowsing(false)
       setDraft(null)
     } else if (e.key === 'Tab') {
@@ -115,25 +132,31 @@ export default function ComboInput<T extends ComboOption>({
     }
   }
 
-  const optionId = (i: number) => `${listId}-${i}`
   return (
-    <div className="combo" style={style}>
-      <input id={id} className="inp" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
-        aria-activedescendant={current ? optionId(list.indexOf(current)) : undefined} aria-describedby={describedBy}
-        autoComplete="off" placeholder={placeholder} value={draft ?? value}
-        onChange={(e) => { setDraft(e.target.value); setBrowsing(false); setActive(0) }}
-        onKeyDown={onKeyDown} onBlur={() => settle(false, pickOnBlur)} />
-      {open && (
-        <ul id={listId} role="listbox" className="combo-list" aria-label={listLabel}>
-          {list.map((o, i) => (
-            <li key={o.key} id={optionId(i)} role="option" aria-selected={o === current} className={o === current ? 'combo-on' : ''}
-              onMouseDown={(e) => { e.preventDefault(); pick(o, true) }} onMouseMove={() => { if (i !== active) setActive(i) }}>
-              <span>{o.label}</span>
-              {o.sub !== undefined && <span className="num muted">{o.sub}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Popover open={open}>
+      <PopoverAnchor asChild>
+        <Input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
+          aria-activedescendant={open ? activeId : undefined} aria-describedby={describedBy} aria-invalid={invalid || undefined}
+          autoComplete="off" placeholder={placeholder} value={draft ?? value} className={className}
+          onChange={(e) => { setDraft(e.target.value); setBrowsing(false); setActive(0) }}
+          onKeyDown={onKeyDown} onBlur={() => settle(false, pickOnBlur)} />
+      </PopoverAnchor>
+      <PopoverContent align="start" className="w-auto min-w-(--radix-popover-trigger-width) max-w-[min(28rem,calc(100vw-2rem))] p-0"
+        onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => { if (e.target === inputRef.current) e.preventDefault() }}>
+        <Command shouldFilter={false} loop value={current?.key ?? ''}
+          onValueChange={(key) => { const i = list.findIndex((o) => o.key === key); if (i >= 0) setActive(i) }}>
+          <CommandList id={listId} ref={listRef} aria-label={listLabel} className="max-h-80">
+            {list.map((o) => (
+              <CommandItem key={o.key} value={o.key} className={cn('justify-between gap-4 py-2 [&>svg:last-child]:hidden')}
+                onMouseDown={(e) => e.preventDefault()} onSelect={() => pick(o, true)}>
+                <span className="min-w-0">{o.label}</span>
+                {o.sub !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{o.sub}</span>}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { households, members as membersApi } from '../api'
-import type { HouseholdDetail, MemberInput, MemberView } from '../api/types'
-import Crumbs from '../components/Crumbs'
-import MemberFields from '../components/MemberFields'
-import { useConfig } from '../lib/config'
-import { householdLabel } from '../lib/householdForm'
-import { isMemberDirty, isMemberSavable, otherMembers, savedMemberMessage, toMemberInput } from '../lib/member'
-import { useUnsavedGuard } from '../lib/useUnsavedGuard'
+import { toast } from 'sonner'
+import { households, members as membersApi } from '@/api'
+import type { HouseholdDetail, MemberInput, MemberView } from '@/api/types'
+import Crumbs from '@/components/Crumbs'
+import MemberFields from '@/components/MemberFields'
+import { ErrorAlert, Page, PageLoading } from '@/components/Page'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useConfig } from '@/lib/config'
+import { householdLabel } from '@/lib/householdForm'
+import { isMemberDirty, isMemberSavable, otherMembers, savedMemberMessage, toMemberInput } from '@/lib/member'
+import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 import DeletePanel from './member/DeletePanel'
 import MemberCheck from './member/MemberCheck'
 import MemberSaveBar from './member/MemberSaveBar'
@@ -43,7 +47,7 @@ export default function MemberPage() {
     }).catch((e) => setError(e.message))
   }, [memberId])
 
-  if (!member || !form || !household) return <main className="page muted">{error || '載入中…'}</main>
+  if (!member || !form || !household) return <PageLoading error={error} width="narrow" />
 
   async function save() {
     if (!form) return
@@ -55,6 +59,7 @@ export default function MemberPage() {
       setForm(toMemberInput(updated))
       setSavedAt(new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }))
       setMessage(savedMemberMessage(updated))
+      toast.success(`${updated.name} 的資料已儲存`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '儲存失敗')
     } finally {
@@ -62,31 +67,27 @@ export default function MemberPage() {
     }
   }
 
-  function openMove() {
-    move.setOpen(true)
-    removal.setOpen(false)
-  }
-
-  function openRemoval() {
-    removal.setOpen(true)
-    move.setOpen(false)
-  }
-
   return (
-    <main className="page page-narrow">
+    <Page width="narrow">
       <Crumbs items={[{ to: `/households/${member.householdId}`, label: householdLabel(household) }, { label: `改生辰資料：${member.name}` }]} />
-      <div className="split">
-        <section className="card main card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <MemberFields value={form} onChange={setForm} householdCityDistrict={(household.city ?? '') + (household.district ?? '')} householdAddress={household.address ?? ''} />
-          <MemberSaveBar householdId={member.householdId} dirty={dirty} saving={saving} canSave={!saving && isMemberSavable(form, dirty)}
-            savedAt={savedAt} onSave={save} onMove={openMove} onRemove={openRemoval} />
-          {message && !dirty && <div className="banner banner-ok">{message} 修改前後已寫入稽核日誌。</div>}
-          {error && <div className="banner banner-bad">{error}</div>}
-          {move.open && <MovePanel move={move} blockedAsHead={headWithOthers} />}
-          {removal.open && <DeletePanel removal={removal} newHeadCandidates={headWithOthers ? others : null} />}
-        </section>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">改生辰資料：{member.name}</CardTitle>
+            <CardDescription>農曆生辰、地址與電話；空白的地址沿用戶的。</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <MemberFields value={form} onChange={setForm} householdCityDistrict={(household.city ?? '') + (household.district ?? '')} householdAddress={household.address ?? ''} />
+            <MemberSaveBar householdId={member.householdId} dirty={dirty} saving={saving} canSave={!saving && isMemberSavable(form, dirty)}
+              savedAt={savedAt} onSave={save} onMove={() => move.setOpen(true)} onRemove={() => removal.setOpen(true)} />
+            {message && !dirty && <Alert variant="success"><AlertDescription>{message} 修改前後已寫入稽核日誌。</AlertDescription></Alert>}
+            <ErrorAlert>{error}</ErrorAlert>
+          </CardContent>
+        </Card>
         <MemberCheck form={form} savedTaisui={member.taisui} currentYear={currentYear} />
       </div>
-    </main>
+      <MovePanel move={move} name={member.name} blockedAsHead={headWithOthers} />
+      <DeletePanel removal={removal} name={member.name} newHeadCandidates={headWithOthers ? others : null} />
+    </Page>
   )
 }

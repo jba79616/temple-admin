@@ -1,29 +1,57 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { HouseholdDetail, MemberView } from '../../api/types'
+import { PencilIcon, PrinterIcon } from 'lucide-react'
+import type { HouseholdDetail, MemberView } from '@/api/types'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { HouseholdMailing } from './useHouseholdMailing'
+
+function Item({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" title={title}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  )
+}
 
 export default function HouseholdHeader({ detail, head, mailing }: { detail: HouseholdDetail; head?: MemberView; mailing: HouseholdMailing }) {
   const row = mailing.row
   return (
-    <section className="card card-pad row" style={{ gap: 24 }}>
-      <div className="kv"><span className="k">戶號</span><span className="num" style={{ fontSize: 22, fontWeight: 700 }}>{detail.householdNumber}</span></div>
-      <div className="kv"><span className="k">戶長</span><span style={{ fontSize: 18, fontWeight: 700 }}>{head?.name ?? '（未指定）'}</span></div>
-      <div className="kv"><span className="k">縣市鄉鎮市區</span><span>{(detail.city ?? '') + (detail.district ?? '') || '—'}</span></div>
-      <div className="kv"><span className="k">地址</span><span>{detail.address ?? '—'}</span></div>
-      <div className="kv"><span className="k">電話</span><span>{detail.phone ?? '—'}</span></div>
-      <div className="kv"><span className="k">聯絡備註</span><span>{detail.contactNote ?? '—'}</span></div>
-      <div className="kv" title="參加安斗申報單印的斗首；空白＝用戶長"><span className="k">斗首</span>
-        <span>{detail.douHeadName ?? <span className="muted">空白＝用戶長{head ? `（${head.name}）` : ''}</span>}</span></div>
-      <label className="kv" title="勾了就列在帖子名單，寄給戶長、用戶地址"><span className="k">寄帖</span>
-        <span className="row" style={{ gap: 6, minHeight: 24 }}>
-          <input type="checkbox" checked={row?.active ?? false} disabled={mailing.busy} onChange={(e) => mailing.toggle(e.target.checked)} style={{ width: 20, height: 20 }} />
-          {row?.overseas && <span className="small muted" title="地址不是臺灣，標籤不印">國外地址不寄</span>}
-          {row && (row.recipientName || row.note) && <Link to="/mailing" className="small muted">{row.recipientName ? `收件人 ${row.recipientName}` : row.note}</Link>}
-        </span>
-      </label>
-      <a className="btn btn-ghost" style={{ marginLeft: 'auto' }} href={`/print/cards?householdId=${detail.id}&year=${detail.year}`} target="_blank" rel="noreferrer"
-        title="這戶今年所有的燈，不管印過沒；資料改了或卡片印壞、弄丟時補印">印本戶安燈卡</a>
-      <Link to={`/households/${detail.id}/edit`} className="btn btn-ghost">改戶資料</Link>
-    </section>
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4 xl:grid-cols-8">
+          <Item label="戶號"><span className="text-2xl font-bold tabular-nums">{detail.householdNumber}</span></Item>
+          <Item label="戶長"><span className="text-lg font-bold">{head?.name ?? '（未指定）'}</span></Item>
+          <Item label="縣市鄉鎮市區">{(detail.city ?? '') + (detail.district ?? '') || '—'}</Item>
+          <Item label="地址">{detail.address ?? '—'}</Item>
+          <Item label="電話">{detail.phone ?? '—'}</Item>
+          <Item label="聯絡備註">{detail.contactNote ?? '—'}</Item>
+          <Item label="斗首" title="參加安斗申報單印的斗首；空白＝用戶長">
+            {detail.douHeadName ?? <span className="text-muted-foreground">空白＝用戶長{head ? `（${head.name}）` : ''}</span>}
+          </Item>
+          <Item label="寄帖" title="勾了就列在帖子名單，寄給戶長、用戶地址">
+            <span className="flex flex-wrap items-center gap-2">
+              <Checkbox aria-label="寄帖" checked={row?.active ?? false} disabled={mailing.busy} onCheckedChange={(c) => mailing.toggle(c === true)} />
+              {row?.overseas && <span className="text-xs text-muted-foreground" title="地址不是臺灣，標籤不印">國外地址不寄</span>}
+              {row && (row.recipientName || row.note) && <Link to="/mailing" className="text-xs text-muted-foreground underline-offset-4 hover:underline">{row.recipientName ? `收件人 ${row.recipientName}` : row.note}</Link>}
+            </span>
+          </Item>
+        </dl>
+        <div className="flex flex-wrap gap-2 lg:flex-col">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="outline">
+                <a href={`/print/cards?householdId=${detail.id}&year=${detail.year}`} target="_blank" rel="noreferrer"><PrinterIcon />印本戶安燈卡</a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>這戶今年所有的燈，不管印過沒；資料改了或卡片印壞、弄丟時補印</TooltipContent>
+          </Tooltip>
+          <Button asChild variant="outline"><Link to={`/households/${detail.id}/edit`}><PencilIcon />改戶資料</Link></Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

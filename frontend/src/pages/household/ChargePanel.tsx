@@ -1,68 +1,159 @@
-import RocDateInput from '../../components/RocDateInput'
-import type { Ref } from 'react'
-import type { RegistrationChanges } from '../../lib/registration'
-import { money, rocDate, rocYear, todayIso } from '../../lib/roc'
+import { useState, type ReactNode, type Ref } from 'react'
+import { PencilIcon, XIcon } from 'lucide-react'
+import RocDateInput from '@/components/RocDateInput'
+import type { AddChange, PriceOverride, RegistrationChanges } from '@/lib/registration'
+import { overridePriceError, overrideReasonError, parseOverride } from '@/lib/registration'
+import { money, rocDate, rocYear, todayIso } from '@/lib/roc'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
+import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import type { Backfill } from './useBackfill'
 
 interface Props {
-  ref: Ref<HTMLElement>
+  ref: Ref<HTMLDivElement>
   changes: RegistrationChanges
   canOverride: boolean
-  onToggleOverride: (key: string) => void
+  onOverride: (key: string, override: PriceOverride | null) => void
   backfill: Backfill
-  confirming: boolean
-  onConfirming: (confirming: boolean) => void
-  saving: boolean
+  onConfirm: () => void
   cannotSave: boolean
-  onSave: () => void
-  receiver?: string
   year: number
 }
 
-export default function ChargePanel({ ref, changes, canOverride, onToggleOverride, backfill: b, confirming, onConfirming, saving, cannotSave, onSave, receiver, year }: Props) {
+/** 改單價（ADMIN）：原因必填、改後單價，取代以前的兩次 window.prompt。 */
+function OverrideDialog({ add, onClose, onSave }: { add: AddChange | null; onClose: () => void; onSave: (o: PriceOverride) => void }) {
+  const [reason, setReason] = useState('同年取消後再加回')
+  const [price, setPrice] = useState('0')
+  const reasonError = !reason.trim() ? '請填改價原因' : overrideReasonError(reason)
+  const priceError = overridePriceError(price)
+  const override = parseOverride(reason, price)
   return (
-    <aside ref={ref} className="card side card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <h2>本次應收</h2>
-      <div>
-        <div className="line" style={{ borderTop: 0, fontWeight: 500 }}><span>新增 {changes.adds.length} 盞</span><span>{money(changes.addSum)}</span></div>
-        {changes.adds.map((a) => (
-          <div key={a.key} className="line" style={{ paddingLeft: 12, color: 'var(--text-2)' }}>
-            <span>{a.member.name} · {a.type.name}{a.override && <span className="tag tag-ts" style={{ marginLeft: 6 }}>改價：{a.override.reason}</span>}</span>
-            <span className="row" style={{ gap: 8, whiteSpace: 'nowrap' }}>{money(a.price)}{canOverride && <button type="button" className="btn btn-sm" onClick={() => onToggleOverride(a.key)}>{a.override ? '取消改價' : '改價'}</button>}</span>
-          </div>
-        ))}
-        <div className="line" style={{ fontWeight: 500 }}><span>取消 {changes.removes.length} 盞，折抵</span><span>−{money(changes.removeSum)}</span></div>
-        {changes.removes.map((r) => (
-          <div key={r.key} className="line" style={{ paddingLeft: 12, color: 'var(--text-2)' }}><span>{r.member.name} · {r.type.name}</span><span>−{money(r.price)}</span></div>
-        ))}
-        <div className="line line-total"><span>應收</span><span>{money(changes.due)}</span></div>
-        {changes.due < 0 && <div className="banner banner-warn small" style={{ padding: '8px 10px' }}>不退費，差額 {money(-changes.due)} 轉功德金，系統以「轉功德金」結清</div>}
-      </div>
+    <Dialog open={add !== null} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>改單價</DialogTitle>
+          <DialogDescription>{add ? `${add.member.name} · ${add.type.name}，原價 ${money(add.price)}` : ''}</DialogDescription>
+        </DialogHeader>
+        <form id="override-form" onSubmit={(e) => { e.preventDefault(); if (override) onSave(override) }}>
+          <FieldGroup className="gap-4">
+            <Field data-invalid={!!reasonError || undefined}>
+              <FieldLabel htmlFor="ov-reason">改價原因（必填）</FieldLabel>
+              <Input id="ov-reason" value={reason} autoFocus onChange={(e) => setReason(e.target.value)} aria-invalid={!!reasonError} />
+              <FieldError>{reasonError}</FieldError>
+            </Field>
+            <Field data-invalid={!!priceError || undefined}>
+              <FieldLabel htmlFor="ov-price">改後單價</FieldLabel>
+              <Input id="ov-price" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={!!priceError} />
+              <FieldError>{priceError}</FieldError>
+            </Field>
+          </FieldGroup>
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>取消</Button>
+          <Button type="submit" form="override-form" disabled={!override}>改價</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
-      <label className="row" style={{ minHeight: 44, fontSize: 14 }}>
-        <input type="checkbox" checked={b.on} onChange={(e) => b.setOn(e.target.checked)} style={{ width: 20, height: 20 }} />補登紙本（填紙本上的日期）
-      </label>
-      {b.on && (
-        <div className="row">
-          <RocDateInput id="bf-reg" label="登記日（民國）" value={b.regDate} max={todayIso()} onChange={b.setRegDate} />
-          <RocDateInput id="bf-pay" label="收款日（民國）" value={b.payDate} max={todayIso()} onChange={b.setPayDate} />
-          <div className="small muted">入帳日永遠是今天，日結看入帳日；報表看登記日與收款日。</div>
-        </div>
-      )}
+function Line({ label, amount, strong, indent }: { label: ReactNode; amount: ReactNode; strong?: boolean; indent?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 py-1.5 ${indent ? 'pl-3 text-muted-foreground' : ''} ${strong ? 'font-medium' : ''}`}>
+      <span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{amount}</span>
+    </div>
+  )
+}
 
-      {confirming ? (
-        <div className="panel">
-          <strong>確認收款 {money(changes.due)} 並存檔？</strong>
-          <span className="small muted">{b.on ? `補登：登記日 ${rocDate(b.regDate)}、收款日 ${rocDate(b.payDate)}，入帳日為今天` : '入帳日與收款日皆為今天'}，收款人 {receiver}</span>
-          <div className="row">
-            <button type="button" className="btn" onClick={onSave} disabled={saving}>確認收款</button>
-            <button type="button" className="btn btn-ghost" onClick={() => onConfirming(false)}>返回修改</button>
+/** 戶頁右側「本次應收」：逐項列出新增、取消、應收，補登日期，「存檔並收款」打開確認框。 */
+export default function ChargePanel({ ref, changes, canOverride, onOverride, backfill: b, onConfirm, cannotSave, year }: Props) {
+  const [overriding, setOverriding] = useState<AddChange | null>(null)
+  return (
+    <Card ref={ref} className="scroll-mt-20">
+      <CardHeader>
+        <CardTitle className="text-base">本次應收</CardTitle>
+        <CardDescription>民國 {rocYear(year)} 年</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
+        <div className="divide-y">
+          <Line strong label={`新增 ${changes.adds.length} 盞`} amount={money(changes.addSum)} />
+          {changes.adds.map((a) => (
+            <div key={a.key} className="flex items-center justify-between gap-2 py-1.5 pl-3 text-muted-foreground">
+              <span className="min-w-0">
+                {a.member.name} · {a.type.name}
+                {a.override && <Badge variant="warning" className="ml-1.5 h-auto whitespace-normal">改價：{a.override.reason}</Badge>}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                {money(a.price)}
+                {canOverride && (a.override
+                  ? <Button type="button" variant="ghost" size="icon-xs" aria-label={`取消改價 ${a.member.name} ${a.type.name}`} title="取消改價" onClick={() => onOverride(a.key, null)}><XIcon /></Button>
+                  : <Button type="button" variant="ghost" size="icon-xs" aria-label={`改價 ${a.member.name} ${a.type.name}`} title="改價" onClick={() => setOverriding(a)}><PencilIcon /></Button>)}
+              </span>
+            </div>
+          ))}
+          <Line strong label={`取消 ${changes.removes.length} 盞，折抵`} amount={`−${money(changes.removeSum)}`} />
+          {changes.removes.map((r) => <Line key={r.key} indent label={`${r.member.name} · ${r.type.name}`} amount={`−${money(r.price)}`} />)}
+          <div className="flex items-baseline justify-between border-t-2 border-foreground pt-2.5 text-2xl font-bold">
+            <span>應收</span><span className="tabular-nums" data-testid="due">{money(changes.due)}</span>
           </div>
         </div>
-      ) : (
-        <button type="button" className="btn btn-lg" disabled={cannotSave} onClick={() => onConfirming(true)}>存檔並收款</button>
-      )}
-      <div className="small muted">存檔會在同一筆交易寫入單據、明細、狀態表與收款。年度：民國 {rocYear(year)} 年。</div>
-    </aside>
+        {changes.due < 0 && (
+          <Alert variant="warning"><AlertDescription>不退費，差額 {money(-changes.due)} 轉功德金，系統以「轉功德金」結清</AlertDescription></Alert>
+        )}
+
+        <div className="flex items-center gap-3">
+          <Switch id="bf-on" checked={b.on} onCheckedChange={b.setOn} />
+          <Label htmlFor="bf-on" className="font-normal">補登紙本（填紙本上的日期）</Label>
+        </div>
+        {b.on && (
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+            <div className="flex flex-wrap gap-3">
+              <RocDateInput id="bf-reg" label="登記日（民國）" value={b.regDate} max={todayIso()} onChange={b.setRegDate} />
+              <RocDateInput id="bf-pay" label="收款日（民國）" value={b.payDate} max={todayIso()} onChange={b.setPayDate} />
+            </div>
+            <p className="text-xs text-muted-foreground">入帳日永遠是今天，日結看入帳日；報表看登記日與收款日。</p>
+          </div>
+        )}
+      </CardContent>
+      <CardFooter className="flex-col items-stretch gap-2">
+        <Button type="button" size="lg" className="h-12 text-base" disabled={cannotSave} onClick={onConfirm}>存檔並收款</Button>
+        <p className="text-xs text-muted-foreground">
+          <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> 也可以。存檔會在同一筆交易寫入單據、明細、狀態表與收款。
+        </p>
+      </CardFooter>
+      {overriding && <OverrideDialog add={overriding} onClose={() => setOverriding(null)} onSave={(o) => { onOverride(overriding.key, o); setOverriding(null) }} />}
+    </Card>
+  )
+}
+
+/** 存檔前的確認框：重述應收、日期、收款人；Enter 或再按一次 Ctrl+Enter 就確認收款。 */
+export function ConfirmSaveDialog({ open, onOpenChange, changes, backfill: b, receiver, saving, onSave }: {
+  open: boolean; onOpenChange: (open: boolean) => void; changes: RegistrationChanges; backfill: Backfill; receiver?: string; saving: boolean; onSave: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o) }}>
+      <DialogContent className="sm:max-w-md" onOpenAutoFocus={(e) => { e.preventDefault(); document.getElementById('confirm-save')?.focus() }}>
+        <DialogHeader>
+          <DialogTitle>確認收款 {money(changes.due)} 並存檔？</DialogTitle>
+          <DialogDescription>
+            新增 {changes.adds.length} 盞、取消 {changes.removes.length} 盞。
+            {b.on ? `補登：登記日 ${rocDate(b.regDate)}、收款日 ${rocDate(b.payDate)}，入帳日為今天` : '入帳日與收款日皆為今天'}，收款人 {receiver}。
+          </DialogDescription>
+        </DialogHeader>
+        {changes.due < 0 && <p className="text-sm text-warning-foreground">不退費，差額 {money(-changes.due)} 轉功德金。</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>返回修改</Button>
+          <Button id="confirm-save" type="button" disabled={saving} onClick={onSave}>{saving && <Spinner />}確認收款</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react'
+import { Input } from '@/components/ui/input'
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
   value: string
@@ -27,7 +28,7 @@ export default function ImeInput({ value, normalize = keep, onValue, ...rest }: 
   }
 
   return (
-    <input
+    <Input
       {...rest}
       value={draft}
       onCompositionStart={() => {

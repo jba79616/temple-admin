@@ -1,72 +1,98 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { registry } from '../api'
-import ImeInput from '../components/ImeInput'
-import type { HouseholdRow, MemberRow, PageView } from '../api/types'
-import { useConfig } from '../lib/config'
-import { genderLabel } from '../lib/labels'
-import { rocYear } from '../lib/roc'
+import { getCoreRowModel, getExpandedRowModel, useReactTable, type ColumnDef, type ExpandedState } from '@tanstack/react-table'
+import { ChevronRightIcon, SearchIcon } from 'lucide-react'
+import { registry } from '@/api'
+import type { HouseholdRow, MemberRow, PageView } from '@/api/types'
+import { DataTable, Pager } from '@/components/DataTable'
+import ImeInput from '@/components/ImeInput'
+import { ErrorAlert, Page } from '@/components/Page'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useConfig } from '@/lib/config'
+import { genderLabel } from '@/lib/labels'
+import { rocYear } from '@/lib/roc'
+import { cn } from '@/lib/utils'
 
-function Pager({ p, onPage }: { p: PageView<unknown>; onPage: (n: number) => void }) {
-  return (
-    <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
-      <span className="small muted">共 {p.total} 筆 · 第 {p.page + 1} / {Math.max(1, p.totalPages)} 頁</span>
-      <button type="button" className="btn btn-sm" disabled={p.page === 0} onClick={() => onPage(p.page - 1)}>上一頁</button>
-      <button type="button" className="btn btn-sm" disabled={p.page + 1 >= p.totalPages} onClick={() => onPage(p.page + 1)}>下一頁</button>
-    </div>
-  )
+/** 一列：人員檢視是一個人；戶檢視的戶列帶戶長的資料，展開的子列是同戶其他成員。 */
+interface Row {
+  key: string
+  member: MemberRow | null
+  household?: HouseholdRow
+  /** 戶檢視裡同戶其他成員的列 */
+  sub?: boolean
+  subRows?: Row[]
 }
 
 function Zodiac({ zodiac, taisui }: { zodiac: string | null; taisui: string | null }) {
   if (!zodiac) return <>—</>
-  return <span className={`zodiac ${taisui ? 'zodiac-ts' : ''}`} title={taisui ?? undefined}>{zodiac}</span>
-}
-
-const gender = (g: string | null) => genderLabel(g)
-
-function MemberCells({ m, householdCell }: { m: MemberRow; householdCell?: ReactNode }) {
+  if (!taisui) return <span>{zodiac}</span>
   return (
-    <>
-      <td>{householdCell ?? <Link to={`/households/${m.householdId}`} className="num">{m.householdNumber}</Link>}</td>
-      <td><Link to={`/members/${m.id}`} style={{ fontWeight: 700 }}>{m.name}</Link>{m.head && <span className="tag" style={{ marginLeft: 6 }}>戶長</span>}</td>
-      <td>{gender(m.gender)}</td>
-      <td style={{ whiteSpace: 'nowrap' }}>{m.birthText}</td>
-      <td><Zodiac zodiac={m.zodiac} taisui={m.taisui} /></td>
-      <td>{m.cityDistrict}{m.address}</td>
-      <td>{m.lanterns.length ? m.lanterns.join('、') : '—'}</td>
-      <td className="muted">{m.phone ?? '—'}</td>
-    </>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex h-6 min-w-7 items-center justify-center rounded-md bg-warning-soft px-1 font-bold text-warning-foreground">{zodiac}</span>
+      </TooltipTrigger>
+      <TooltipContent>今年犯太歲：{taisui}</TooltipContent>
+    </Tooltip>
   )
 }
 
-const HEADERS = <><th>戶號</th><th>姓名</th><th>性別</th><th>生辰</th><th>生肖</th><th>住址</th><th>今年安燈</th><th>電話</th></>
+const memberColumns: ColumnDef<Row>[] = [
+  {
+    id: 'household', header: '戶號', meta: { className: 'w-24' },
+    cell: ({ row: { original: r } }) => {
+      if (r.household) {
+        return (
+          <div>
+            <Link to={`/households/${r.household.id}`} className="font-bold text-primary tabular-nums hover:underline">{r.household.householdNumber}</Link>
+            <div className="text-xs whitespace-nowrap text-muted-foreground">{r.household.memberCount} 人 · {r.household.lanternCount} 盞</div>
+          </div>
+        )
+      }
+      const m = r.member!
+      return <Link to={`/households/${m.householdId}`} className={cn('tabular-nums hover:underline', r.sub ? 'text-muted-foreground' : 'text-primary')}>{m.householdNumber}</Link>
+    },
+  },
+  {
+    id: 'name', header: '姓名',
+    cell: ({ row: { original: { member: m } } }) => m
+      ? <span className="flex items-center gap-1.5"><Link to={`/members/${m.id}`} className="font-semibold text-primary hover:underline">{m.name}</Link>{m.head && <Badge variant="secondary">戶長</Badge>}</span>
+      : <span className="text-muted-foreground">（無戶長）</span>,
+  },
+  { id: 'gender', header: '性別', cell: ({ row: { original: { member: m } } }) => (m ? genderLabel(m.gender) : null) },
+  { id: 'birth', header: '生辰', cell: ({ row: { original: { member: m } } }) => m?.birthText },
+  { id: 'zodiac', header: '生肖', cell: ({ row: { original: { member: m } } }) => (m ? <Zodiac zodiac={m.zodiac} taisui={m.taisui} /> : null) },
+  { id: 'address', header: '住址', meta: { className: 'min-w-56 whitespace-normal' }, cell: ({ row: { original: { member: m } } }) => (m ? `${m.cityDistrict ?? ''}${m.address ?? ''}` : null) },
+  { id: 'lanterns', header: '今年安燈', cell: ({ row: { original: { member: m } } }) => (m ? (m.lanterns.length ? m.lanterns.join('、') : '—') : null) },
+  { id: 'phone', header: '電話', meta: { className: 'text-muted-foreground' }, cell: ({ row: { original: { member: m } } }) => (m ? m.phone ?? '—' : null) },
+]
 
-function HouseholdRows({ h, open, onToggle }: { h: HouseholdRow; open: boolean; onToggle: () => void }) {
-  const head = h.members.find((m) => m.head)
-  const others = h.members.filter((m) => !m.head)
-  const householdCell = (
-    <>
-      <Link to={`/households/${h.id}`} className="num" style={{ fontWeight: 700 }}>{h.householdNumber}</Link>
-      <div className="small muted" style={{ whiteSpace: 'nowrap' }}>{h.memberCount} 人 · {h.lanternCount} 盞</div>
-    </>
-  )
-  return (
-    <>
-      <tr>
-        <td>
-          {others.length > 0 && (
-            <button type="button" className="expander" aria-expanded={open} aria-label={open ? '收起同戶成員' : '展開同戶成員'} onClick={onToggle}>{open ? '▾' : '▸'}</button>
-          )}
-        </td>
-        {head
-          ? <MemberCells m={head} householdCell={householdCell} />
-          : <><td>{householdCell}</td><td colSpan={7} className="muted">（無戶長）</td></>}
-      </tr>
-      {open && others.map((m) => (
-        <tr key={m.id} className="sub-row"><td></td><MemberCells m={m} householdCell={<Link to={`/households/${h.id}`} className="num muted">{h.householdNumber}</Link>} /></tr>
-      ))}
-    </>
-  )
+const idColumn: ColumnDef<Row> = {
+  id: 'id', header: '編號', meta: { className: 'w-14 text-muted-foreground tabular-nums' },
+  cell: ({ row: { original: r } }) => r.member?.id,
+}
+
+const expanderColumn: ColumnDef<Row> = {
+  id: 'expander', header: () => <span className="sr-only">展開</span>, meta: { className: 'w-12' },
+  cell: ({ row }) => row.getCanExpand() ? (
+    <Button type="button" variant="outline" size="icon-sm" aria-expanded={row.getIsExpanded()} aria-label={row.getIsExpanded() ? '收起同戶成員' : '展開同戶成員'}
+      onClick={row.getToggleExpandedHandler()}>
+      <ChevronRightIcon className={cn('transition-transform', row.getIsExpanded() && 'rotate-90')} />
+    </Button>
+  ) : null,
+}
+
+const householdRow = (h: HouseholdRow): Row => {
+  const head = h.members.find((m) => m.head) ?? null
+  return {
+    key: `h${h.id}`, member: head, household: h,
+    subRows: h.members.filter((m) => !m.head).map((m) => ({ key: `m${m.id}`, member: m, sub: true })),
+  }
 }
 
 export default function RegistryPage() {
@@ -77,24 +103,25 @@ export default function RegistryPage() {
   const q = params.get('q') ?? ''
   const [draft, setDraft] = useState(q)
   const { currentYear } = useConfig()
-  const [memberPage, setMemberPage] = useState<PageView<MemberRow> | null>(null)
-  const [householdPage, setHouseholdPage] = useState<PageView<HouseholdRow> | null>(null)
-  const [expanded, setExpanded] = useState<Record<number, boolean>>({})
+  const [result, setResult] = useState<{ view: string; page: PageView<MemberRow> | PageView<HouseholdRow> } | null>(null)
+  const [expanded, setExpanded] = useState<ExpandedState>({})
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let stale = false
     setError('')
+    setLoading(true)
     setExpanded({})
     const load = view === 'members'
-      ? registry.members(page, lit, q).then((p) => { if (!stale) setMemberPage(p) })
-      // 搜尋時把每戶都展開，符合的可能是戶長以外的成員
+      ? registry.members(page, lit, q).then((p) => { if (!stale) setResult({ view, page: p }) })
       : registry.households(page, lit, q).then((p) => {
         if (stale) return
-        setHouseholdPage(p)
-        if (q.trim()) setExpanded(Object.fromEntries(p.items.map((h) => [h.id, true])))
+        setResult({ view, page: p })
+        // 搜尋時把每戶都展開，符合的可能是戶長以外的成員
+        if (q.trim()) setExpanded(Object.fromEntries(p.items.map((h) => [`h${h.id}`, true])))
       })
-    load.catch((e) => { if (!stale) setError(e.message) })
+    load.catch((e) => { if (!stale) setError(e.message) }).finally(() => { if (!stale) setLoading(false) })
     return () => { stale = true }
   }, [view, lit, page, q])
 
@@ -110,51 +137,51 @@ export default function RegistryPage() {
     return () => clearTimeout(handle)
   })
   useEffect(() => { setDraft((prev) => (prev.trim() === q.trim() ? prev : q)) }, [q])
-  const toggle = (id: number) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }))
-  const current = view === 'members' ? memberPage : householdPage
+
+  const current = result?.view === view ? result.page : null
+  const data = useMemo<Row[]>(() => {
+    if (!current) return []
+    return view === 'members'
+      ? (current as PageView<MemberRow>).items.map((m) => ({ key: `m${m.id}`, member: m }))
+      : (current as PageView<HouseholdRow>).items.map(householdRow)
+  }, [current, view])
+  const columns = useMemo(() => [view === 'members' ? idColumn : expanderColumn, ...memberColumns], [view])
+
+  const table = useReactTable({
+    data, columns, state: { expanded }, onExpandedChange: setExpanded,
+    getRowId: (r) => r.key, getSubRows: (r) => r.subRows, getCoreRowModel: getCoreRowModel(), getExpandedRowModel: getExpandedRowModel(),
+  })
+
+  const pager = current && <Pager page={current.page} pages={current.totalPages} total={current.total} onPage={(n) => set({ page: String(n) })} />
 
   return (
-    <main className="page">
-      <div>
-        <h1>戶籍</h1>
-        <div className="small muted" style={{ marginTop: 4 }}>全部成員的生辰與住址。點姓名改資料，點戶號進戶頁安燈。生肖黃底是今年犯太歲。</div>
-      </div>
-      <section className="card card-pad row" style={{ gap: 16 }}>
-        <div className="fld" style={{ flex: '1 1 100%' }}>
-          <label className="sr-only" htmlFor="registry-q">搜尋戶籍</label>
-          <ImeInput id="registry-q" type="search" className="inp" autoComplete="off" value={draft} onValue={setDraft}
-            placeholder="搜尋：姓名、地址（例如「中和街」）、電話、戶號或編號" />
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button type="button" className={`seg ${view === 'members' ? 'seg-on' : ''}`} onClick={() => set({ view: 'members', page: '0' })}>人員（照編號）</button>
-          <button type="button" className={`seg ${view === 'households' ? 'seg-on' : ''}`} onClick={() => set({ view: 'households', page: '0' })}>戶（點箭頭展開）</button>
-        </div>
-        <label className="row" style={{ gap: 8, minHeight: 44 }}>
-          <input type="checkbox" checked={lit} onChange={(e) => set({ lit: String(e.target.checked), page: '0' })} style={{ width: 20, height: 20 }} />
-          只看今年（民國 {rocYear(currentYear)} 年）有安燈的
-        </label>
-        {current && <Pager p={current} onPage={(n) => set({ page: String(n) })} />}
-      </section>
-      {error && <div className="banner banner-bad">{error}</div>}
-
-      <section className="card" style={{ overflow: 'hidden' }}>
-        <div className="scroll-x">
-          <table className="table" style={{ minWidth: 960 }}>
-            <thead><tr><th style={{ width: 44 }}>{view === 'members' ? '編號' : ''}</th>{HEADERS}</tr></thead>
-            <tbody>
-              {view === 'members' && memberPage?.items.map((m) => (
-                <tr key={m.id}><td className="num muted">{m.id}</td><MemberCells m={m} /></tr>
-              ))}
-              {view === 'households' && householdPage?.items.map((h) => (
-                <HouseholdRows key={h.id} h={h} open={!!expanded[h.id]} onToggle={() => toggle(h.id)} />
-              ))}
-              {current && current.items.length === 0 && <tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 32 }}>{q ? `找不到符合「${q.trim()}」的${view === 'members' ? '人' : '戶'}` : '沒有資料'}</td></tr>}
-              {!current && <tr><td colSpan={9} className="muted" style={{ padding: 24 }}>載入中…</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      {current && <div className="row"><Pager p={current} onPage={(n) => set({ page: String(n) })} /></div>}
-    </main>
+    <Page title="戶籍" description="全部成員的生辰與住址。點姓名改資料，點戶號進戶頁安燈。生肖黃底是今年犯太歲。">
+      <Card size="sm">
+        <CardContent className="flex flex-col gap-3">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <ImeInput id="registry-q" type="search" className="pl-8" aria-label="搜尋戶籍" autoComplete="off" value={draft} onValue={setDraft}
+              placeholder="搜尋：姓名、地址（例如「中和街」）、電話、戶號或編號" />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => { if (v) set({ view: v, page: '0' }) }} aria-label="檢視">
+              <ToggleGroupItem value="members" className="px-3">人員（照編號）</ToggleGroupItem>
+              <ToggleGroupItem value="households" className="px-3">戶（點箭頭展開）</ToggleGroupItem>
+            </ToggleGroup>
+            <div className="flex items-center gap-2">
+              <Checkbox id="lit" checked={lit} onCheckedChange={(c) => set({ lit: String(c === true), page: '0' })} />
+              <Label htmlFor="lit" className="font-normal">只看今年（民國 {rocYear(currentYear)} 年）有安燈的</Label>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <ErrorAlert>{error}</ErrorAlert>
+      {pager}
+      <Card className="py-0">
+        <DataTable table={table} minWidth={960} loading={loading && !current}
+          empty={q ? `找不到符合「${q.trim()}」的${view === 'members' ? '人' : '戶'}` : '沒有資料'} />
+      </Card>
+      {pager}
+    </Page>
   )
 }

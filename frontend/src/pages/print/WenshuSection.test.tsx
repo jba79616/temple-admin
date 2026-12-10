@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WenshuBatch } from '../../api/types'
 import { lunarDateOf } from '../../lib/wenshu'
+import { byLabel, chooseOption, selectOptions } from '../../testing/dom'
 import WenshuSection, { batchLabel } from './WenshuSection'
 
 const { wenshuBatches, byNumber } = vi.hoisted(() => ({ wenshuBatches: vi.fn(), byNumber: vi.fn() }))
@@ -24,7 +25,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const batch = (fromNumber: number, toNumber: number, households: number, people: number): WenshuBatch => ({ fromNumber, toNumber, households, people })
 const ALL_BATCHES = [batch(1, 215, 200, 1150), batch(216, 430, 200, 1180), batch(431, 512, 75, 410)]
-const yearOptions = [2027, 2026].map((y) => <option key={y} value={y}>{y}</option>)
+const YEARS = [2027, 2026]
+const SCOPE_TEXT: Record<string, string> = { ALL: '全部的戶', LIT: '該年有安光明／文昌／太歲的戶', BAGUA: '該年有安斗的戶', HOUSEHOLD: '輸入戶號印單戶' }
+const YEAR_TEXT: Record<string, string> = { 2027: '民國 116 年 丁未', 2026: '民國 115 年 丙午' }
 
 let container: HTMLDivElement
 let root: Root
@@ -48,20 +51,18 @@ afterEach(() => {
 
 async function render(busy = false) {
   await act(async () => {
-    root.render(<WenshuSection yearOptions={yearOptions} busy={busy} open={open} />)
+    root.render(<WenshuSection years={YEARS} busy={busy} open={open} />)
   })
 }
 
-const field = <T extends HTMLElement>(label: string) =>
-  [...container.querySelectorAll('label')].find((l) => l.firstChild?.textContent === label)!.querySelector<T>('select, input')!
+const field = <T extends HTMLElement = HTMLInputElement>(label: string) => byLabel<T>(container, label)
 const input = (ariaLabel: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${ariaLabel}"]`)!
 const printButton = () => [...container.querySelectorAll('button')].find((b) => b.textContent === '印文疏')!
 
-async function choose(select: HTMLSelectElement, value: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+/** 年度、範圍用值選；批次用第幾項 */
+async function choose(trigger: HTMLElement, value: string) {
+  const label = trigger.id === 'wenshu-year' ? YEAR_TEXT[value] : trigger.id === 'wenshu-scope' ? SCOPE_TEXT[value] : (await selectOptions(trigger))[Number(value)]
+  await chooseOption(trigger, label)
 }
 
 async function type(el: HTMLInputElement, text: string) {
@@ -95,7 +96,7 @@ describe('WenshuSection', () => {
   it('defaults to the lantern year, its ganzhi and the prayer month, and carries the dates into the page URL', async () => {
     await render()
 
-    expect(field<HTMLSelectElement>('年度').value).toBe('2027')
+    expect(field<HTMLElement>('年度').textContent).toBe(YEAR_TEXT[2027])
     expect(wenshuBatches).toHaveBeenCalledWith('BAGUA', 2027)
     expect(input('天運年').value).toBe('丁未')
     expect(input('天運月').value).toBe('十')
@@ -116,8 +117,8 @@ describe('WenshuSection', () => {
     await choose(field('範圍'), 'ALL')
 
     expect(wenshuBatches).toHaveBeenLastCalledWith('ALL', 2027)
-    const batchSelect = field<HTMLSelectElement>('批次')
-    expect([...batchSelect.options].map((o) => o.text)).toEqual([
+    const batchSelect = field<HTMLElement>('批次')
+    expect(await selectOptions(batchSelect)).toEqual([
       '第 1–215 戶（200 戶、1150 張）', '第 216–430 戶（200 戶、1180 張）', '第 431–512 戶（75 戶、410 張）',
     ])
     await choose(batchSelect, '1')
@@ -131,7 +132,7 @@ describe('WenshuSection', () => {
     wenshuBatches.mockResolvedValue([])
     await render()
 
-    expect(field<HTMLSelectElement>('批次').textContent).toBe('這個範圍沒有要印的戶')
+    expect(field<HTMLElement>('批次').textContent).toBe('這個範圍沒有要印的戶')
     expect(printButton().disabled).toBe(true)
   })
 
@@ -216,14 +217,14 @@ describe('WenshuSection', () => {
     await choose(field('範圍'), 'LIT')
     await act(async () => late.resolve(ALL_BATCHES))
 
-    expect([...field<HTMLSelectElement>('批次').options].map((o) => o.text)).toEqual(['第 5–90 戶（40 戶、120 張）'])
+    expect(await selectOptions(field<HTMLElement>('批次'))).toEqual(['第 5–90 戶（40 戶、120 張）'])
   })
 
   it('shows a failed batch lookup next to the select and loads again on retry', async () => {
     wenshuBatches.mockRejectedValueOnce(new Error('伺服器忙線'))
     await render()
 
-    expect(field<HTMLSelectElement>('批次').textContent).toBe('讀不到批次')
+    expect(field<HTMLElement>('批次').textContent).toBe('讀不到批次')
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('伺服器忙線')
     expect(printButton().disabled).toBe(true)
     await act(async () => [...container.querySelectorAll('button')].find((b) => b.textContent === '重試')!.click())
@@ -253,7 +254,7 @@ describe('WenshuSection', () => {
     config.currentYear = 2027
     await render()
 
-    expect(field<HTMLSelectElement>('年度').value).toBe('2027')
+    expect(field<HTMLElement>('年度').textContent).toBe(YEAR_TEXT[2027])
     expect(input('天運年').value).toBe('丁未')
     expect(wenshuBatches).toHaveBeenLastCalledWith('BAGUA', 2027)
   })

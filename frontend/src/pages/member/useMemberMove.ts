@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { households, members as membersApi } from '../../api'
 import type { HouseholdSummary, MemberView } from '../../api/types'
+import { useConfirm } from '@/components/confirm'
 import { moveConfirmText, moveTargets } from '../../lib/member'
 
 export function useMemberMove(member: MemberView | null, onError: (message: string) => void) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<HouseholdSummary[]>([])
@@ -29,7 +31,7 @@ export function useMemberMove(member: MemberView | null, onError: (message: stri
 
   async function moveTo(target: HouseholdSummary) {
     if (!member || busy) return
-    if (!window.confirm(moveConfirmText(member, target))) return
+    if (!(await confirm({ title: '確定移戶？', description: moveConfirmText(member, target), confirmText: '移過去' }))) return
     setBusy(true)
     onError('')
     try {

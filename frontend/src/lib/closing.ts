@@ -65,7 +65,8 @@ export function largeDifferenceConfirmText(counted: number, systemCash: number):
   ].join('\n')
 }
 
-export function confirmLargeDifference(counted: number, systemCash: number, ask: (message: string) => boolean): boolean {
+/** 差額太大時問一次（ask 可以是確認對話框，回傳 Promise）；不用問或按了確定都回傳 true。 */
+export async function confirmLargeDifference(counted: number, systemCash: number, ask: (message: string) => boolean | Promise<boolean>): Promise<boolean> {
   return !isLargeDifference(counted - systemCash) || ask(largeDifferenceConfirmText(counted, systemCash))
 }
 

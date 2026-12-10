@@ -2,7 +2,9 @@
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUnsavedGuard } from '../lib/useUnsavedGuard'
-import { flush, key, mount, type, type Mounted } from '../testing/dom'
+import { click, flush, key, mount, type, type Mounted } from '../testing/dom'
+import { ConfirmProvider } from './confirm'
+import { TooltipProvider } from './ui/tooltip'
 import Layout from './Layout'
 
 const { search } = vi.hoisted(() => ({ search: vi.fn() }))
@@ -32,7 +34,7 @@ async function render(path: string) {
       { path: '/registry', element: <div>戶籍</div> },
     ],
   }], { initialEntries: [path] })
-  await m.render(<RouterProvider router={router} />)
+  await m.render(<TooltipProvider><ConfirmProvider><RouterProvider router={router} /></ConfirmProvider></TooltipProvider>)
   return router
 }
 
@@ -63,19 +65,24 @@ describe('header household search', () => {
 
   it('switching households from the header still asks before throwing away unsaved ticks', async () => {
     const router = await render('/households/9')
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+    const answer = (text: string) => click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === text)!)
     headerSearch()!.focus()
     await type(headerSearch()!, '新庄')
     await flush(200)
     await key(headerSearch()!, 'Enter')
     await flush()
-    expect(confirm).toHaveBeenCalledWith('有尚未存檔的變更，離開會遺失。確定要離開？')
+    expect(dialog()!.textContent).toContain('有尚未存檔的變更，離開會遺失。確定要離開？')
+    await answer('留在這頁')
+    await flush()
     expect(router.state.location.pathname).toBe('/households/9')
 
-    confirm.mockReturnValue(true)
+    headerSearch()!.focus()
     await type(headerSearch()!, '新庄3')
     await flush(200)
     await key(headerSearch()!, 'Enter')
+    await flush()
+    await answer('離開')
     await flush()
     expect(router.state.location.pathname).toBe('/households/3')
   })

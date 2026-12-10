@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { closings as closingsApi, households, lightTypes as lightTypesApi, mailing as mailingApi, members as membersApi, orders as ordersApi } from '../api'
-import type { HouseholdDetail, LightType, OrderView } from '../api/types'
-import Crumbs from '../components/Crumbs'
-import LanternMatrix from '../components/LanternMatrix'
-import { useAuth } from '../lib/auth'
-import { registrationItems } from '../lib/registration'
-import { money } from '../lib/roc'
-import { useUnsavedGuard } from '../lib/useUnsavedGuard'
-import ChargePanel from './household/ChargePanel'
+import { CrownIcon, UserPenIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { closings as closingsApi, households, lightTypes as lightTypesApi, mailing as mailingApi, members as membersApi, orders as ordersApi } from '@/api'
+import type { HouseholdDetail, LightType, OrderView } from '@/api/types'
+import Crumbs from '@/components/Crumbs'
+import LanternMatrix from '@/components/LanternMatrix'
+import { ErrorAlert, Page, PageLoading } from '@/components/Page'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Toggle } from '@/components/ui/toggle'
+import { useAuth } from '@/lib/auth'
+import { registrationItems } from '@/lib/registration'
+import { money } from '@/lib/roc'
+import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
+import ChargePanel, { ConfirmSaveDialog } from './household/ChargePanel'
 import DeletedMembers from './household/DeletedMembers'
 import HouseholdHeader from './household/HouseholdHeader'
 import HouseholdOrders from './household/HouseholdOrders'
@@ -33,14 +41,14 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   const [types, setTypes] = useState<LightType[]>([])
   const [history, setHistory] = useState<OrderView[]>([])
   const [showPrice, setShowPrice] = useState(false)
-  const [showBagua, setShowBagua] = useState(() => window.matchMedia('(min-width: 721px)').matches)
+  const [showBagua, setShowBagua] = useState(() => window.matchMedia('(min-width: 768px)').matches)
   const [showGeneral, setShowGeneral] = useState(true)
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<OrderView | null>(null)
   const [error, setError] = useState('')
   const [todayClosed, setTodayClosed] = useState(false)
-  const asideRef = useRef<HTMLElement>(null)
+  const chargeRef = useRef<HTMLDivElement>(null)
   const edits = useLanternEdits(detail, types)
   const backfill = useBackfill()
   const mailing = useHouseholdMailing(detail, setError)
@@ -76,17 +84,15 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   function toggle(memberId: number, lightTypeId: number) {
     edits.toggle(memberId, lightTypeId)
     setSaved(null)
-    setConfirming(false)
   }
 
   function toggleFill(lightTypeId: number) {
     edits.toggleFill(lightTypeId)
     setSaved(null)
-    setConfirming(false)
   }
 
   async function save() {
-    if (!detail) return
+    if (!detail || saving) return
     setSaving(true)
     setError('')
     try {
@@ -96,6 +102,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
       await load()
     } catch (e) {
+      setConfirming(false)
       setError(e instanceof Error ? e.message : '存檔失敗')
     } finally {
       setSaving(false)
@@ -106,12 +113,14 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
     if (!detail) return
     await households.addMember(detail.id, { name, gender })
     await refreshDetail()
+    toast.success(`已加入成員 ${name}`)
   }
 
-  async function setHead(memberId: number) {
+  async function setHead(memberId: number, name: string) {
     try {
       await membersApi.setHead(memberId)
       await refreshDetail()
+      toast.success(`${name} 已設為戶長`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '設定失敗')
     }
@@ -121,6 +130,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
     try {
       await membersApi.restore(memberId)
       await refreshDetail()
+      toast.success('已復原成員')
     } catch (e) {
       setError(e instanceof Error ? e.message : '復原失敗')
     }
@@ -131,69 +141,83 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   useUnsavedGuard(!noChanges && !saving)
 
   function startConfirm() {
+    if (cannotSave) return
     setConfirming(true)
-    asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   useCtrlEnter(() => {
     if (saving) return
     if (confirming) save()
-    else if (!cannotSave) startConfirm()
+    else startConfirm()
   })
 
-  if (!detail) return <main className="page muted">{error || '載入中…'}</main>
+  if (!detail) return <PageLoading error={error} />
   const head = detail.members.find((m) => m.head)
 
   return (
     <>
-    <main className="page">
-      <Crumbs items={[{ label: `戶 ${detail.householdNumber} ${head?.name ?? ''}` }]} />
+      <Page className="pb-28 xl:pb-6">
+        <Crumbs items={[{ label: `戶 ${detail.householdNumber} ${head?.name ?? ''}` }]} />
 
-      <HouseholdHeader detail={detail} head={head} mailing={mailing} />
+        <HouseholdHeader detail={detail} head={head} mailing={mailing} />
 
-      {saved && <SavedBanner order={saved} />}
-      {error && <div className="banner banner-bad">{error}</div>}
-      {todayClosed && <div className="banner banner-warn">今天已經日結，不能再開單收款；明天再登記，或請管理員處理。</div>}
+        {saved && <SavedBanner order={saved} />}
+        <ErrorAlert>{error}</ErrorAlert>
+        {todayClosed && <Alert variant="warning"><AlertDescription>今天已經日結，不能再開單收款；明天再登記，或請管理員處理。</AlertDescription></Alert>}
 
-      <div className="split">
-        <section className="card main" style={{ overflow: 'hidden' }}>
-          <div className="card-title">
-            <span>成員 × 燈種</span>
-            <span className="tag tag-info">藍：已安</span><span className="tag tag-ok">綠：本次新增</span><span className="tag tag-bad">紅：本次取消</span><span className="tag tag-ts">黃列：犯太歲</span>
-            <div className="row" style={{ marginLeft: 'auto', gap: 6 }}>
-              <button type="button" className={`btn btn-sm ${showGeneral ? 'btn-on' : ''}`} onClick={() => setShowGeneral(!showGeneral)}>{showGeneral ? '隱藏一般燈' : '顯示一般燈'}</button>
-              <button type="button" className={`btn btn-sm ${showBagua ? 'btn-on' : ''}`} onClick={() => setShowBagua(!showBagua)}>{showBagua ? '隱藏八卦斗' : '顯示八卦斗'}</button>
-              <button type="button" className={`btn btn-sm ${showPrice ? 'btn-on' : ''}`} onClick={() => setShowPrice(!showPrice)}>{showPrice ? '隱藏價格' : '顯示價格'}</button>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Card className="gap-0 py-0">
+            <div className="flex flex-col gap-2 border-b px-4 py-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-medium">成員 × 燈種</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  <Toggle variant="outline" size="sm" pressed={showGeneral} onPressedChange={setShowGeneral}>{showGeneral ? '隱藏一般燈' : '顯示一般燈'}</Toggle>
+                  <Toggle variant="outline" size="sm" pressed={showBagua} onPressedChange={setShowBagua}>{showBagua ? '隱藏八卦斗' : '顯示八卦斗'}</Toggle>
+                  <Toggle variant="outline" size="sm" pressed={showPrice} onPressedChange={setShowPrice}>{showPrice ? '隱藏價格' : '顯示價格'}</Toggle>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                <Badge className="bg-primary">藍：已安</Badge><Badge className="bg-success text-white">綠：本次新增</Badge>
+                <Badge variant="destructive">紅：本次取消</Badge><Badge variant="warning">黃列：犯太歲</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                點燈種按鈕安燈或取消，改好後按「存檔並收款」。改生辰、地址用旁邊的按鈕。<span className="max-md:hidden">鍵盤：方向鍵在格子間移動、空白鍵切換、Ctrl+Enter 存檔。</span>
+              </p>
             </div>
-            <span className="hint" style={{ flexBasis: '100%' }}>點燈種按鈕安燈或取消，改好後按「存檔並收款」。改生辰、地址用旁邊的按鈕。鍵盤：方向鍵在格子間移動、空白鍵切換、Ctrl+Enter 存檔。</span>
-          </div>
-          <LanternMatrix members={detail.members} lightTypes={edits.visibleTypes} cells={edits.cells} onToggle={toggle} showPrice={showPrice} showBagua={showBagua} showGeneral={showGeneral}
-            fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }}
-            renderActions={(m) => (
-              <>
-                <Link to={`/members/${m.id}`} className="btn btn-sm">改生辰資料</Link>
-                {m.head
-                  ? <span className="btn btn-sm" style={{ visibility: 'hidden' }} aria-hidden="true">設為戶長</span>
-                  : <button type="button" className="btn btn-sm" onClick={() => setHead(m.id)}>設為戶長</button>}
-              </>
-            )}
-            footer={<NewMemberRow onAdd={addMember} onError={setError} />} />
-        </section>
+            <LanternMatrix members={detail.members} lightTypes={edits.visibleTypes} cells={edits.cells} onToggle={toggle} showPrice={showPrice} showBagua={showBagua} showGeneral={showGeneral}
+              fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }}
+              renderActions={(m) => (
+                <>
+                  <Button asChild variant="outline" size="sm"><Link to={`/members/${m.id}`}><UserPenIcon />改生辰資料</Link></Button>
+                  <Button type="button" variant="outline" size="sm" className={m.head ? 'invisible' : undefined} aria-hidden={m.head || undefined}
+                    tabIndex={m.head ? -1 : undefined} onClick={() => setHead(m.id, m.name)}><CrownIcon />設為戶長</Button>
+                </>
+              )}
+              footer={<NewMemberRow onAdd={addMember} onError={setError} />} />
+          </Card>
 
-        <ChargePanel ref={asideRef} changes={changes} canOverride={isAdmin} onToggleOverride={edits.toggleOverride} backfill={backfill}
-          confirming={confirming} onConfirming={setConfirming} saving={saving} cannotSave={cannotSave} onSave={save}
-          receiver={me?.displayName} year={detail.year} />
+          <div className="xl:sticky xl:top-18">
+            <ChargePanel ref={chargeRef} changes={changes} canOverride={isAdmin} onOverride={edits.setOverride} backfill={backfill}
+              onConfirm={startConfirm} cannotSave={cannotSave} year={detail.year} />
+          </div>
+        </div>
+
+        {detail.deletedMembers.length > 0 && <DeletedMembers members={detail.deletedMembers} onRestore={restoreMember} />}
+
+        <HouseholdOrders orders={history} />
+      </Page>
+
+      {/* 手機：畫面底部黏一條「本次應收 / 存檔並收款」 */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-background/95 px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(16,24,40,0.08)] backdrop-blur xl:hidden">
+        <div className="flex flex-col">
+          <span className="text-xs text-muted-foreground">本次應收</span>
+          <strong className="text-lg tabular-nums">{money(changes.due)}</strong>
+        </div>
+        <span className="text-xs text-muted-foreground">新增 {changes.adds.length} · 取消 {changes.removes.length}</span>
+        <Button type="button" className="ml-auto h-11" disabled={cannotSave} onClick={startConfirm}>存檔並收款</Button>
       </div>
 
-      {detail.deletedMembers.length > 0 && <DeletedMembers members={detail.deletedMembers} onRestore={restoreMember} />}
-
-      <HouseholdOrders orders={history} />
-    </main>
-    <div className="sticky-bar">
-      <div className="kv"><span className="k">本次應收</span><strong style={{ fontSize: 20 }}>{money(changes.due)}</strong></div>
-      <span className="small muted">新增 {changes.adds.length} · 取消 {changes.removes.length}</span>
-      <button type="button" className="btn" style={{ marginLeft: 'auto' }} disabled={cannotSave} onClick={startConfirm}>存檔並收款</button>
-    </div>
+      <ConfirmSaveDialog open={confirming} onOpenChange={setConfirming} changes={changes} backfill={backfill} receiver={me?.displayName} saving={saving} onSave={save} />
     </>
   )
 }

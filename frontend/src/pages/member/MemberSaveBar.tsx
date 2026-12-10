@@ -1,4 +1,7 @@
 import { Link } from 'react-router'
+import { ArrowRightLeftIcon, CheckIcon, Trash2Icon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 interface Props {
   householdId: number
@@ -13,14 +16,16 @@ interface Props {
 
 export default function MemberSaveBar({ householdId, dirty, saving, canSave, savedAt, onSave, onMove, onRemove }: Props) {
   return (
-    <div className="row" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-      <button type="button" className="btn" onClick={onSave} disabled={!canSave}>{saving ? '儲存中…' : '儲存'}</button>
-      <Link to={`/households/${householdId}`} className="btn btn-ghost">{dirty ? '取消' : '回戶頁'}</Link>
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+      <Button type="button" onClick={onSave} disabled={!canSave}>{saving && <Spinner />}{saving ? '儲存中…' : '儲存'}</Button>
+      <Button asChild variant="outline"><Link to={`/households/${householdId}`}>{dirty ? '取消' : '回戶頁'}</Link></Button>
       {dirty
-        ? <span className="small" style={{ color: 'var(--warn-text)', fontWeight: 500 }}>有未儲存的修改</span>
-        : savedAt && <span className="small" style={{ color: 'var(--success-text)', fontWeight: 700 }}>✓ 已儲存 {savedAt}</span>}
-      <button type="button" className="btn btn-ghost" style={{ marginLeft: 'auto' }} onClick={onMove}>移到別戶</button>
-      <button type="button" className="btn btn-danger" onClick={onRemove}>刪除此成員</button>
+        ? <span className="text-sm font-medium text-warning-foreground">有未儲存的修改</span>
+        : savedAt && <span className="flex items-center gap-1 text-sm font-semibold text-success-foreground"><CheckIcon className="size-4" />已儲存 {savedAt}</span>}
+      <div className="ml-auto flex gap-2">
+        <Button type="button" variant="outline" onClick={onMove}><ArrowRightLeftIcon />移到別戶</Button>
+        <Button type="button" variant="destructive" onClick={onRemove}><Trash2Icon />刪除此成員</Button>
+      </div>
     </div>
   )
 }

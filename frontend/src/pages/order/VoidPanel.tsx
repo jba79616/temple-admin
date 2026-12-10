@@ -1,6 +1,12 @@
-import { money } from '../../lib/roc'
+import { money } from '@/lib/roc'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
 
 interface Props {
+  open: boolean
   paid: number
   reason: string
   onReason: (reason: string) => void
@@ -9,13 +15,25 @@ interface Props {
   onCancel: () => void
 }
 
-export default function VoidPanel({ paid, reason, onReason, busy, onConfirm, onCancel }: Props) {
+export default function VoidPanel({ open, paid, reason, onReason, busy, onConfirm, onCancel }: Props) {
   return (
-    <div className="panel panel-danger">
-      <label className="lbl" htmlFor="vr" style={{ fontWeight: 700 }}>作廢原因（必填）</label>
-      <input id="vr" className="inp" value={reason} onChange={(e) => onReason(e.target.value)} placeholder="例如：打錯戶" />
-      <div className="small muted">確認後：單據標記作廢，寫入反向明細，所有收款以反向記在今天，請把現金退還信眾。</div>
-      <div className="row"><button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy || !reason.trim()}>{busy ? '處理中…' : `確認作廢並退款 ${money(paid)}`}</button><button type="button" className="btn btn-ghost" onClick={onCancel}>取消</button></div>
-    </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onCancel() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>作廢此單</DialogTitle>
+          <DialogDescription>確認後：單據標記作廢，寫入反向明細，所有收款以反向記在今天，請把現金退還信眾。</DialogDescription>
+        </DialogHeader>
+        <form id="void-form" onSubmit={(e) => { e.preventDefault(); if (reason.trim() && !busy) onConfirm() }}>
+          <Field>
+            <FieldLabel htmlFor="vr">作廢原因（必填）</FieldLabel>
+            <Input id="vr" autoFocus value={reason} onChange={(e) => onReason(e.target.value)} placeholder="例如：打錯戶" />
+          </Field>
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onCancel}>取消</Button>
+          <Button type="submit" form="void-form" variant="destructive" disabled={busy || !reason.trim()}>{busy && <Spinner />}{busy ? '處理中…' : `確認作廢並退款 ${money(paid)}`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

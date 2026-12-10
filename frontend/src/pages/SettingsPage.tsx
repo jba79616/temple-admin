@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { admin as adminApi, configs as api } from '../api'
-import type { ConfigView, RebuildReport, TaisuiView } from '../api/types'
-import { useAuth } from '../lib/auth'
-import { useConfig } from '../lib/config'
-import { ganzhiOfYear, rocYear } from '../lib/roc'
-import { lunarMonthText } from '../lib/wenshu'
+import { toast } from 'sonner'
+import { admin as adminApi, configs as api } from '@/api'
+import type { ConfigView, RebuildReport, TaisuiView } from '@/api/types'
+import { useConfirm } from '@/components/confirm'
+import { ErrorAlert, Page } from '@/components/Page'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { useAuth } from '@/lib/auth'
+import { useConfig } from '@/lib/config'
+import { ganzhiOfYear, rocYear } from '@/lib/roc'
+import { lunarMonthText } from '@/lib/wenshu'
 
 const RELATIONS = ['值', '沖', '刑', '害', '破']
 const LABELS: Record<string, string> = { current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份' }
@@ -17,7 +29,7 @@ const MAX_YEAR = 2100
 export const PRAYER_MONTHS = Array.from({ length: 12 }, (_, i) => lunarMonthText(i + 1))
 
 /** 儲存按鈕不縮、不換行，各欄位一樣寬；旁邊的輸入框吃剩下的寬度。 */
-const SAVE_STYLE = { flexShrink: 0, whiteSpace: 'nowrap', minWidth: 56 } as const
+const SAVE = 'shrink-0 whitespace-nowrap min-w-16'
 
 /** 說明來自 system_configs.description，常跟標題重複；完全相同就不顯示，以標題開頭就只顯示多出來的部分（例如「（選填）」）。 */
 export function descriptionHint(label: string, description: string | null): string {
@@ -26,11 +38,11 @@ export function descriptionHint(label: string, description: string | null): stri
   return d.startsWith(label) ? d.slice(label.length).trim() : d
 }
 
-function FieldLabel({ config }: { config: ConfigView }) {
+function FieldLabel_({ config }: { config: ConfigView }) {
   const label = LABELS[config.key] ?? config.key
   // 目前年度的說明寫著「（西元）」，畫面已改用民國，不顯示。
   const hint = config.key === 'current_year' ? '' : descriptionHint(label, config.description)
-  return <>{label}{hint && <span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{hint}</span>}</>
+  return <>{label}{hint && <span className="font-normal text-muted-foreground">{hint}</span>}</>
 }
 
 const yearText = (year: number) => `民國 ${rocYear(year)} 年（${ganzhiOfYear(year)}）`
@@ -66,26 +78,26 @@ function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boole
 
   return (
     <>
-      <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-        <span style={{ fontSize: 20, fontWeight: 700 }} data-testid="year-current">民國 {rocYear(saved)} 年 {ganzhiOfYear(saved)}</span>
-        <span className="small muted">（西元 {saved}）</span>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <span className="text-xl font-bold" data-testid="year-current">民國 {rocYear(saved)} 年 {ganzhiOfYear(saved)}</span>
+        <span className="text-sm text-muted-foreground">（西元 {saved}）</span>
       </div>
       {isAdmin && (
         <>
-          <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-            <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-2">
               民國
-              <input id="cfg-current_year" className="inp num" type="number" min={rocYear(MIN_YEAR)} max={rocYear(MAX_YEAR)} step={1}
-                style={{ width: 96, textAlign: 'center' }} aria-label="民國年" aria-describedby="cfg-current_year-text" value={text}
+              <Input id="cfg-current_year" className="w-24 text-center tabular-nums" type="number" min={rocYear(MIN_YEAR)} max={rocYear(MAX_YEAR)} step={1}
+                aria-label="民國年" aria-describedby="cfg-current_year-text" aria-invalid={!valid} value={text}
                 onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))} onKeyDown={onKeyDown} />
-              <span id="cfg-current_year-text" data-testid="year-text" style={{ whiteSpace: 'nowrap' }}>
-                {valid ? <>年 {ganzhiOfYear(year)}<span className="muted">（西元 {year}）</span></> : '年'}
+              <span id="cfg-current_year-text" data-testid="year-text" className="whitespace-nowrap">
+                {valid ? <>年 {ganzhiOfYear(year)}<span className="text-muted-foreground">（西元 {year}）</span></> : '年'}
               </span>
             </span>
-            <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => onSave(year)} disabled={!valid || year === saved}>儲存</button>
+            <Button type="button" variant="outline" className={SAVE} onClick={() => onSave(year)} disabled={!valid || year === saved}>儲存</Button>
           </div>
-          {!valid && <div className="small error">請輸入民國年（{rocYear(MIN_YEAR)} 到 {rocYear(MAX_YEAR)}）</div>}
-          {valid && year !== saved && <div className="small" data-testid="year-pending">要改成 民國 {rocYear(year)} 年 {ganzhiOfYear(year)}<span className="muted">（西元 {year}）</span>，按「儲存」後會再確認一次。</div>}
+          {!valid && <FieldError>請輸入民國年（{rocYear(MIN_YEAR)} 到 {rocYear(MAX_YEAR)}）</FieldError>}
+          {valid && year !== saved && <FieldDescription data-testid="year-pending">要改成 民國 {rocYear(year)} 年 {ganzhiOfYear(year)}<span className="text-muted-foreground">（西元 {year}）</span>，按「儲存」後會再確認一次。</FieldDescription>}
         </>
       )}
     </>
@@ -97,14 +109,16 @@ function PrayerMonthSetting({ value, saved, isAdmin, onChange, onSave }: { value
   const options = unknown ? [saved, ...PRAYER_MONTHS] : PRAYER_MONTHS
   return (
     <>
-      <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <select id="cfg-prayer_month" className="inp" style={{ maxWidth: 240 }} disabled={!isAdmin} value={value} onChange={(e) => onChange(e.target.value)}>
-          {value === '' && <option value="">（未設定）</option>}
-          {options.map((m) => <option key={m} value={m}>{m}月{m === saved && unknown ? '（不在選項裡）' : ''}</option>)}
-        </select>
-        {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={onSave} disabled={value === saved || value === ''}>儲存</button>}
+      <div className="flex items-center gap-2">
+        <Select disabled={!isAdmin} value={value} onValueChange={onChange}>
+          <SelectTrigger id="cfg-prayer_month" className="w-60"><SelectValue placeholder="（未設定）" /></SelectTrigger>
+          <SelectContent>
+            {options.map((m) => <SelectItem key={m} value={m}>{m}月{m === saved && unknown ? '（不在選項裡）' : ''}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {isAdmin && <Button type="button" variant="outline" className={SAVE} onClick={onSave} disabled={value === saved || value === ''}>儲存</Button>}
       </div>
-      {unknown && <div className="small error" data-testid="month-unknown">目前存的是「{saved}」，不在正月到十二月的選項裡，列印會照原樣印成「{saved} 月」。請選一個月份後儲存。</div>}
+      {unknown && <FieldError data-testid="month-unknown">目前存的是「{saved}」，不在正月到十二月的選項裡，列印會照原樣印成「{saved} 月」。請選一個月份後儲存。</FieldError>}
     </>
   )
 }
@@ -113,6 +127,7 @@ export default function SettingsPage() {
   const { me } = useAuth()
   const isAdmin = me?.role === 'ADMIN'
   const { configs, reload } = useConfig()
+  const confirm = useConfirm()
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [taisui, setTaisui] = useState<TaisuiView | null>(null)
   const [message, setMessage] = useState('')
@@ -142,12 +157,13 @@ export default function SettingsPage() {
   async function save(key: string, value = draft[key]) {
     setError('')
     setMessage('')
-    if (key === 'current_year' && !window.confirm(yearChangeConfirmText(Number(serverValues.current.current_year), Number(value)))) return
+    if (key === 'current_year' && !(await confirm({ title: '確定要改目前年度？', description: yearChangeConfirmText(Number(serverValues.current.current_year), Number(value)), confirmText: '改年度' }))) return
     try {
       const updated = await api.update(key, value)
       setDraft((prev) => ({ ...prev, [key]: updated.value }))
       await reload()
       setMessage(`${LABELS[key] ?? key} 已更新`)
+      toast.success(`${LABELS[key] ?? key} 已更新`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '儲存失敗')
     }
@@ -169,54 +185,62 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="page page-narrow">
-      <h1>設定</h1>
-      {message && <div className="banner banner-ok">{message}</div>}
-      {error && <div className="banner banner-bad">{error}</div>}
-      <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {configs.map((c) => (
-          <div key={c.key} className="fld">
-            <label className="lbl" htmlFor={`cfg-${c.key}`}><FieldLabel config={c} /></label>
-            {c.key === 'current_year' && Number(c.value) ? (
-              <YearSetting saved={Number(c.value)} isAdmin={isAdmin} onSave={(year) => save(c.key, String(year))} />
-            ) : c.key === 'prayer_month' ? (
-              <PrayerMonthSetting value={draft.prayer_month ?? ''} saved={c.value} isAdmin={isAdmin} onChange={(v) => setDraft({ ...draft, prayer_month: v })} onSave={() => save(c.key)} />
-            ) : c.key === 'taisui_relations' ? (
-              <div className="row">
-                {RELATIONS.map((r) => (
-                  <label key={r} className="row" style={{ gap: 6, minHeight: 44 }}><input type="checkbox" disabled={!isAdmin} checked={(draft.taisui_relations ?? '').includes(r)} onChange={() => toggleRelation(r)} />{r}</label>
-                ))}
-                {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => save(c.key)}>儲存</button>}
-              </div>
-            ) : (
-              <div className="row" style={{ flexWrap: 'nowrap' }}>
-                <input id={`cfg-${c.key}`} className="inp" disabled={!isAdmin} value={draft[c.key] ?? ''} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} />
-                {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => save(c.key)} disabled={draft[c.key] === c.value}>儲存</button>}
-              </div>
-            )}
-          </div>
-        ))}
-      </section>
+    <Page width="narrow" title="設定" description="目前年度、寺廟名稱與地址、太歲規則、祈福文月份">
+      <ErrorAlert>{error}</ErrorAlert>
+      <Card>
+        <CardContent className="flex flex-col gap-5">
+          {configs.map((c, i) => (
+            <div key={c.key} className="flex flex-col gap-5">
+              {i > 0 && <Separator />}
+              <Field className="gap-2">
+                <FieldLabel htmlFor={`cfg-${c.key}`} className="gap-2"><FieldLabel_ config={c} /></FieldLabel>
+                {c.key === 'current_year' && Number(c.value) ? (
+                  <YearSetting saved={Number(c.value)} isAdmin={isAdmin} onSave={(year) => save(c.key, String(year))} />
+                ) : c.key === 'prayer_month' ? (
+                  <PrayerMonthSetting value={draft.prayer_month ?? ''} saved={c.value} isAdmin={isAdmin} onChange={(v) => setDraft({ ...draft, prayer_month: v })} onSave={() => save(c.key)} />
+                ) : c.key === 'taisui_relations' ? (
+                  <div className="flex flex-wrap items-center gap-5">
+                    {RELATIONS.map((r) => (
+                      <div key={r} className="flex items-center gap-2">
+                        <Checkbox id={`rel-${r}`} disabled={!isAdmin} checked={(draft.taisui_relations ?? '').includes(r)} onCheckedChange={() => toggleRelation(r)} />
+                        <Label htmlFor={`rel-${r}`} className="font-normal">{r}</Label>
+                      </div>
+                    ))}
+                    {isAdmin && <Button type="button" variant="outline" className={SAVE} onClick={() => save(c.key)}>儲存</Button>}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <Input id={`cfg-${c.key}`} disabled={!isAdmin} value={draft[c.key] ?? ''} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} />
+                    {isAdmin && <Button type="button" variant="outline" className={SAVE} onClick={() => save(c.key)} disabled={draft[c.key] === c.value}>儲存</Button>}
+                  </div>
+                )}
+              </Field>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+      {message && <p className="sr-only" role="status">{message}</p>}
       {taisui && (
-        <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h2>今年犯太歲的生肖（民國 {taisui.rocYear} 年 {taisui.ganzhi}，年支 {taisui.yearBranch}）</h2>
-          <div className="row">{Object.entries(taisui.flaggedBranches).map(([b, rel]) => <span key={b} className="tag tag-ts">{b} {rel}</span>)}</div>
-        </section>
+        <Card size="sm">
+          <CardHeader><CardTitle>今年犯太歲的生肖</CardTitle><CardDescription>民國 {taisui.rocYear} 年 {taisui.ganzhi}，年支 {taisui.yearBranch}</CardDescription></CardHeader>
+          <CardContent className="flex flex-wrap gap-2">{Object.entries(taisui.flaggedBranches).map(([b, rel]) => <Badge key={b} variant="warning" className="h-6 px-2.5 text-sm">{b} {rel}</Badge>)}</CardContent>
+        </Card>
       )}
       {isAdmin && (
-        <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <h2>核對工具</h2>
-          <div className="small muted">從明細重算狀態表、應收與日結合計，列出不一致的地方。「核對並修正」會依明細修正狀態表，不動單據與收款。</div>
-          <div className="row"><button type="button" className="btn btn-ghost" onClick={() => rebuild(false)}>只核對</button><button type="button" className="btn" onClick={() => rebuild(true)}>核對並修正</button></div>
-          {report && (
-            <div className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div>單據 {report.ordersChecked} 張、狀態表 {report.recordsChecked} 筆、日結 {report.closingsChecked} 天{report.fixed ? '，已修正' : ''}。</div>
-              {[...report.totalDueMismatches, ...report.recordMismatches, ...report.closingMismatches].map((m, i) => <div key={i} className="error">{m}</div>)}
-              {report.totalDueMismatches.length + report.recordMismatches.length + report.closingMismatches.length === 0 && <div style={{ color: 'var(--success-text)' }}>全部一致</div>}
-            </div>
-          )}
-        </section>
+        <Card size="sm">
+          <CardHeader><CardTitle>核對工具</CardTitle><CardDescription>從明細重算狀態表、應收與日結合計，列出不一致的地方。「核對並修正」會依明細修正狀態表，不動單據與收款。</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => rebuild(false)}>只核對</Button><Button type="button" onClick={() => rebuild(true)}>核對並修正</Button></div>
+            {report && (
+              <div className="flex flex-col gap-1 text-sm">
+                <div>單據 {report.ordersChecked} 張、狀態表 {report.recordsChecked} 筆、日結 {report.closingsChecked} 天{report.fixed ? '，已修正' : ''}。</div>
+                {[...report.totalDueMismatches, ...report.recordMismatches, ...report.closingMismatches].map((m, i) => <div key={i} className="text-destructive">{m}</div>)}
+                {report.totalDueMismatches.length + report.recordMismatches.length + report.closingMismatches.length === 0 && <div className="text-success-foreground">全部一致</div>}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
-    </main>
+    </Page>
   )
 }

@@ -1,76 +1,149 @@
-import { useCallback, useEffect, useState } from 'react'
-import { users as api } from '../api'
-import type { Role, UserView } from '../api/types'
-import { ROLE } from '../lib/labels'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { KeyRoundIcon, UserPlusIcon } from 'lucide-react'
+import { Controller, useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import { z } from 'zod'
+import { users as api } from '@/api'
+import type { Role, UserView } from '@/api/types'
+import { DataTable } from '@/components/DataTable'
+import { ErrorAlert, Page } from '@/components/Page'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+import { useAuth } from '@/lib/auth'
+import { ROLE } from '@/lib/labels'
+
+const newUserSchema = z.object({
+  username: z.string().trim().min(1, '帳號必填'),
+  displayName: z.string().trim().min(1, '顯示名稱必填'),
+  role: z.enum(['STAFF', 'ADMIN']),
+  password: z.string().min(6, '密碼至少 6 碼'),
+})
+type NewUser = z.infer<typeof newUserSchema>
+const EMPTY: NewUser = { username: '', password: '', displayName: '', role: 'STAFF' }
+
+function RoleSelect({ id, value, onChange, disabled }: { id?: string; value: Role; onChange: (r: Role) => void; disabled?: boolean }) {
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as Role)} disabled={disabled}>
+      <SelectTrigger id={id} size="sm" className="w-28"><SelectValue /></SelectTrigger>
+      <SelectContent><SelectItem value="STAFF">{ROLE.STAFF}</SelectItem><SelectItem value="ADMIN">{ROLE.ADMIN}</SelectItem></SelectContent>
+    </Select>
+  )
+}
+
+function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView; onClose: () => void; onDone: (password: string) => Promise<void> }) {
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ password: string }>({
+    resolver: zodResolver(z.object({ password: z.string().min(6, '密碼至少 6 碼') })), defaultValues: { password: '' },
+  })
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader><DialogTitle>重設 {user.username} 的密碼</DialogTitle><DialogDescription>至少 6 碼，告訴本人後請他登入再自己記住。</DialogDescription></DialogHeader>
+        <form id="reset-form" onSubmit={handleSubmit(({ password }) => onDone(password))}>
+          <Field data-invalid={!!errors.password || undefined}>
+            <FieldLabel htmlFor="new-password">新密碼</FieldLabel>
+            <Input id="new-password" type="password" autoComplete="new-password" autoFocus {...register('password')} />
+            <FieldError errors={[errors.password]} />
+          </Field>
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>取消</Button>
+          <Button type="submit" form="reset-form" disabled={isSubmitting}>{isSubmitting && <Spinner />}重設密碼</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export default function UsersPage() {
-  const [list, setList] = useState<UserView[]>([])
-  const [form, setForm] = useState({ username: '', password: '', displayName: '', role: 'STAFF' as Role })
+  const { me } = useAuth()
+  const [list, setList] = useState<UserView[] | null>(null)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
+  const [resetting, setResetting] = useState<UserView | null>(null)
+  const { register, control, handleSubmit, reset, formState: { errors, isSubmitting, isValid } } = useForm<NewUser>({ resolver: zodResolver(newUserSchema), defaultValues: EMPTY, mode: 'onChange' })
 
   const load = useCallback(async () => setList(await api.list()), [])
   useEffect(() => { load().catch((e) => setError(e.message)) }, [load])
 
-  async function run(action: () => Promise<unknown>, ok: string) {
+  const run = useCallback(async (action: () => Promise<unknown>, ok: string) => {
     setError('')
-    setMessage('')
     try {
       await action()
-      setMessage(ok)
+      toast.success(ok)
       await load()
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : '操作失敗')
+      return false
     }
-  }
+  }, [load])
 
-  function resetPassword(u: UserView) {
-    const p = window.prompt(`重設 ${u.username} 的密碼（至少 6 碼）`)
-    if (p === null) return
-    if (p.length < 6) {
-      setMessage('')
-      setError('密碼至少 6 碼，沒有重設')
-      return
-    }
-    run(() => api.resetPassword(u.id, p), '已重設密碼')
-  }
+  const create = handleSubmit(async (values) => { if (await run(() => api.create(values), `已新增 ${values.username}`)) reset(EMPTY) })
+
+  const columns = useMemo<ColumnDef<UserView>[]>(() => [
+    { accessorKey: 'username', header: '帳號', meta: { className: 'font-medium' } },
+    { accessorKey: 'displayName', header: '顯示名稱' },
+    {
+      id: 'role', header: '角色',
+      cell: ({ row: { original: u } }) => <RoleSelect value={u.role} onChange={(role) => run(() => api.update(u.id, { displayName: u.displayName, role, active: u.active }), '已更新角色')} />,
+    },
+    { id: 'active', header: '狀態', cell: ({ row: { original: u } }) => (u.active ? <Badge variant="success">啟用</Badge> : <Badge variant="secondary">停用</Badge>) },
+    {
+      id: 'actions', header: () => <span className="sr-only">動作</span>, meta: { className: 'text-right' },
+      cell: ({ row: { original: u } }) => (
+        <div className="flex justify-end gap-1">
+          <Button type="button" size="sm" variant="ghost" disabled={u.id === me?.id && u.active} title={u.id === me?.id ? '不能停用自己' : undefined}
+            onClick={() => run(() => api.update(u.id, { displayName: u.displayName, role: u.role, active: !u.active }), u.active ? '已停用' : '已啟用')}>{u.active ? '停用' : '啟用'}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(u)}><KeyRoundIcon />重設密碼</Button>
+        </div>
+      ),
+    },
+  ], [me?.id, run])
+
+  const table = useReactTable({ data: list ?? [], columns, getRowId: (u) => String(u.id), getCoreRowModel: getCoreRowModel() })
 
   return (
-    <main className="page page-narrow">
-      <h1>使用者</h1>
-      {message && <div className="banner banner-ok">{message}</div>}
-      {error && <div className="banner banner-bad">{error}</div>}
-      <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2>新增使用者</h2>
-        <div className="grid-3">
-          <div className="fld"><label className="lbl">帳號</label><input className="inp" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="off" /></div>
-          <div className="fld"><label className="lbl">顯示名稱</label><input className="inp" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
-          <div className="fld"><label className="lbl">角色</label><select className="inp" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}><option value="STAFF">{ROLE.STAFF}</option><option value="ADMIN">{ROLE.ADMIN}</option></select></div>
-          <div className="fld"><label className="lbl">密碼（至少 6 碼）</label><input className="inp" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></div>
-        </div>
-        <div><button type="button" className="btn" disabled={!form.username.trim() || form.password.length < 6 || !form.displayName.trim()}
-          onClick={() => run(async () => { await api.create(form); setForm({ username: '', password: '', displayName: '', role: 'STAFF' }) }, '已新增')}>新增</button></div>
-      </section>
-      <section className="card" style={{ overflow: 'hidden' }}>
-        <div className="scroll-x">
-          <table className="table" style={{ minWidth: 600 }}>
-            <thead><tr><th>帳號</th><th>顯示名稱</th><th>角色</th><th>狀態</th><th></th></tr></thead>
-            <tbody>
-              {list.map((u) => (
-                <tr key={u.id}>
-                  <td style={{ fontWeight: 500 }}>{u.username}</td><td>{u.displayName}</td>
-                  <td><select className="inp" style={{ minHeight: 36, width: 'auto' }} value={u.role} onChange={(e) => run(() => api.update(u.id, { displayName: u.displayName, role: e.target.value as Role, active: u.active }), '已更新角色')}><option value="STAFF">{ROLE.STAFF}</option><option value="ADMIN">{ROLE.ADMIN}</option></select></td>
-                  <td>{u.active ? <span className="tag tag-ok">啟用</span> : <span className="tag">停用</span>}</td>
-                  <td className="row" style={{ gap: 6 }}>
-                    <button type="button" className="btn btn-sm" onClick={() => run(() => api.update(u.id, { displayName: u.displayName, role: u.role, active: !u.active }), u.active ? '已停用' : '已啟用')}>{u.active ? '停用' : '啟用'}</button>
-                    <button type="button" className="btn btn-sm" onClick={() => resetPassword(u)}>重設密碼</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+    <Page width="narrow" title="使用者" description="新增、停用、重設密碼、角色。不能停用自己。">
+      <ErrorAlert>{error}</ErrorAlert>
+      <Card>
+        <CardHeader><CardTitle className="text-base">新增使用者</CardTitle></CardHeader>
+        <CardContent>
+          <form onSubmit={create} className="flex flex-col gap-4" noValidate>
+            <FieldGroup className="grid gap-4 sm:grid-cols-4">
+              <Field className="gap-1.5" data-invalid={!!errors.username || undefined}>
+                <FieldLabel htmlFor="nu-username">帳號</FieldLabel>
+                <Input id="nu-username" autoComplete="off" {...register('username')} />
+                <FieldError className="text-xs" errors={[errors.username]} />
+              </Field>
+              <Field className="gap-1.5" data-invalid={!!errors.displayName || undefined}>
+                <FieldLabel htmlFor="nu-display">顯示名稱</FieldLabel>
+                <Input id="nu-display" {...register('displayName')} />
+                <FieldError className="text-xs" errors={[errors.displayName]} />
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor="nu-role">角色</FieldLabel>
+                <Controller control={control} name="role" render={({ field }) => <RoleSelect id="nu-role" value={field.value} onChange={field.onChange} />} />
+              </Field>
+              <Field className="gap-1.5" data-invalid={!!errors.password || undefined}>
+                <FieldLabel htmlFor="nu-password">密碼（至少 6 碼）</FieldLabel>
+                <Input id="nu-password" type="password" autoComplete="new-password" {...register('password')} />
+                <FieldError className="text-xs" errors={[errors.password]} />
+              </Field>
+            </FieldGroup>
+            <div><Button type="submit" disabled={!isValid || isSubmitting}>{isSubmitting ? <Spinner /> : <UserPlusIcon />}新增</Button></div>
+          </form>
+        </CardContent>
+      </Card>
+      <Card className="py-0"><DataTable table={table} minWidth={600} loading={list === null} empty="沒有使用者" /></Card>
+      {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)}
+        onDone={async (password) => { if (await run(() => api.resetPassword(resetting.id, password), '已重設密碼')) setResetting(null) }} />}
+    </Page>
   )
 }

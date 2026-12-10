@@ -61,7 +61,7 @@ describe('WenshuPrint', () => {
     await renderAt('/print/wenshu?scope=ALL&year=2027&from=1&to=215')
 
     expect(wenshu).toHaveBeenCalledExactlyOnceWith({ scope: 'ALL', year: 2027, from: 1, to: 215 })
-    expect(container.querySelector('.wenshu-toolbar')?.textContent).toContain('民國 116 年全部的戶 第 1–215 戶 · 3 張')
+    expect(container.querySelector('[data-print-toolbar]')?.textContent).toContain('民國 116 年全部的戶 第 1–215 戶 · 3 張')
     const sheets = [...container.querySelectorAll<HTMLElement>('.wenshu-sheet')]
     expect(sheets.map((s) => s.dataset.label)).toEqual(['第 3 戶林戶長', '第 3 戶林女兒', '第 8 戶郭安斗'])
     expect(document.title).toBe('制星補運文疏 民國 116 年全部的戶 第 1–215 戶')
@@ -97,9 +97,9 @@ describe('WenshuPrint', () => {
     wenshu.mockResolvedValue(batch)
     await renderAt('/print/wenshu?scope=ALL&year=2026')
 
-    const controls = container.querySelector('.wenshu-controls')!
-    const preview = container.querySelector('.wenshu-preview')!
-    expect(controls.querySelector('.wenshu-toolbar')).not.toBeNull()
+    const controls = container.querySelector('[data-wenshu-controls]')!
+    const preview = container.querySelector('[data-wenshu-preview]')!
+    expect(controls.querySelector('[data-print-toolbar]')).not.toBeNull()
     expect(controls.contains(preview) || preview.contains(controls)).toBe(false)
     expect(controls.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(preview.querySelectorAll('.wenshu-sheet')).toHaveLength(3)
@@ -130,11 +130,11 @@ describe('WenshuPrint', () => {
     const people = Array.from({ length: 7 }, (_, i) => person(i + 1, 10 + i, `王${i + 1}`))
     wenshu.mockResolvedValue({ ...batch, people })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return { left: this.classList.contains('ws-body') ? 0 : -10 } as DOMRect
+      return { left: this.hasAttribute('data-ws-body') ? 0 : -10 } as DOMRect
     })
     await renderAt('/print/wenshu?scope=ALL&year=2026')
 
-    expect(container.querySelector('.wenshu-controls .print-notice')?.textContent)
+    expect(container.querySelector('[data-wenshu-controls] [data-print-notice]')?.textContent)
       .toMatch(/^第 10 戶王1、第 11 戶王2、第 12 戶王3、第 13 戶王4、第 14 戶王5 等 7 張 的文疏太長/)
   })
 
@@ -142,7 +142,7 @@ describe('WenshuPrint', () => {
     wenshu.mockResolvedValue({ ...batch, people: [] })
     await renderAt('/print/wenshu?scope=LIT&year=2026')
 
-    expect(container.querySelector('.wenshu-preview .page')?.textContent).toBe('這個範圍沒有要印的人')
+    expect(container.querySelector('[data-wenshu-preview] .page')?.textContent).toBe('這個範圍沒有要印的人')
   })
 
   it.each([

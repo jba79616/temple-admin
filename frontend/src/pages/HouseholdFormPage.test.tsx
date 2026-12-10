@@ -35,7 +35,7 @@ describe('new household form', () => {
     const firstMember = m.container.querySelector<HTMLElement>('[aria-label="第 1 位成員"]')!
     expect(tabStops(firstMember).map(describeStop)).toEqual(['p0-name', 'p0-gender', 'p0-gz', 'p0-mo', 'p0-dy', 'p0-hr', 'p0-region', 'p0-addr', 'p0-phone'])
     // 吉按鈕與地支按鈕還在，滑鼠照樣能按
-    const hourButtons = [...firstMember.querySelectorAll<HTMLButtonElement>('button.hour')]
+    const hourButtons = [...firstMember.querySelectorAll<HTMLButtonElement>('[aria-label="點選時辰"] button')]
     expect(hourButtons).toHaveLength(13)
     expect(hourButtons.every((b) => b.tabIndex === -1)).toBe(true)
     expect([...firstMember.querySelectorAll('button')].filter((b) => b.textContent === '吉').length).toBe(4)
@@ -43,7 +43,7 @@ describe('new household form', () => {
     expect(byId('p0-hr').value).toBe('寅')
 
     // 戶資料：縣市鄉鎮市區後面直接是地址
-    const householdCard = m.container.querySelector('section.card')!
+    const householdCard = m.container.querySelector('[data-slot="card"]')!
     expect(tabStops(householdCard).map(describeStop)).toEqual(['h-region', 'h-addr', 'h-phone', 'h-contact', 'h-notes', 'h-douhead'])
   })
 
@@ -52,7 +52,7 @@ describe('new household form', () => {
     await type(byId('p0-name'), '王大明')
     await focus(byId('p0-gz'))
     await type(byId('p0-gz'), '甲')
-    expect([...m.container.querySelectorAll('[role="option"]')].map((o) => o.textContent?.slice(0, 2))).toEqual(['甲子', '甲戌', '甲申', '甲午', '甲辰', '甲寅'])
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.slice(0, 2))).toEqual(['甲子', '甲戌', '甲申', '甲午', '甲辰', '甲寅'])
     await key(byId('p0-gz'), 'Enter')
     expect(document.activeElement?.id).toBe('p0-mo')
     await focus(byId('p0-hr'))

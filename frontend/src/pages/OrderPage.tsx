@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { orders as ordersApi } from '../api'
-import type { OrderView } from '../api/types'
-import Crumbs from '../components/Crumbs'
-import { hasCardsToPrint, orderCardsPath } from '../lib/orders'
-import { useAuth } from '../lib/auth'
-import { money, rocDateTime } from '../lib/roc'
-import { useUnsavedGuard } from '../lib/useUnsavedGuard'
+import { FilePenLineIcon, PrinterIcon, XCircleIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { orders as ordersApi } from '@/api'
+import type { OrderView } from '@/api/types'
+import Crumbs from '@/components/Crumbs'
+import { ErrorAlert, Page, PageLoading } from '@/components/Page'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAuth } from '@/lib/auth'
+import { hasCardsToPrint, orderCardsPath } from '@/lib/orders'
+import { money, rocDateTime } from '@/lib/roc'
+import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 import CorrectionPanel from './order/CorrectionPanel'
 import OrderLines from './order/OrderLines'
 import OrderSummary from './order/OrderSummary'
@@ -38,6 +43,7 @@ export default function OrderPage() {
     try {
       await ordersApi.void(orderId, voidReason.trim())
       setVoiding(false)
+      toast.success(`單據 #${orderId} 已作廢，請把現金退還信眾`)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '作廢失敗')
@@ -62,16 +68,16 @@ export default function OrderPage() {
     }
   }
 
-  if (!order) return <main className="page muted">{error || '載入中…'}</main>
+  if (!order) return <PageLoading error={error} width="narrow" />
 
   return (
-    <main className="page page-narrow">
+    <Page width="narrow">
       <Crumbs items={[{ to: `/households/${order.householdId}`, label: `戶 ${order.householdNumber} ${order.headName ?? ''}` }, { label: `單據 #${order.id}` }]} />
-      {error && <div className="banner banner-bad">{error}</div>}
+      <ErrorAlert>{error}</ErrorAlert>
       {created && (
-        <div className="banner banner-ok row">
-          <span>已開更正單 <Link to={`/orders/${created.id}`}>#{created.id}</Link>，應收 {money(created.totalDue)}，{created.balance === 0 ? '已結清' : `差額 ${money(created.balance)} 待處理`}。原單與原日期的日結都不變。</span>
-          {hasCardsToPrint(created) && <a className="btn btn-sm" style={{ marginLeft: 'auto' }} href={orderCardsPath(created.id)} target="_blank" rel="noreferrer">列印更正單安燈卡</a>}
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-sm text-success-foreground" aria-live="polite">
+          <span>已開更正單 <Link to={`/orders/${created.id}`} className="font-semibold underline">#{created.id}</Link>，應收 {money(created.totalDue)}，{created.balance === 0 ? '已結清' : `差額 ${money(created.balance)} 待處理`}。原單與原日期的日結都不變。</span>
+          {hasCardsToPrint(created) && <Button asChild size="sm" className="ml-auto"><a href={orderCardsPath(created.id)} target="_blank" rel="noreferrer"><PrinterIcon />列印更正單安燈卡</a></Button>}
         </div>
       )}
 
@@ -79,34 +85,33 @@ export default function OrderPage() {
       <OrderLines order={order} />
 
       {isAdmin && order.status === 'ACTIVE' && order.kind !== 'IMPORT' && (
-        <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2>動作（管理員）</h2>
-          {!order.closed && !voiding && (
-            <>
-              <div className="small muted">入帳日尚未日結，可以沖正：整張作廢，現金退還，狀態表復原。</div>
-              <div><button type="button" className="btn btn-danger" onClick={() => setVoiding(true)}>作廢此單</button></div>
-            </>
-          )}
-          {order.closed && !correction.correcting && (
-            <>
-              <div className="small muted">入帳日已日結，原單凍結。只能開更正單調整，差額記在今天。</div>
-              <div><button type="button" className="btn" onClick={() => correction.open().catch((e) => setError(e.message))}>開更正單</button></div>
-            </>
-          )}
-          {voiding && (
-            <VoidPanel paid={order.paid} reason={voidReason} onReason={setVoidReason} busy={busy} onConfirm={doVoid} onCancel={() => setVoiding(false)} />
-          )}
-          {correction.correcting && correction.detail && (
-            <CorrectionPanel orderId={order.id} detail={correction.detail} correction={correction} busy={busy} onSave={doCorrect} onError={setError} />
-          )}
-        </section>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">動作（管理員）</CardTitle>
+            <CardDescription>
+              {!order.closed ? '入帳日尚未日結，可以沖正：整張作廢，現金退還，狀態表復原。' : '入帳日已日結，原單凍結。只能開更正單調整，差額記在今天。'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {!order.closed && <div><Button type="button" variant="destructive" onClick={() => setVoiding(true)}><XCircleIcon />作廢此單</Button></div>}
+            {order.closed && !correction.correcting && (
+              <div><Button type="button" onClick={() => correction.open().catch((e) => setError(e.message))}><FilePenLineIcon />開更正單</Button></div>
+            )}
+            {correction.correcting && correction.detail && (
+              <CorrectionPanel orderId={order.id} detail={correction.detail} correction={correction} busy={busy} onSave={doCorrect} onError={setError} />
+            )}
+          </CardContent>
+        </Card>
       )}
+      <VoidPanel open={voiding} paid={order.paid} reason={voidReason} onReason={setVoidReason} busy={busy} onConfirm={doVoid} onCancel={() => setVoiding(false)} />
 
-      <section className="card card-pad small muted" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <strong style={{ color: 'var(--text)' }}>稽核</strong>
-        <div>{rocDateTime(order.createdAt)} {order.createdBy} 開單，應收 {money(order.totalDue)}</div>
-        {order.voidedAt && <div>{rocDateTime(order.voidedAt)} {order.voidedBy} 作廢：{order.voidReason}</div>}
-      </section>
-    </main>
+      <Card size="sm">
+        <CardHeader><CardTitle>稽核</CardTitle></CardHeader>
+        <CardContent className="flex flex-col gap-1 text-sm text-muted-foreground">
+          <div>{rocDateTime(order.createdAt)} {order.createdBy} 開單，應收 {money(order.totalDue)}</div>
+          {order.voidedAt && <div>{rocDateTime(order.voidedAt)} {order.voidedBy} 作廢：{order.voidReason}</div>}
+        </CardContent>
+      </Card>
+    </Page>
   )
 }

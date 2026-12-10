@@ -1,25 +1,25 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { lightSelectionFrom, print as printApi } from '../../api'
-import type { HouseholdGroup, NameList, PersonRow } from '../../api/types'
-import { printName } from '../../lib/names'
-import { rocYear } from '../../lib/roc'
-import PdfButton from './PdfButton'
-import './print.css'
+import { lightSelectionFrom, print as printApi } from '@/api'
+import type { HouseholdGroup, NameList, PersonRow } from '@/api/types'
+import { printName } from '@/lib/names'
+import { rocYear } from '@/lib/roc'
+import { cn } from '@/lib/utils'
+import { mm, PT_MM, SHUWEN } from './layout'
+import { PrintMessage, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
-/** 照廟方疏文範本（文昌燈疏文.pdf）：A4 橫印、一戶一張，座標與字級都量自範本，單位 mm 與 pt。 */
-const ROWS_PER_PAGE = 10
-const ROW_PITCH = 13.8
-const FIRST_ROW_BASELINE = 44.8
-const PT = 25.4 / 72
-/** Temple Kai 在 line-height: 1 時，基線距字框頂端 0.836em（hhea ascent 928、descent 256）。 */
-const BASELINE_RATIO = 0.836
+/** 照廟方疏文範本（文昌燈疏文.pdf）：A4 橫印、一戶一張，座標與字級都量自範本，單位 mm 與 pt；共用尺寸在 layout.ts。 */
+const { rowsPerPage: ROWS_PER_PAGE, rowPitch: ROW_PITCH, firstRowBaseline: FIRST_ROW_BASELINE, baselineRatio: BASELINE_RATIO } = SHUWEN
+const PT = PT_MM
+/** 折行的欄位（地址、長名）行高 1.2，上移半個行距，第一行才會和同列其他欄位同一條基線。 */
+const WRAPPED: CSSProperties = { whiteSpace: 'normal', lineHeight: SHUWEN.wrappedLineHeight, marginTop: `${SHUWEN.wrappedShiftEm}em` }
+const NUM: CSSProperties = { width: mm(SHUWEN.numWidth), textAlign: 'right' }
 /** 生庚欄在姓名起點右邊 27mm，16pt 只放得下 4 個字；公司行號這類長名改小字折兩行。 */
 const LONG_NAME = 4
 
-function At({ x, baseline, size, className, children }: { x: number; baseline: number; size: number; className?: string; children: ReactNode }) {
+function At({ x, baseline, size, className, style, children }: { x: number; baseline: number; size: number; className?: string; style?: CSSProperties; children: ReactNode }) {
   return (
-    <span className={className} style={{ position: 'absolute', left: `${x}mm`, top: `${baseline - BASELINE_RATIO * size * PT}mm`, fontSize: `${size}pt` }}>
+    <span className={className} style={{ position: 'absolute', left: `${x}mm`, top: `${baseline - BASELINE_RATIO * size * PT}mm`, fontSize: `${size}pt`, ...style }}>
       {children}
     </span>
   )
@@ -30,17 +30,17 @@ function Row({ r, baseline }: { r: PersonRow; baseline: number }) {
   return (
     <>
       {Array.from(name).length > LONG_NAME
-        ? <At x={34} baseline={baseline} size={11} className="shuwen-long-name">{name}</At>
+        ? <At x={34} baseline={baseline} size={11} style={{ ...WRAPPED, width: mm(SHUWEN.longNameWidth) }}>{name}</At>
         : <At x={34} baseline={baseline} size={16}>{name}</At>}
       <At x={61} baseline={baseline} size={16}>{r.birthYear}</At>
       <At x={75.5} baseline={baseline} size={16}>年</At>
-      <At x={85.5} baseline={baseline} size={16} className="shuwen-num">{r.birthMonth}</At>
+      <At x={85.5} baseline={baseline} size={16} style={NUM}>{r.birthMonth}</At>
       <At x={98} baseline={baseline} size={16}>月</At>
-      <At x={100.9} baseline={baseline} size={16} className="shuwen-num">{r.birthDay}</At>
+      <At x={100.9} baseline={baseline} size={16} style={NUM}>{r.birthDay}</At>
       <At x={112.9} baseline={baseline} size={16}>日</At>
       <At x={119.9} baseline={baseline} size={16}>{r.birthHour}</At>
       <At x={127.1} baseline={baseline} size={16}>時生</At>
-      <At x={147.5} baseline={baseline} size={16} className="shuwen-addr">{r.address}</At>
+      <At x={147.5} baseline={baseline} size={16} style={{ ...WRAPPED, width: mm(SHUWEN.addrWidth) }}>{r.address}</At>
     </>
   )
 }
@@ -48,25 +48,29 @@ function Row({ r, baseline }: { r: PersonRow; baseline: number }) {
 function Page({ data, group, rows }: { data: NameList; group: HouseholdGroup; rows: PersonRow[] }) {
   return (
     <>
-      <div className="shuwen-title" style={{ top: `${17.4 - BASELINE_RATIO * 26 * PT}mm` }}>{data.title.replace(/\s/g, '')}</div>
-      <At x={20} baseline={31.3} size={16} className="shuwen-household">{group.householdNumber}</At>
-      <At x={33.7} baseline={35.7} size={14} className="bold">姓名</At>
-      <At x={64.1} baseline={35.7} size={14} className="bold">生庚</At>
-      <At x={147.5} baseline={35.7} size={14} className="bold">住址</At>
-      <div className="shuwen-rule" />
+      {/* 範本字距 1.5 字寬；text-indent 抵掉最後一字後面的 letter-spacing，才會置中 */}
+      <div className="absolute inset-x-0 text-center font-bold"
+        style={{ top: mm(SHUWEN.titleBaseline - BASELINE_RATIO * SHUWEN.titlePt * PT), fontSize: `${SHUWEN.titlePt}pt`, letterSpacing: `${SHUWEN.titleLetterSpacingEm}em`, textIndent: `${SHUWEN.titleLetterSpacingEm}em` }}>
+        {data.title.replace(/\s/g, '')}
+      </div>
+      <At x={20} baseline={31.3} size={16} className="font-['Times_New_Roman',Times,serif]">{group.householdNumber}</At>
+      <At x={33.7} baseline={35.7} size={14} className="font-bold">姓名</At>
+      <At x={64.1} baseline={35.7} size={14} className="font-bold">生庚</At>
+      <At x={147.5} baseline={35.7} size={14} className="font-bold">住址</At>
+      <div className="absolute border-t border-[#111]" style={{ top: mm(SHUWEN.rule.top), left: mm(SHUWEN.rule.left), width: mm(SHUWEN.rule.width) }} />
       {rows.map((r, i) => <Row key={i} r={r} baseline={FIRST_ROW_BASELINE + i * ROW_PITCH} />)}
-      <At x={77.9} baseline={188.4} size={12} className="bold">恭</At>
-      <At x={88.5} baseline={188.4} size={12} className="bold">此</At>
-      <At x={99.1} baseline={188.4} size={12} className="bold">以</At>
-      <At x={36} baseline={192.4} size={12} className="bold">聞</At>
-      <At x={44} baseline={198.4} size={12} className="bold">天</At>
-      <At x={52.5} baseline={198.4} size={12} className="bold">運</At>
-      <At x={86.3} baseline={198.4} size={12} className="bold">{data.ganzhiYear}</At>
-      <At x={103.3} baseline={198.4} size={12} className="bold">年</At>
-      <At x={122.3} baseline={198.4} size={12} className="bold">{data.prayerMonth}</At>
-      <At x={141.4} baseline={198.4} size={12} className="bold">月</At>
-      <At x={179.5} baseline={198.4} size={12} className="bold">日</At>
-      <At x={187.9} baseline={198.4} size={12} className="bold shuwen-spaced">證明百拜上申</At>
+      <At x={77.9} baseline={188.4} size={12} className="font-bold">恭</At>
+      <At x={88.5} baseline={188.4} size={12} className="font-bold">此</At>
+      <At x={99.1} baseline={188.4} size={12} className="font-bold">以</At>
+      <At x={36} baseline={192.4} size={12} className="font-bold">聞</At>
+      <At x={44} baseline={198.4} size={12} className="font-bold">天</At>
+      <At x={52.5} baseline={198.4} size={12} className="font-bold">運</At>
+      <At x={86.3} baseline={198.4} size={12} className="font-bold">{data.ganzhiYear}</At>
+      <At x={103.3} baseline={198.4} size={12} className="font-bold">年</At>
+      <At x={122.3} baseline={198.4} size={12} className="font-bold">{data.prayerMonth}</At>
+      <At x={141.4} baseline={198.4} size={12} className="font-bold">月</At>
+      <At x={179.5} baseline={198.4} size={12} className="font-bold">日</At>
+      <At x={187.9} baseline={198.4} size={12} className="font-bold" style={{ letterSpacing: mm(SHUWEN.spacedLetterSpacing) }}>證明百拜上申</At>
     </>
   )
 }
@@ -96,25 +100,21 @@ export default function NameListPrint() {
     document.title = data ? `${data.lightTypeName}疏文 民國${data.rocYear}年` : '疏文'
   }, [data])
 
-  if (error) return <div className="page error">{error}</div>
-  if (!data) return <div className="page muted">載入中…</div>
+  if (error) return <PrintMessage error>{error}</PrintMessage>
+  if (!data) return <PrintMessage>載入中…</PrintMessage>
   const total = data.groups.reduce((s, g) => s + g.rows.length, 0)
   const pages = data.groups.flatMap((g) => chunk(g.rows, ROWS_PER_PAGE).map((rows) => ({ group: g, rows })))
 
   return (
-    <div className="print-root">
-      <style>{'@page { size: A4 landscape; margin: 0; }'}</style>
-      <div className="print-toolbar">
-        <strong>{data.lightTypeName}疏文</strong><span>民國 {rocYear(data.year)} 年 {data.ganzhiYear} · {total} 人 · {data.groups.length} 戶 · {pages.length} 張</span>
-        <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>列印</button>
-        <PdfButton />
-      </div>
+    <PrintRoot page={SHUWEN.page}>
+      <PrintToolbar title={`${data.lightTypeName}疏文`} info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${total} 人 · ${data.groups.length} 戶 · ${pages.length} 張`} />
       {pages.map((p, i) => (
-        <div key={i} className={`sheet shuwen-sheet${i < pages.length - 1 ? ' sheet-break' : ''}`}>
+        <div key={i} className={sheetClass(i === pages.length - 1, cn('relative overflow-hidden leading-none whitespace-nowrap'))}
+          style={{ width: mm(SHUWEN.sheetWidth), height: mm(SHUWEN.sheetHeight) }}>
           <Page data={data} group={p.group} rows={p.rows} />
         </div>
       ))}
-      {pages.length === 0 && <div className="page muted">這一年沒有人點這種燈</div>}
-    </div>
+      {pages.length === 0 && <PrintMessage>這一年沒有人點這種燈</PrintMessage>}
+    </PrintRoot>
   )
 }

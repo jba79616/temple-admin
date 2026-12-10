@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MemberInput } from '../api/types'
 import { blur, click, focus, key, mount, type, type Mounted } from '../testing/dom'
@@ -23,7 +23,7 @@ beforeEach(() => { m = mount() })
 afterEach(() => m.unmount())
 
 const byId = (id: string) => m.container.querySelector<HTMLInputElement>(`#${id}`)!
-const options = () => [...m.container.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)
 
 describe('ganzhi year dropdown', () => {
   it('lists matching years as soon as one character is typed, with their ROC years', async () => {
@@ -63,8 +63,8 @@ describe('ganzhi year dropdown', () => {
     expect(latest.birthGanzhi).toBe('庚午')
 
     await type(byId('p0-gz'), '亥')
-    const option = [...m.container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('辛亥'))!
-    await act(async () => { option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) })
+    const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('辛亥'))!
+    await click(option)
     expect(latest.birthGanzhi).toBe('辛亥')
   })
 

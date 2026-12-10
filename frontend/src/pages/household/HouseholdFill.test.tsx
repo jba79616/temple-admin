@@ -56,7 +56,7 @@ describe('whole-household lantern buttons', () => {
     expect(adds()).toBe('王二光明燈,王三光明燈')
     expect(due()).toBe('600')
     expect(chip('全戶安光明燈').getAttribute('aria-pressed')).toBe('true')
-    expect(chip('王大 光明燈').className).toContain('chip-existing')
+    expect(chip('王大 光明燈').dataset.status).toBe('existing')
 
     await click(chip('全戶安文昌燈'))
     expect(due()).toBe('1800')
@@ -80,7 +80,7 @@ describe('whole-household lantern buttons', () => {
     await click(chip('王大 光明燈')) // 本次取消王大的光明燈
     expect(due()).toBe('-300')
     await click(chip('全戶安光明燈'))
-    expect(chip('王大 光明燈').className).toContain('chip-remove')
+    expect(chip('王大 光明燈').dataset.status).toBe('remove')
     expect(due()).toBe('300')
 
     await click(chip('全戶安光明燈'))

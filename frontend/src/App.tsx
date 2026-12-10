@@ -11,7 +11,6 @@ import LightTypesPage from './pages/LightTypesPage'
 import LoginPage from './pages/LoginPage'
 import MailingPage from './pages/MailingPage'
 import MemberPage from './pages/MemberPage'
-import MorePage from './pages/MorePage'
 import OrderPage from './pages/OrderPage'
 import PrintPage from './pages/PrintPage'
 import RegistryPage from './pages/RegistryPage'
@@ -26,7 +25,7 @@ import WenshuPrint from './pages/print/WenshuPrint'
 
 export default function App() {
   const { me, loading } = useAuth()
-  if (loading) return <div className="page muted">載入中…</div>
+  if (loading) return <div className="p-6 text-sm text-muted-foreground">載入中…</div>
   if (!me) return <LoginPage />
   return (
     <ConfigProvider>
@@ -47,7 +46,6 @@ export default function App() {
           <Route path="/closing" element={<ClosingPage />} />
           <Route path="/print" element={<PrintPage />} />
           <Route path="/mailing" element={<MailingPage />} />
-          <Route path="/more" element={<MorePage />} />
           <Route path="/light-types" element={<LightTypesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/users" element={me.role === 'ADMIN' ? <UsersPage /> : <Navigate to="/" replace />} />

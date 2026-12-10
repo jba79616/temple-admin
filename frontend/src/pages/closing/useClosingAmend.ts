@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { closings as closingsApi } from '../../api'
+import { useConfirm } from '@/components/confirm'
 import type { ClosingView } from '../../api/types'
 import { cashError, confirmLargeDifference, parseCash } from '../../lib/closing'
 
@@ -14,13 +15,14 @@ export interface AmendChange {
 
 type AmendRequest = (date: string, countedCash: number, reason: string) => Promise<unknown>
 
-export async function amendIfConfirmed(change: AmendChange, ask: (message: string) => boolean, amend: AmendRequest): Promise<boolean> {
-  if (!confirmLargeDifference(change.countedCash, change.systemCash, ask)) return false
+export async function amendIfConfirmed(change: AmendChange, ask: (message: string) => boolean | Promise<boolean>, amend: AmendRequest): Promise<boolean> {
+  if (!(await confirmLargeDifference(change.countedCash, change.systemCash, ask))) return false
   await amend(change.date, change.countedCash, change.reason)
   return true
 }
 
 export function useClosingAmend(onDone: () => Promise<void>, onError: (message: string) => void) {
+  const confirm = useConfirm()
   const [date, setDate] = useState<string | null>(null)
   const [cash, setCash] = useState('')
   const [systemCash, setSystemCash] = useState(0)
@@ -44,7 +46,7 @@ export function useClosingAmend(onDone: () => Promise<void>, onError: (message: 
     setBusy(true)
     try {
       const change = { date, countedCash: cashValue, systemCash, reason: reason.trim() }
-      const amended = await amendIfConfirmed(change, (message) => window.confirm(message), (...args) => {
+      const amended = await amendIfConfirmed(change, (message) => confirm({ title: '差額很大，再確認一次', description: message }), (...args) => {
         onError('')
         return closingsApi.amend(...args)
       })

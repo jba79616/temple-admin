@@ -1,4 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { YearSelect } from '../PrintPage'
 import { households as householdsApi, print as printApi, wenshuQuery, type WenshuTarget } from '../../api'
 import type { FormScope, HouseholdSummary, WenshuBatch } from '../../api/types'
 import { useConfig } from '../../lib/config'
@@ -23,7 +29,8 @@ export function batchLabel(b: WenshuBatch) {
 type Lookup = { number: number; household?: HouseholdSummary; error?: string }
 
 type Props = {
-  yearOptions: ReactNode
+  icon?: ReactNode
+  years: number[]
   busy: boolean
   open: (path: string) => void
 }
@@ -33,7 +40,7 @@ const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.mess
 /**
  * 今涓、天運在這裡填，開文疏頁或直接轉 PDF 都帶進網址；文疏頁上方還能再改，只改那一頁，不會改回這裡。
  */
-export default function WenshuSection({ yearOptions, busy, open }: Props) {
+export default function WenshuSection({ icon, years, busy, open }: Props) {
   const { currentYear, configs } = useConfig()
   const [year, setYear] = useState(currentYear)
   const [scope, setScope] = useState<Scope>('BAGUA')
@@ -131,47 +138,54 @@ export default function WenshuSection({ yearOptions, busy, open }: Props) {
   }
 
   return (
-    <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>制星補運文疏</h2>
-      <div className="small muted">選到的戶整戶在籍成員都印，一人一張，戶長排第一；不只該年點燈或安斗的那位。戶多時依戶號分批，一次預覽或轉 PDF 一批。</div>
-      <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="fld small muted">年度
-          <select className="inp" value={year} onChange={(e) => chooseYear(Number(e.target.value))}>{yearOptions}</select>
-        </label>
-        <label className="fld small muted">範圍
-          <select className="inp" value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
-            {SCOPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
-        {scope === 'HOUSEHOLD' ? (
-          <label className="fld small muted">戶號
-            <input className="inp" inputMode="numeric" style={{ width: '7em' }} value={householdText} onChange={(e) => setHouseholdText(e.target.value)} />
-          </label>
-        ) : (
-          <label className="fld small muted">批次
-            <select className="inp" value={batchIndex} disabled={!batches?.length} onChange={(e) => setBatchIndex(Number(e.target.value))}>
-              {batchError ? <option>讀不到批次</option> : !batches && <option>載入中…</option>}
-              {batches?.length === 0 && <option>這個範圍沒有要印的戶</option>}
-              {batches?.map((b, i) => <option key={b.fromNumber} value={i}>{batchLabel(b)}</option>)}
-            </select>
-          </label>
-        )}
-        <button type="button" className="btn" disabled={busy || !target} onClick={print}>印文疏</button>
-      </div>
-      {scope === 'HOUSEHOLD' && <div className="small muted" role="status">{householdStatus()}</div>}
-      {scope !== 'HOUSEHOLD' && batchError && (
-        <div className="row small" role="alert">
-          <span className="error">{batchError}</span>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setBatchReload((n) => n + 1)}>重試</button>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">{icon}制星補運文疏</CardTitle>
+        <CardDescription>選到的戶整戶在籍成員都印，一人一張，戶長排第一；不只該年點燈或安斗的那位。戶多時依戶號分批，一次預覽或轉 PDF 一批。</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <YearSelect id="wenshu-year" years={years} value={year} onChange={chooseYear} />
+          <Field className="w-auto gap-1.5">
+            <FieldLabel htmlFor="wenshu-scope" className="text-xs text-muted-foreground">範圍</FieldLabel>
+            <Select value={scope} onValueChange={(v) => setScope(v as Scope)}>
+              <SelectTrigger id="wenshu-scope" className="w-64"><SelectValue /></SelectTrigger>
+              <SelectContent>{SCOPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          {scope === 'HOUSEHOLD' ? (
+            <Field className="w-auto gap-1.5">
+              <FieldLabel htmlFor="wenshu-household" className="text-xs text-muted-foreground">戶號</FieldLabel>
+              <Input id="wenshu-household" inputMode="numeric" className="w-28" value={householdText} onChange={(e) => setHouseholdText(e.target.value)} />
+            </Field>
+          ) : (
+            <Field className="w-auto gap-1.5">
+              <FieldLabel htmlFor="wenshu-batch" className="text-xs text-muted-foreground">批次</FieldLabel>
+              <Select value={batches?.length ? String(batchIndex) : ''} disabled={!batches?.length} onValueChange={(v) => setBatchIndex(Number(v))}>
+                <SelectTrigger id="wenshu-batch" className="w-72">
+                  <SelectValue placeholder={batchError ? '讀不到批次' : !batches ? '載入中…' : '這個範圍沒有要印的戶'} />
+                </SelectTrigger>
+                <SelectContent>{batches?.map((b, i) => <SelectItem key={b.fromNumber} value={String(i)}>{batchLabel(b)}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+          )}
+          <Button type="button" disabled={busy || !target} onClick={print}>印文疏</Button>
         </div>
-      )}
-      <div className="row" style={{ gap: 16, fontSize: 14 }}>
-        <WenshuDateFields dates={datesOn(today)} inputClassName="inp"
-          onChange={(key, part, value) => setDateEdits((cur) => ({ ...cur, [dateParamKey(key, part)]: value }))} />
-      </div>
-      <div className="small muted">
-        今涓預設今天的農曆，天運預設所選年度的干支與祈福文月份。勾「下載 PDF」會直接照這裡的日期轉檔；沒勾就開列印頁，上方還能再改，只改那一頁。
-      </div>
-    </section>
+        {scope === 'HOUSEHOLD' && <p className="text-sm text-muted-foreground" role="status">{householdStatus()}</p>}
+        {scope !== 'HOUSEHOLD' && batchError && (
+          <div className="flex items-center gap-2 text-sm" role="alert">
+            <span className="text-destructive">{batchError}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => setBatchReload((n) => n + 1)}>重試</Button>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <WenshuDateFields dates={datesOn(today)}
+            onChange={(key, part, value) => setDateEdits((cur) => ({ ...cur, [dateParamKey(key, part)]: value }))} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          今涓預設今天的農曆，天運預設所選年度的干支與祈福文月份。打開「下載 PDF」會直接照這裡的日期轉檔；沒打開就開列印頁，上方還能再改，只改那一頁。
+        </p>
+      </CardContent>
+    </Card>
   )
 }

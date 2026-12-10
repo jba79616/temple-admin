@@ -50,7 +50,7 @@ async function renderAt(url: string) {
 }
 
 function nameCell(name: string): HTMLElement {
-  const cell = [...container.querySelectorAll<HTMLElement>('.fname')].find((el) => el.textContent === name)
+  const cell = [...container.querySelectorAll<HTMLElement>('[data-el="fname"]')].find((el) => el.textContent === name)
   if (!cell) throw new Error(`no name cell ${name}`)
   return cell
 }
@@ -61,7 +61,7 @@ describe('ApplicationFormPrint', () => {
     await renderAt('/print/application-form?scope=BAGUA&year=2026')
 
     expect(applicationForm).toHaveBeenCalledExactlyOnceWith('BAGUA', 2026)
-    expect(container.querySelector('.form-sheet .fel.c')?.textContent).toBe('雲林縣元長鄉 無極聖殿八卦轉運斗')
+    expect(container.querySelector('[data-form-sheet] [data-el="c"]')?.textContent).toBe('雲林縣元長鄉 無極聖殿八卦轉運斗')
   })
 
   it('shrinks a long name and wraps one that is still too long, inside the name column', async () => {
@@ -74,7 +74,7 @@ describe('ApplicationFormPrint', () => {
     expect(wrapped.style.fontSize).toBe('12pt')
     expect(wrapped.style.width).toBe('28.9mm')
     expect([...wrapped.children].map((line) => line.textContent)).toEqual(['潮震瑞好股', '份有限公司'])
-    const rows = [...container.querySelectorAll<HTMLElement>('.fband')].filter((band) => band.querySelector('.fname'))
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-band]')].filter((band) => band.querySelector('[data-el="fname"]'))
     expect(rows.map((row) => row.style.height)).toEqual(['8.6mm', '8.6mm', '11.2mm'])
   })
 })

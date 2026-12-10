@@ -57,7 +57,7 @@ describe('registry search', () => {
     expect(searchBox().value).toBe('李中和')
     expect(households).toHaveBeenLastCalledWith(0, true, '李中和')
     expect(m.container.textContent).toContain('李中和')
-    expect(m.container.querySelector('button.expander')!.getAttribute('aria-expanded')).toBe('true')
+    expect(m.container.querySelector('button[aria-label$="同戶成員"]')!.getAttribute('aria-expanded')).toBe('true')
 
     await click(buttonByText(m.container, '人員（照編號）')!)
     expect(members).toHaveBeenLastCalledWith(0, true, '李中和')

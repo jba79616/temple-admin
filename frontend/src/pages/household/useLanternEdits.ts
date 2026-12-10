@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { HouseholdDetail, LightType, RecordView } from '../../api/types'
 import { cellsFromRecords, fillHousehold, markNewRecordsExisting, paidPrices, statusOf, toggleCell, undoFill, visibleLightTypes, type Cells } from '../../lib/cells'
-import { overridePriceError, overrideReasonError, parseOverride, registrationChanges, withoutOverride, type Overrides } from '../../lib/registration'
+import { registrationChanges, withoutOverride, type Overrides, type PriceOverride } from '../../lib/registration'
 
 export function useLanternEdits(detail: HouseholdDetail | null, types: LightType[]) {
   const [cells, setCells] = useState<Cells>({})
@@ -47,28 +47,10 @@ export function useLanternEdits(detail: HouseholdDetail | null, types: LightType
     setFills((prev) => ({ ...prev, [lightTypeId]: result.added }))
   }
 
-  function toggleOverride(key: string) {
-    if (overrides[key]) {
-      setOverrides((prev) => withoutOverride(prev, key))
-      return
-    }
-    const reason = window.prompt('改價原因（必填）', '同年取消後再加回')
-    if (!reason || !reason.trim()) return
-    const reasonError = overrideReasonError(reason)
-    if (reasonError) {
-      window.alert(reasonError)
-      return
-    }
-    const price = window.prompt('改後單價', '0')
-    const priceError = overridePriceError(price)
-    if (priceError) {
-      window.alert(priceError)
-      return
-    }
-    const override = parseOverride(reason, price)
-    if (!override) return
-    setOverrides((prev) => ({ ...prev, [key]: override }))
+  /** ADMIN 改單價；null 是取消改價。原因與金額的檢查在改價對話框。 */
+  function setOverride(key: string, override: PriceOverride | null) {
+    setOverrides((prev) => (override ? { ...prev, [key]: override } : withoutOverride(prev, key)))
   }
 
-  return { cells, visibleTypes, changes, reset, mergeNewRecords, toggle, toggleOverride, fillOn, fillCount, toggleFill }
+  return { cells, visibleTypes, changes, reset, mergeNewRecords, toggle, setOverride, fillOn, fillCount, toggleFill }
 }

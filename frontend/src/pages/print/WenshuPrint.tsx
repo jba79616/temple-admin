@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { print as printApi, type WenshuTarget } from '../../api'
-import type { FormScope, Wenshu, WenshuPerson } from '../../api/types'
-import { inlineName, printName } from '../../lib/names'
-import { rocYear } from '../../lib/roc'
-import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, type BirthText, type LunarDate, type WenshuDates } from '../../lib/wenshu'
+import { print as printApi, type WenshuTarget } from '@/api'
+import type { FormScope, Wenshu, WenshuPerson } from '@/api/types'
+import { inlineName, printName } from '@/lib/names'
+import { rocYear } from '@/lib/roc'
+import { cn } from '@/lib/utils'
+import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, type BirthText, type LunarDate, type WenshuDates } from '@/lib/wenshu'
+import { mm, WENSHU } from './layout'
+import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 import WenshuDateFields from './WenshuDateFields'
-import PdfButton from './PdfButton'
-import './print.css'
 
 /**
  * 照廟方 Word 範本（制星補運文疏 A4.doc）：A4 橫印直書、由右往左，一人一張。
@@ -19,25 +20,30 @@ const NAME_SLOT = 7.2
 const NAME_PT = 15
 /** 落款廟名與廟址從欄頂排到 33 字，留一字空檔接「全體主任委員敬上」；太長就縮字。 */
 const SIGNATURE_SLOT = 33
-const BODY_PT = 13
+const BODY_PT = WENSHU.bodyPt
 
 const u = (depth: number) => `calc(var(--u) * ${depth})`
 
+/** 直書一欄裡的一段字：從欄頂往下 depth 個字的位置開始。 */
 function At({ depth, className, style, children }: { depth: number; className?: string; style?: CSSProperties; children: ReactNode }) {
-  return <span className={`ws-at ${className ?? ''}`} style={{ top: u(depth), ...style }}>{children}</span>
+  return <span className={cn('absolute right-0 whitespace-nowrap', className)} style={{ top: u(depth), ...style }}>{children}</span>
 }
 
+/** 字的結尾對齊在欄頂往下 depth 個字的位置（例如出生年月日接在固定的「年」「月」之前）。 */
 function EndAt({ depth, children }: { depth: number; children: ReactNode }) {
-  return <span className="ws-at bold" style={{ bottom: `calc(100% - var(--u) * ${depth})` }}>{children}</span>
+  return <span className="absolute right-0 font-bold whitespace-nowrap" style={{ bottom: `calc(100% - var(--u) * ${depth})` }}>{children}</span>
 }
 
 function Col({ children, className }: { children?: ReactNode; className?: string }) {
-  return <div className={`ws-col ${className ?? ''}`}>{children}</div>
+  return <div className={cn('relative h-full w-[1.45em] flex-none', className)}>{children}</div>
 }
 
-function Flow({ indent = 0, hanging = 0, className, children }: { indent?: number; hanging?: number; className?: string; children: ReactNode }) {
-  return <p className={`ws-flow ${className ?? ''}`} style={{ paddingTop: u(indent + hanging), textIndent: hanging ? u(-hanging) : undefined }}>{children}</p>
+/** 會自動折欄的一段文字 */
+function Flow({ indent = 0, hanging = 0, className, style, children }: { indent?: number; hanging?: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+  return <p className={cn('m-0 whitespace-pre-wrap', className)} style={{ paddingTop: u(indent + hanging), textIndent: hanging ? u(-hanging) : undefined, ...style }}>{children}</p>
 }
+
+const VERTICAL = '[text-orientation:upright] [writing-mode:vertical-rl]'
 
 function orBlank(text: string) {
   return text || BLANK
@@ -46,8 +52,13 @@ function orBlank(text: string) {
 function BirthCells({ birth }: { birth: BirthText }) {
   const cells = [birth.year + '年', birth.month + '月', birth.day + '日', birth.hour + '時', birth.zodiac && '屬' + birth.zodiac]
   return (
-    <div className="ws-birth">
-      {cells.map((text, i) => <div key={i} className={`ws-cell${Array.from(text).length > 3 ? ' ws-cell-long' : ''}`}>{text}</div>)}
+    // 範本中間五格的框寬 13mm、淺灰框色照 Word 範本；格子由上往下疊才放得進版心
+    <div className="flex flex-col [writing-mode:horizontal-tb]"
+      style={{ width: mm(WENSHU.birthWidth), margin: `0 ${mm(WENSHU.birthMarginX)}`, paddingTop: u(WENSHU.birthPadTopU) }}>
+      {cells.map((text, i) => (
+        <div key={i} className={cn(VERTICAL, '-mt-px flex items-center justify-center border font-bold leading-none')}
+          style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, fontSize: `${Array.from(text).length > 3 ? WENSHU.cellLongPt : WENSHU.cellPt}pt` }}>{text}</div>
+      ))}
     </div>
   )
 }
@@ -73,8 +84,8 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuPers
   const signaturePt = fitPt(temple.name + signatureGap + templeAddress, SIGNATURE_SLOT, BODY_PT)
 
   return (
-    <div className="ws-body">
-      <Flow indent={7.5} className="ws-title">制星補運文疏</Flow>
+    <div data-ws-body="" className={cn(VERTICAL, 'size-full [&_b]:font-bold')} style={{ '--u': `${BODY_PT}pt`, fontSize: `${BODY_PT}pt`, lineHeight: WENSHU.lineHeight } as CSSProperties}>
+      <Flow indent={7.5} className="font-bold" style={{ fontSize: `${WENSHU.titlePt}pt`, lineHeight: WENSHU.titleLineHeight }}>制星補運文疏</Flow>
       <Col><At depth={0}>聖德巍峨　轉運禳星凶即散　神恩浩蕩　延生整斗福長臻</At></Col>
       <Col><At depth={1}>大教遠流示一乘歸元之路</At><At depth={19.4}>今據</At></Col>
       <Col><At depth={1}>神功叵測開眾生方便之門</At></Col>
@@ -95,17 +106,17 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuPers
       <Col><At depth={0}>南無經筵會上諸佛菩薩列位尊神</At><At depth={16.5}>各寶金蓮座下</At></Col>
       <Col><At depth={26}>制運</At><At depth={29.2}>全消</At></Col>
       <Col>
-        <At depth={9.4} className="bold">{believer === '信女' ? '信女' : '信士'}</At>
-        <At depth={18.6 - NAME_SLOT} className="bold ws-name" style={{ fontSize: `${namePt}pt`, height: u(NAME_SLOT) }}>{name}</At>
+        <At depth={9.4} className="font-bold">{believer === '信女' ? '信女' : '信士'}</At>
+        <At depth={18.6 - NAME_SLOT} className="text-center font-bold" style={{ fontSize: `${namePt}pt`, height: u(NAME_SLOT) }}>{name}</At>
         <At depth={18.6}>等生居塵世托質人倫仰賴</At>
       </Col>
-      <Col>{believer === '信士信女' && <At depth={9.4} className="bold">信女</At>}</Col>
+      <Col>{believer === '信士信女' && <At depth={9.4} className="font-bold">信女</At>}</Col>
       <Col><At depth={0}>上蒼之蔭護叨感</At></Col>
       <Col><At depth={0}>聖真之提拔日在</At></Col>
       <Col><At depth={0}>三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年</At></Col>
       <Col><At depth={1.9}>坎坷累歲迍遭獨犯</At></Col>
       <Flow>
-        諸凶星及斗部一切凶神惡煞神君今涓 <b className="ws-ritual">{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼垂青恩准驅凶降吉散禍臻祥元辰振作運限開通民康物阜國泰家寧男添百福女納千祥閤家感德百叩
+        諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt` }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼垂青恩准驅凶降吉散禍臻祥元辰振作運限開通民康物阜國泰家寧男添百福女納千祥閤家感德百叩
       </Flow>
       <Col><At depth={3.8}>伏</At><At depth={7.3}>願</At><At depth={8.9}>八卦制星移運轉運行</At></Col>
       <Flow hanging={2}>
@@ -114,8 +125,8 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuPers
       <Col><At depth={2.9}>更</At><At depth={5.2}>祈</At></Col>
       <Col><At depth={1.85}>家門迪吉</At><At depth={6.35}>人口平安</At><At depth={10.85}>男添百福</At><At depth={15.35}>女納千祥</At></Col>
       <Col><At depth={1.85}>四時無災</At><At depth={6.35}>八節有慶</At><At depth={10.85}>祈求如意</At><At depth={15.35}>大降吉祥</At></Col>
-      <Col><At depth={3.7} className="bold">上　申</At></Col>
-      <Col className="bold">
+      <Col><At depth={3.7} className="font-bold">上　申</At></Col>
+      <Col className="font-bold">
         <At depth={1}>天</At><At depth={3}>運</At>
         <SlotAt depth={5.5} end={9} maxPt={16}>{orBlank(petition.year)}</SlotAt><At depth={9}>年</At>
         <SlotAt depth={11} end={14.5} maxPt={15}>{orBlank(petition.month)}</SlotAt><At depth={14.5}>月</At>
@@ -251,31 +262,29 @@ export default function WenshuPrint() {
     }
   }, [data, datesKey])
 
-  if (error) return <div className="page error">{error}</div>
-  if (!data) return <div className="page muted">載入中…</div>
+  if (error) return <PrintMessage error>{error}</PrintMessage>
+  if (!data) return <PrintMessage>載入中…</PrintMessage>
 
   return (
-    <div className="print-root wenshu-root">
-      <style>{'@page { size: A4 landscape; margin: 0; }'}</style>
-      <div className="wenshu-controls">
-        <div className="print-toolbar wenshu-toolbar">
-          <strong>制星補運文疏</strong><span>{heading} · {data.people.length} 張</span>
-          <WenshuDateFields dates={{ ritual, petition }} inputClassName="input" inputStyle={{ paddingBlock: 2 }} onChange={setDate} />
-          <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>列印</button>
-          <PdfButton />
-        </div>
+    // 日期欄位多、工具列會折成好幾行，sticky 蓋在紙上太大塊；改成上下兩塊，預覽自己捲動
+    <PrintRoot page={WENSHU.page} className="flex h-dvh flex-col print:block print:h-auto">
+      <div data-wenshu-controls="" className="relative z-10 max-h-[50vh] flex-none overflow-auto border-b bg-muted shadow-sm print:hidden">
+        <PrintToolbar title="制星補運文疏" info={`${heading} · ${data.people.length} 張`} className="static border-b-0">
+          <WenshuDateFields dates={{ ritual, petition }} inputClassName="h-7 bg-background" onChange={setDate} />
+        </PrintToolbar>
         {overflowed.length > 0 && (
-          <div className="print-notice">{overflowSummary(overflowed)} 的文疏太長，最左邊的欄位會被裁掉。請縮短今涓、天運的文字，或檢查地址、姓名後再印。</div>
+          <PrintNotice>{overflowSummary(overflowed)} 的文疏太長，最左邊的欄位會被裁掉。請縮短今涓、天運的文字，或檢查地址、姓名後再印。</PrintNotice>
         )}
       </div>
-      <div className="wenshu-preview">
+      <div data-wenshu-preview="" className="min-h-0 flex-1 overflow-auto bg-[#E5E7EB] px-4 py-px print:overflow-visible print:bg-transparent print:p-0">
         {data.people.map((p, i) => (
-          <div key={p.memberId} data-label={sheetLabel(p, !!batch)} className={`sheet wenshu-sheet${i < data.people.length - 1 ? ' sheet-break' : ''}`}>
+          <div key={p.memberId} data-label={sheetLabel(p, !!batch)} className={sheetClass(i === data.people.length - 1, 'wenshu-sheet overflow-hidden')}
+            style={{ width: mm(WENSHU.sheetWidth), height: mm(WENSHU.sheetHeight), padding: `${mm(WENSHU.padY)} ${mm(WENSHU.padX)}` }}>
             <Sheet person={p} temple={temple} ritual={ritual} petition={petition} />
           </div>
         ))}
-        {data.people.length === 0 && <div className="page muted">{batch ? '這個範圍沒有要印的人' : '這戶沒有在籍成員'}</div>}
+        {data.people.length === 0 && <PrintMessage>{batch ? '這個範圍沒有要印的人' : '這戶沒有在籍成員'}</PrintMessage>}
       </div>
-    </div>
+    </PrintRoot>
   )
 }

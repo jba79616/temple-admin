@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { closings as closingsApi, orders as ordersApi } from '../api'
-import type { ClosingView, DaySummary, OrderView } from '../api/types'
-import { closingPeriod, parseCash } from '../lib/closing'
-import { rocDate } from '../lib/roc'
+import { toast } from 'sonner'
+import { closings as closingsApi, orders as ordersApi } from '@/api'
+import type { ClosingView, DaySummary, OrderView } from '@/api/types'
+import { ErrorAlert, Page, PageLoading } from '@/components/Page'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { closingPeriod, parseCash } from '@/lib/closing'
+import { rocDate } from '@/lib/roc'
 import CloseForm from './closing/CloseForm'
 import ClosingHistory from './closing/ClosingHistory'
 import TodayPayments from './closing/TodayPayments'
@@ -15,7 +19,6 @@ export default function ClosingPage() {
   const [unsettled, setUnsettled] = useState<OrderView[]>([])
   const [counted, setCounted] = useState('')
   const [note, setNote] = useState('')
-  const [confirming, setConfirming] = useState(false)
   const [closing, setClosing] = useState(false)
   const [error, setError] = useState('')
 
@@ -36,9 +39,9 @@ export default function ClosingPage() {
     setError('')
     try {
       await closingsApi.close(countedCash, note)
-      setConfirming(false)
       setCounted('')
       setNote('')
+      toast.success(`${rocDate(summary.date)} 已日結`)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '日結失敗')
@@ -47,27 +50,23 @@ export default function ClosingPage() {
     }
   }
 
-  if (!summary) return <main className="page muted">{error || '載入中…'}</main>
+  if (!summary) return <PageLoading error={error} width="narrow" />
   const period = closingPeriod(summary)
 
   return (
-    <main className="page page-narrow">
-      <div className="row" style={{ alignItems: 'baseline' }}>
-        <h1>收款與日結</h1>
-        <span className="muted">今天 {rocDate(summary.date)}（入帳日）</span>
-        <span className="tag" style={{ marginLeft: 'auto' }}>關帳日 {summary.closedThrough ? rocDate(summary.closedThrough) : '尚未日結過'}</span>
-      </div>
-      {error && <div className="banner banner-bad">{error}</div>}
-      {summary.closed && <div className="banner banner-ok">{rocDate(summary.date)} 已日結。今日單據已不可作廢，之後的更正走更正單。</div>}
+    <Page width="narrow" title="收款與日結" description={`今天 ${rocDate(summary.date)}（入帳日）`}
+      actions={<Badge variant="outline" className="h-7 px-3">關帳日 {summary.closedThrough ? rocDate(summary.closedThrough) : '尚未日結過'}</Badge>}>
+      <ErrorAlert>{error}</ErrorAlert>
+      {summary.closed && <Alert variant="success"><AlertDescription>{rocDate(summary.date)} 已日結。今日單據已不可作廢，之後的更正走更正單。</AlertDescription></Alert>}
 
-      <div className="split">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <TodayPayments summary={summary} title={period.title} />
         <CloseForm summary={summary} confirmNote={period.confirmNote} counted={counted} onCounted={setCounted} note={note} onNote={setNote}
-          confirming={confirming} onConfirming={setConfirming} closing={closing} onClose={close} />
+          closing={closing} onClose={close} />
       </div>
 
       <UnsettledOrders orders={unsettled} />
       <ClosingHistory history={history} amend={amend} />
-    </main>
+    </Page>
   )
 }

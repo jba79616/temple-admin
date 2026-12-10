@@ -38,7 +38,7 @@ async function render(node: React.ReactNode) {
 }
 
 const input = () => m.container.querySelector<HTMLInputElement>('input[type="search"]')!
-const options = () => [...m.container.querySelectorAll('[role="option"]')].map((o) => o.textContent)
+const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)
 
 describe('HouseholdSearchBox', () => {
   it('searches by name or address as you type and shows the address and which member matched', async () => {
