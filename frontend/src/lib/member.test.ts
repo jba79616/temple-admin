@@ -9,7 +9,7 @@ const member = (over: Partial<MemberView> = {}): MemberView => ({
 })
 
 const summary = (id: number, headName: string | null = '戶長'): HouseholdSummary =>
-  ({ id, householdNumber: 100 + id, headName, cityDistrict: '', memberCount: 1, lanternCount: 0, phone: null })
+  ({ id, householdNumber: 100 + id, headName, cityDistrict: '', address: null, memberCount: 1, lanternCount: 0, phone: null, matchNote: null })
 
 describe('member form', () => {
   it('copies only editable fields into the form', () => {

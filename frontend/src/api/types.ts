@@ -16,9 +16,13 @@ export interface HouseholdSummary {
   householdNumber: number
   headName: string | null
   cityDistrict: string
+  /** 戶的街路門牌 */
+  address: string | null
   memberCount: number
   lanternCount: number
   phone: string | null
+  /** 搜尋時符合的是戶長以外的成員（姓名或成員自己的地址）時，說明是哪一位 */
+  matchNote: string | null
 }
 
 export interface MemberView {
@@ -68,7 +72,10 @@ export interface HouseholdInput {
   notes?: string | null
   /** 申報單的斗首，空白＝用戶長 */
   douHeadName?: string | null
+  /** 新增戶時的第一位成員，自動設為戶長 */
   head?: MemberInput
+  /** 新增戶時同一次存檔一起建立的其他成員，依序排在戶長後面 */
+  others?: MemberInput[]
 }
 
 export interface RecordView {

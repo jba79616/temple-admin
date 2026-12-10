@@ -190,3 +190,16 @@ textarea.inp { padding: 10px 12px; min-height: 80px; }
 .zodiac-ts { background: var(--warn-soft); color: var(--warn-text); font-weight: 700; }
 .expander { width: 32px; height: 32px; border: 1px solid #D1D5DB; border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; font-size: 13px; }
 .sub-row td { background: #FAFAFA; border-top: 1px solid var(--border); }
+
+.combo { position: relative; }
+.combo-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .14); max-height: 320px; overflow-y: auto; }
+.combo-list li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 10px; min-height: 40px; border-radius: 6px; cursor: pointer; }
+.combo-list li.combo-on { background: var(--primary-soft); color: var(--primary-text); }
+.combo-list .combo-sub { font-size: 12px; color: var(--muted); }
+.search-box .combo-list { min-width: 320px; }
+.header-search { width: 280px; }
+.header-search .inp { min-height: 38px; }
+@media (max-width: 1100px) { .header-search { width: 200px; } }
+@media (max-width: 640px) { .header-search { display: none; } }
+.next-search { width: 320px; max-width: 100%; }
+.next-search .inp { border-color: #86EFAC; }

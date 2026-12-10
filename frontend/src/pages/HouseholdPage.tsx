@@ -19,9 +19,13 @@ import { useCtrlEnter } from './household/useCtrlEnter'
 import { useHouseholdMailing } from './household/useHouseholdMailing'
 import { useLanternEdits } from './household/useLanternEdits'
 
+/** 從頁首或存檔橫幅搜尋換到別戶時整頁重來，上一戶的存檔橫幅、勾選不會帶過去。 */
 export default function HouseholdPage() {
   const { id } = useParams()
-  const householdId = Number(id)
+  return <HouseholdScreen key={id} householdId={Number(id)} />
+}
+
+function HouseholdScreen({ householdId }: { householdId: number }) {
   const { me } = useAuth()
   const isAdmin = me?.role === 'ADMIN'
 

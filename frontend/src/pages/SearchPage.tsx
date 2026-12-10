@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { closings, households } from '../api'
 import type { DayStatus, HouseholdSummary } from '../api/types'
 import { money, rocDate } from '../lib/roc'
+import { summaryAddress } from '../components/HouseholdSearchBox'
 
 export default function SearchPage() {
   const [q, setQ] = useState('')
@@ -41,7 +42,7 @@ export default function SearchPage() {
     <main className="page page-narrow">
       <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <label htmlFor="q" style={{ fontWeight: 700, fontSize: 18 }}>安燈、改資料、看紀錄：先找這一戶</label>
-        <input id="q" type="search" className="inp inp-lg" placeholder="戶長或成員姓名、電話、戶號" value={q}
+        <input id="q" type="search" className="inp inp-lg" placeholder="戶長或成員姓名、地址片段（例如「新庄88」）、電話、戶號" value={q}
           onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} autoComplete="off" autoFocus />
         <div className="small muted">鍵盤：任何畫面按「/」跳回搜尋，「Enter」開啟第一筆。</div>
         <ol className="steps">
@@ -67,25 +68,28 @@ export default function SearchPage() {
           </section>
           <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h2>第一次來的信眾</h2>
-            <div className="small muted">先建一戶：填地址電話和第一位成員（自動設為戶長），建好直接進戶頁安燈。</div>
+            <div className="small muted">先建一戶：填地址電話和全戶成員（第一位自動設為戶長），建好直接進戶頁安燈。</div>
             <div style={{ marginTop: 'auto' }}><Link to="/households/new" className="btn">新增戶</Link></div>
           </section>
         </div>
       )}
 
       <section className="card" style={{ overflow: 'hidden' }}>
-        <div className="card-title">{idle ? '戶號最前的 50 戶' : `符合「${q.trim()}」的戶`}<span className="hint">{idle ? '其他戶請輸入姓名、電話或戶號搜尋' : '點戶長姓名進戶頁'}</span></div>
+        <div className="card-title">{idle ? '戶號最前的 50 戶' : `符合「${q.trim()}」的戶`}<span className="hint">{idle ? '其他戶請輸入姓名、地址、電話或戶號搜尋' : '點戶長姓名進戶頁'}</span></div>
         <div className="scroll-x">
           <table className="table" style={{ minWidth: 700 }}>
             <thead>
-              <tr><th>戶號</th><th>戶長</th><th>縣市鄉鎮市區</th><th>成員</th><th>今年已安</th><th>電話</th></tr>
+              <tr><th>戶號</th><th>戶長</th><th>地址</th><th>成員</th><th>今年已安</th><th>電話</th></tr>
             </thead>
             <tbody>
               {results.rows.map((h) => (
                 <tr key={h.id}>
                   <td className="num muted">{h.householdNumber}</td>
                   <td><Link to={`/households/${h.id}`} style={{ fontWeight: 700, fontSize: 16 }}>{h.headName ?? '（無戶長）'}</Link></td>
-                  <td>{h.cityDistrict || '—'}</td>
+                  <td>
+                    {summaryAddress(h) || '—'}
+                    {h.matchNote && <div className="small muted">{h.matchNote}</div>}
+                  </td>
                   <td>{h.memberCount} 人</td>
                   <td>{h.lanternCount} 盞</td>
                   <td className="muted">{h.phone ?? '—'}</td>

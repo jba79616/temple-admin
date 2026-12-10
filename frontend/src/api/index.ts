@@ -41,9 +41,12 @@ export const orders = {
   correct: (id: number, req: CreateCorrectionRequest) => api<OrderView>(`/api/orders/${id}/corrections`, { method: 'POST', json: req }),
 }
 
+const registryQuery = (page: number, lit: boolean, q: string, size: number) =>
+  new URLSearchParams({ page: String(page), size: String(size), lit: String(lit), ...(q.trim() ? { q: q.trim() } : {}) }).toString()
+
 export const registry = {
-  members: (page: number, lit: boolean, size = 10) => api<PageView<MemberRow>>(`/api/registry/members?page=${page}&size=${size}&lit=${lit}`),
-  households: (page: number, lit: boolean, size = 10) => api<PageView<HouseholdRow>>(`/api/registry/households?page=${page}&size=${size}&lit=${lit}`),
+  members: (page: number, lit: boolean, q = '', size = 10) => api<PageView<MemberRow>>(`/api/registry/members?${registryQuery(page, lit, q, size)}`),
+  households: (page: number, lit: boolean, q = '', size = 10) => api<PageView<HouseholdRow>>(`/api/registry/households?${registryQuery(page, lit, q, size)}`),
 }
 
 export const closings = {

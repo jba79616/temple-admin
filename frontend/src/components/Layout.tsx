@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../lib/auth'
+import HouseholdSearchBox from './HouseholdSearchBox'
 import { useConfig } from '../lib/config'
 import { ROLE } from '../lib/labels'
 
@@ -35,8 +36,9 @@ export default function Layout() {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return
       e.preventDefault()
-      const search = document.getElementById('q') as HTMLInputElement | null
-      if (pathname === '/' && search) { search.focus(); search.select() } else navigate('/')
+      // 櫃台首頁跳到大搜尋框；其他頁跳到頁首的搜尋框（手機沒有頁首搜尋框就回櫃台）
+      const search = (document.getElementById('q') ?? document.getElementById('hq')) as HTMLInputElement | null
+      if (search && search.offsetParent !== null) { search.focus(); search.select() } else navigate('/')
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -59,6 +61,11 @@ export default function Layout() {
           <NavLink to="/print">列印</NavLink>
           <NavLink to="/mailing">帖子名單</NavLink>
         </nav>
+        {pathname !== '/' && (
+          <div className="header-search">
+            <HouseholdSearchBox id="hq" label="搜尋戶（隨時換戶）" placeholder="找戶：姓名、地址、電話（/）" />
+          </div>
+        )}
         <details className="menu" ref={menuRef}>
           <summary className={adminActive ? 'active' : ''}>管理 ▾</summary>
           <div className="menu-list">

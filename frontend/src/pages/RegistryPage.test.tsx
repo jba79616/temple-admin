@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HouseholdRow, MemberRow, PageView } from '../api/types'
+import { buttonByText, click, flush, mount, type, type Mounted } from '../testing/dom'
+import RegistryPage from './RegistryPage'
+
+const { members, households } = vi.hoisted(() => ({ members: vi.fn(), households: vi.fn() }))
+vi.mock('../api', () => ({ registry: { members, households } }))
+vi.mock('../lib/config', () => ({ useConfig: () => ({ currentYear: 2027 }) }))
+
+const row = (id: number, name: string, head = false): MemberRow => ({
+  id, householdId: 1, householdNumber: 5, name, gender: 'M', head, birthText: '吉', zodiac: null, taisui: null,
+  cityDistrict: '新北市新莊區', address: '中和街59巷10弄7號', phone: null, lanterns: [],
+})
+const page = <T,>(items: T[], total = items.length): PageView<T> => ({ items, page: 0, size: 10, total, totalPages: Math.ceil(total / 10) })
+const household: HouseholdRow = {
+  id: 1, householdNumber: 5, headId: 11, headName: '李戶長', headBirthText: '吉', headZodiac: null, headTaisui: null, cityDistrict: '新北市新莊區',
+  address: '中和街59巷10弄7號', phone: null, memberCount: 2, lanternCount: 0, members: [row(11, '李戶長', true), row(12, '李中和')],
+}
+
+let m: Mounted
+beforeEach(() => {
+  m = mount()
+  members.mockResolvedValue(page([row(11, '李戶長', true)], 1))
+  households.mockResolvedValue(page([household]))
+})
+afterEach(() => { m.unmount(); vi.resetAllMocks() })
+
+async function render(path = '/registry') {
+  const router = createMemoryRouter([{ path: '/registry', element: <RegistryPage /> }], { initialEntries: [path] })
+  await m.render(<RouterProvider router={router} />)
+  return router
+}
+
+const searchBox = () => m.container.querySelector<HTMLInputElement>('#registry-q')!
+
+describe('registry search', () => {
+  it('searches names, addresses, phones and numbers from one box, keeping it in the URL and going back to page 1', async () => {
+    const router = await render('/registry?view=members&lit=false&page=3')
+    expect(members).toHaveBeenLastCalledWith(3, false, '')
+
+    await type(searchBox(), '中和街')
+    await flush(300)
+    expect(members).toHaveBeenLastCalledWith(0, false, '中和街')
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=0&q=%E4%B8%AD%E5%92%8C%E8%A1%97')
+    expect(m.container.textContent).toContain('共 1 筆')
+
+    await type(searchBox(), '')
+    await flush(300)
+    expect(members).toHaveBeenLastCalledWith(0, false, '')
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=0')
+  })
+
+  it('works with the household view and the lit filter, and opens every household so the matching member shows', async () => {
+    await render('/registry?view=households&lit=true&page=0&q=李中和')
+    expect(searchBox().value).toBe('李中和')
+    expect(households).toHaveBeenLastCalledWith(0, true, '李中和')
+    expect(m.container.textContent).toContain('李中和')
+    expect(m.container.querySelector('button.expander')!.getAttribute('aria-expanded')).toBe('true')
+
+    await click(buttonByText(m.container, '人員（照編號）')!)
+    expect(members).toHaveBeenLastCalledWith(0, true, '李中和')
+  })
+
+  it('says nothing matched', async () => {
+    members.mockResolvedValue(page([]))
+    await render('/registry?q=火星')
+    expect(m.container.textContent).toContain('找不到符合「火星」的人')
+  })
+})
