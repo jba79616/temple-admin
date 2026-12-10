@@ -83,7 +83,9 @@ export default function ChargePanel({ ref, changes, canOverride, onOverride, bac
         <CardDescription>民國 {rocYear(year)} 年</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 text-sm">
-        <div className="divide-y">
+        <div className="flex flex-col">
+          {/* 明細很多時在框內捲動，「應收」與存檔按鈕一直看得到 */}
+          <div className="max-h-[min(42vh,24rem)] divide-y overflow-y-auto pr-1" data-testid="charge-lines">
           <Line strong label={`新增 ${changes.adds.length} 盞`} amount={money(changes.addSum)} />
           {changes.adds.map((a) => (
             <div key={a.key} className="flex items-center justify-between gap-2 py-1.5 pl-3 text-muted-foreground">
@@ -101,6 +103,7 @@ export default function ChargePanel({ ref, changes, canOverride, onOverride, bac
           ))}
           <Line strong label={`取消 ${changes.removes.length} 盞，折抵`} amount={`−${money(changes.removeSum)}`} />
           {changes.removes.map((r) => <Line key={r.key} indent label={`${r.member.name} · ${r.type.name}`} amount={`−${money(r.price)}`} />)}
+          </div>
           <div className="flex items-baseline justify-between border-t-2 border-foreground pt-2.5 text-2xl font-bold">
             <span>應收</span><span className="tabular-nums" data-testid="due">{money(changes.due)}</span>
           </div>
