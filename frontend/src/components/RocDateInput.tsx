@@ -75,7 +75,7 @@ export default function RocDateInput({ id, label, value, onChange, max }: Props)
           </InputGroup>
         </PopoverAnchor>
         <PopoverContent align="start" className="w-auto p-0" aria-label={`${label}月曆`}>
-          <Calendar mode="single" locale={zhTW} required month={month} onMonthChange={setMonth}
+          <Calendar mode="single" locale={zhTW} weekStartsOn={0} required month={month} onMonthChange={setMonth}
             selected={value ? dateOf(value) : undefined} endMonth={maxDate}
             disabled={maxDate ? { after: maxDate } : undefined}
             onSelect={(d) => { if (d) { accept(isoOf(d)); setOpen(false) } }}
