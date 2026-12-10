@@ -1,12 +1,96 @@
 import { useEffect, useRef, useState } from 'react'
 import { admin as adminApi, configs as api } from '../api'
-import type { RebuildReport, TaisuiView } from '../api/types'
+import type { ConfigView, RebuildReport, TaisuiView } from '../api/types'
 import { useAuth } from '../lib/auth'
 import { useConfig } from '../lib/config'
 import { ganzhiOfYear, rocYear } from '../lib/roc'
+import { lunarMonthText } from '../lib/wenshu'
 
 const RELATIONS = ['值', '沖', '刑', '害', '破']
-const LABELS: Record<string, string> = { current_year: '目前安燈年度（西元）', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份' }
+const LABELS: Record<string, string> = { current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份' }
+
+/** 年度設定的範圍跟後端一致（西元 1990–2100），畫面上用民國。 */
+const MIN_YEAR = 1990
+const MAX_YEAR = 2100
+
+/** 祈福文月份照列印的寫法存：印的是「{值} 月」，農曆一月寫「正」，跟今涓、生庚的月份一致。 */
+export const PRAYER_MONTHS = Array.from({ length: 12 }, (_, i) => lunarMonthText(i + 1))
+
+/** 儲存按鈕不縮、不換行，各欄位一樣寬；旁邊的輸入框吃剩下的寬度。 */
+const SAVE_STYLE = { flexShrink: 0, whiteSpace: 'nowrap', minWidth: 56 } as const
+
+/** 說明來自 system_configs.description，常跟標題重複；完全相同就不顯示，以標題開頭就只顯示多出來的部分（例如「（選填）」）。 */
+export function descriptionHint(label: string, description: string | null): string {
+  const d = (description ?? '').trim()
+  if (!d || d === label) return ''
+  return d.startsWith(label) ? d.slice(label.length).trim() : d
+}
+
+function FieldLabel({ config }: { config: ConfigView }) {
+  const label = LABELS[config.key] ?? config.key
+  // 目前年度的說明寫著「（西元）」，畫面已改用民國，不顯示。
+  const hint = config.key === 'current_year' ? '' : descriptionHint(label, config.description)
+  return <>{label}{hint && <span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{hint}</span>}</>
+}
+
+const yearText = (year: number) => `民國 ${rocYear(year)} 年（${ganzhiOfYear(year)}）`
+
+export function yearChangeConfirmText(from: number, to: number): string {
+  return `確定把目前年度從${yearText(from)}改成${yearText(to)}？\n\n` +
+    `改了之後：櫃台安燈會自動帶入民國 ${rocYear(to)} 年，新年度的勾選一開始全空；列印預設年度與「今年犯太歲」也跟著換成民國 ${rocYear(to)} 年。\n` +
+    `民國 ${rocYear(from)} 年與更早的紀錄完整保留，不會被刪，之後也能改回來。`
+}
+
+function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boolean; onSave: (year: number) => void }) {
+  const [text, setText] = useState(String(rocYear(saved)))
+  useEffect(() => setText(String(rocYear(saved))), [saved])
+
+  const year = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) + 1911 : NaN
+  const valid = year >= MIN_YEAR && year <= MAX_YEAR
+  const step = (delta: number) => setText(String(rocYear(Math.min(MAX_YEAR, Math.max(MIN_YEAR, (valid ? year : saved) + delta)))))
+
+  return (
+    <>
+      <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+        <span style={{ fontSize: 20, fontWeight: 700 }} data-testid="year-current">民國 {rocYear(saved)} 年 {ganzhiOfYear(saved)}</span>
+        <span className="small muted">（西元 {saved}）</span>
+      </div>
+      {isAdmin && (
+        <>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn btn-ghost" onClick={() => step(-1)} disabled={valid && year <= MIN_YEAR}>−1 年</button>
+            <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+              民國
+              <input id="cfg-current_year" className="inp num" style={{ width: 84, textAlign: 'center' }} inputMode="numeric" aria-label="民國年" value={text} onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))} />
+              年
+            </span>
+            <button type="button" className="btn btn-ghost" onClick={() => step(1)} disabled={valid && year >= MAX_YEAR}>+1 年</button>
+            <button type="button" className="btn" style={SAVE_STYLE} onClick={() => onSave(year)} disabled={!valid || year === saved}>儲存</button>
+          </div>
+          {!valid && <div className="small error">請輸入民國年（{rocYear(MIN_YEAR)} 到 {rocYear(MAX_YEAR)}）</div>}
+          {valid && year !== saved && <div className="small" data-testid="year-pending">要改成 民國 {rocYear(year)} 年 {ganzhiOfYear(year)}<span className="muted">（西元 {year}）</span>，按「儲存」後會再確認一次。</div>}
+        </>
+      )}
+    </>
+  )
+}
+
+function PrayerMonthSetting({ value, saved, isAdmin, onChange, onSave }: { value: string; saved: string; isAdmin: boolean; onChange: (v: string) => void; onSave: () => void }) {
+  const unknown = saved !== '' && !PRAYER_MONTHS.includes(saved)
+  const options = unknown ? [saved, ...PRAYER_MONTHS] : PRAYER_MONTHS
+  return (
+    <>
+      <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <select id="cfg-prayer_month" className="inp" style={{ maxWidth: 240 }} disabled={!isAdmin} value={value} onChange={(e) => onChange(e.target.value)}>
+          {value === '' && <option value="">（未設定）</option>}
+          {options.map((m) => <option key={m} value={m}>{m}月{m === saved && unknown ? '（不在選項裡）' : ''}</option>)}
+        </select>
+        {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={onSave} disabled={value === saved || value === ''}>儲存</button>}
+      </div>
+      {unknown && <div className="small error" data-testid="month-unknown">目前存的是「{saved}」，不在正月到十二月的選項裡，列印會照原樣印成「{saved} 月」。請選一個月份後儲存。</div>}
+    </>
+  )
+}
 
 export default function SettingsPage() {
   const { me } = useAuth()
@@ -38,12 +122,12 @@ export default function SettingsPage() {
     api.taisui().then(setTaisui).catch(() => setTaisui(null))
   }, [taisuiInputs])
 
-  async function save(key: string) {
+  async function save(key: string, value = draft[key]) {
     setError('')
     setMessage('')
-    if (key === 'current_year' && !window.confirm(`確定把年度切換到西元 ${draft[key]}（民國 ${rocYear(Number(draft[key]))} 年 ${ganzhiOfYear(Number(draft[key]))}）？安燈操作會自動帶入新年度，矩陣一開始全空，歷史年度完整保留。`)) return
+    if (key === 'current_year' && !window.confirm(yearChangeConfirmText(Number(serverValues.current.current_year), Number(value)))) return
     try {
-      const updated = await api.update(key, draft[key])
+      const updated = await api.update(key, value)
       setDraft((prev) => ({ ...prev, [key]: updated.value }))
       await reload()
       setMessage(`${LABELS[key] ?? key} 已更新`)
@@ -75,21 +159,24 @@ export default function SettingsPage() {
       <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {configs.map((c) => (
           <div key={c.key} className="fld">
-            <label className="lbl" htmlFor={`cfg-${c.key}`}>{LABELS[c.key] ?? c.key}<span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{c.description}</span></label>
-            {c.key === 'taisui_relations' ? (
+            <label className="lbl" htmlFor={`cfg-${c.key}`}><FieldLabel config={c} /></label>
+            {c.key === 'current_year' && Number(c.value) ? (
+              <YearSetting saved={Number(c.value)} isAdmin={isAdmin} onSave={(year) => save(c.key, String(year))} />
+            ) : c.key === 'prayer_month' ? (
+              <PrayerMonthSetting value={draft.prayer_month ?? ''} saved={c.value} isAdmin={isAdmin} onChange={(v) => setDraft({ ...draft, prayer_month: v })} onSave={() => save(c.key)} />
+            ) : c.key === 'taisui_relations' ? (
               <div className="row">
                 {RELATIONS.map((r) => (
                   <label key={r} className="row" style={{ gap: 6, minHeight: 44 }}><input type="checkbox" disabled={!isAdmin} checked={(draft.taisui_relations ?? '').includes(r)} onChange={() => toggleRelation(r)} />{r}</label>
                 ))}
-                {isAdmin && <button type="button" className="btn btn-sm" onClick={() => save(c.key)}>儲存</button>}
+                {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => save(c.key)}>儲存</button>}
               </div>
             ) : (
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input id={`cfg-${c.key}`} className="inp" disabled={!isAdmin} value={draft[c.key] ?? ''} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} />
-                {isAdmin && <button type="button" className="btn btn-sm" onClick={() => save(c.key)} disabled={draft[c.key] === c.value}>儲存</button>}
+                {isAdmin && <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => save(c.key)} disabled={draft[c.key] === c.value}>儲存</button>}
               </div>
             )}
-            {c.key === 'current_year' && draft.current_year && <div className="small muted">顯示為 民國 {rocYear(Number(draft.current_year))} 年 {ganzhiOfYear(Number(draft.current_year))}</div>}
           </div>
         ))}
       </section>

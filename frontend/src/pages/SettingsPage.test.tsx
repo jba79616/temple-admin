@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConfigView } from '../api/types'
+import SettingsPage, { PRAYER_MONTHS, descriptionHint, yearChangeConfirmText } from './SettingsPage'
+
+const { update, taisui, rebuild, reload } = vi.hoisted(() => ({ update: vi.fn(), taisui: vi.fn(), rebuild: vi.fn(), reload: vi.fn() }))
+vi.mock('../api', () => ({ configs: { update, taisui }, admin: { rebuild } }))
+const state = vi.hoisted(() => ({ role: 'ADMIN', configs: [] as ConfigView[] }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ me: { role: state.role } }) }))
+vi.mock('../lib/config', () => ({ useConfig: () => ({ configs: state.configs, reload }) }))
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const cfg = (key: string, value: string): ConfigView => ({ key, value, description: null })
+const baseConfigs = (prayerMonth = '十二') => [cfg('current_year', '2027'), cfg('prayer_month', prayerMonth), cfg('temple_name', '某某宮')]
+
+let container: HTMLDivElement
+let root: Root
+let confirmSpy: ReturnType<typeof vi.fn<(message?: string) => boolean>>
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  state.role = 'ADMIN'
+  state.configs = baseConfigs()
+  taisui.mockResolvedValue(null)
+  reload.mockResolvedValue(undefined)
+  update.mockImplementation((key: string, value: string) => Promise.resolve(cfg(key, value)))
+  confirmSpy = vi.fn(() => true)
+  window.confirm = confirmSpy
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.resetAllMocks()
+})
+
+async function render() {
+  await act(async () => {
+    root.render(<SettingsPage />)
+  })
+}
+
+const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!
+const yearInput = () => container.querySelector<HTMLInputElement>('input[aria-label="民國年"]')!
+const monthSelect = () => container.querySelector<HTMLSelectElement>('#cfg-prayer_month')!
+const yearSaveButton = () => yearInput().closest('.row')!.parentElement!.querySelector<HTMLButtonElement>('button.btn:not(.btn-ghost)')!
+const monthSaveButton = () => monthSelect().parentElement!.querySelector('button')!
+const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
+
+async function click(el: HTMLElement) {
+  await act(async () => el.click())
+}
+
+async function type(el: HTMLInputElement, text: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function choose(select: HTMLSelectElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+describe('目前年度', () => {
+  it('用民國顯示，西元只當小字，輸入框也是民國', async () => {
+    await render()
+    expect(byTestId('year-current')!.textContent).toBe('民國 116 年 丁未')
+    expect(container.textContent).toContain('（西元 2027）')
+    expect(yearInput().value).toBe('116')
+    expect(yearSaveButton().disabled).toBe(true)
+  })
+
+  it('−1 年／+1 年按鈕調整民國年，存回 DB 的是西元', async () => {
+    await render()
+    await click(button('+1 年'))
+    await click(button('+1 年'))
+    expect(yearInput().value).toBe('118')
+    await click(button('−1 年'))
+    expect(yearInput().value).toBe('117')
+    expect(byTestId('year-pending')!.textContent).toContain('民國 117 年 戊申（西元 2028）')
+
+    await click(yearSaveButton())
+    expect(update).toHaveBeenCalledWith('current_year', '2028')
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('直接打民國年也可以，打錯會提示且不能存', async () => {
+    await render()
+    await type(yearInput(), '120')
+    expect(byTestId('year-pending')!.textContent).toContain('民國 120 年')
+    await click(yearSaveButton())
+    expect(update).toHaveBeenCalledWith('current_year', '2031')
+
+    await type(yearInput(), '2027')
+    expect(container.textContent).toContain('請輸入民國年（79 到 189）')
+    expect(yearSaveButton().disabled).toBe(true)
+  })
+
+  it('儲存前二次確認，確認框寫清楚從哪一年改成哪一年與效果；取消就不存', async () => {
+    confirmSpy.mockReturnValue(false)
+    await render()
+    await click(button('+1 年'))
+    await click(yearSaveButton())
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    const message = confirmSpy.mock.calls[0][0]!
+    expect(message).toContain('從民國 116 年（丁未）改成民國 117 年（戊申）')
+    expect(message).toContain('新年度的勾選一開始全空')
+    expect(message).toContain('民國 116 年與更早的紀錄完整保留')
+    expect(message).not.toContain('西元')
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('確認文字往回改也寫對', () => {
+    expect(yearChangeConfirmText(2027, 2026)).toContain('從民國 116 年（丁未）改成民國 115 年（丙午）')
+  })
+
+  it('非管理員只看得到民國年，沒有按鈕', async () => {
+    state.role = 'STAFF'
+    await render()
+    expect(byTestId('year-current')!.textContent).toBe('民國 116 年 丁未')
+    expect(container.querySelector('input[aria-label="民國年"]')).toBeNull()
+    expect(container.querySelectorAll('button').length).toBe(0)
+  })
+})
+
+describe('祈福文月份', () => {
+  it('下拉選單是正月到十二月，選項文字照列印印出的樣子', async () => {
+    await render()
+    const options = [...monthSelect().options]
+    expect(options.map((o) => o.textContent)).toEqual(['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'])
+    expect(options.map((o) => o.value)).toEqual(PRAYER_MONTHS)
+    expect(monthSelect().value).toBe('十二')
+    expect(byTestId('month-unknown')).toBeNull()
+  })
+
+  it('存回 DB 的是列印用的中文數字（不含「月」字），不用確認', async () => {
+    await render()
+    expect(monthSaveButton().disabled).toBe(true)
+    await choose(monthSelect(), '正')
+    await click(monthSaveButton())
+    expect(update).toHaveBeenCalledWith('prayer_month', '正')
+    await choose(monthSelect(), '十一')
+    await click(monthSaveButton())
+    expect(update).toHaveBeenLastCalledWith('prayer_month', '十一')
+    expect(confirmSpy).not.toHaveBeenCalled()
+  })
+
+  it('現有值不在選項裡時照樣顯示並提示，改選後可以存', async () => {
+    state.configs = baseConfigs('臘')
+    await render()
+    expect(monthSelect().value).toBe('臘')
+    expect(monthSelect().options[0].textContent).toBe('臘月（不在選項裡）')
+    expect(byTestId('month-unknown')!.textContent).toContain('目前存的是「臘」')
+    await choose(monthSelect(), '十二')
+    await click(monthSaveButton())
+    expect(update).toHaveBeenCalledWith('prayer_month', '十二')
+  })
+})
+
+describe('欄位說明', () => {
+  it('說明跟標題相同就不顯示，以標題開頭只顯示多出來的部分', () => {
+    expect(descriptionHint('祈福文月份', '祈福文月份')).toBe('')
+    expect(descriptionHint('寺廟名稱（列印用）', '寺廟名稱（列印用）')).toBe('')
+    expect(descriptionHint('寺廟地址', '寺廟地址（選填）')).toBe('（選填）')
+    expect(descriptionHint('犯太歲的關係', '哪些關係算犯太歲')).toBe('哪些關係算犯太歲')
+    expect(descriptionHint('寺廟地址', null)).toBe('')
+  })
+
+  it('畫面上的標題不重複說明', async () => {
+    state.configs = [cfg('prayer_month', '十二'), { key: 'temple_name', value: '某某宮', description: '寺廟名稱（列印用）' }, { key: 'temple_address', value: '', description: '寺廟地址（選填）' }]
+    await render()
+    const labels = [...container.querySelectorAll('label.lbl')].map((l) => l.textContent)
+    expect(labels).toEqual(['祈福文月份', '寺廟名稱（列印用）', '寺廟地址（選填）'])
+  })
+
+  it('儲存按鈕不縮也不換行', async () => {
+    await render()
+    const saves = [...container.querySelectorAll('button')].filter((b) => b.textContent === '儲存')
+    expect(saves.length).toBe(3)
+    saves.forEach((b) => {
+      expect(b.style.whiteSpace).toBe('nowrap')
+      expect(b.style.flexShrink).toBe('0')
+    })
+  })
+})
