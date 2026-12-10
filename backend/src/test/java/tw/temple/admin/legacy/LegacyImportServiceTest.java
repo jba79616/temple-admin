@@ -193,7 +193,7 @@ class LegacyImportServiceTest {
     @Order(3)
     void rerunUpdatesInPlaceWithoutDuplicating() {
         Household h1 = households.findByLegacyIdIsNotNull().stream().filter(h -> h.getLegacyId() == 9001).findFirst().orElseThrow();
-        h1.update(new HouseholdFields(h1.getCity(), h1.getDistrict(), h1.getAddress(), h1.getPhone(), "請找兒子", h1.getNotes()));
+        h1.update(new HouseholdFields(h1.getCity(), h1.getDistrict(), h1.getAddress(), h1.getPhone(), "請找兒子", h1.getNotes(), h1.getDouHeadName()));
         households.saveAndFlush(h1);
         Member dengHe = members.findByLegacyIdIsNotNull().stream().filter(m -> m.getLegacyId() == 2).findFirst().orElseThrow();
         householdService.setHead(dengHe.getId(), admin());

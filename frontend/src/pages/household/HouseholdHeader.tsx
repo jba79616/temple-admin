@@ -12,6 +12,8 @@ export default function HouseholdHeader({ detail, head, mailing }: { detail: Hou
       <div className="kv"><span className="k">地址</span><span>{detail.address ?? '—'}</span></div>
       <div className="kv"><span className="k">電話</span><span>{detail.phone ?? '—'}</span></div>
       <div className="kv"><span className="k">聯絡備註</span><span>{detail.contactNote ?? '—'}</span></div>
+      <div className="kv" title="參加安斗申報單印的斗首；空白＝用戶長"><span className="k">斗首</span>
+        <span>{detail.douHeadName ?? <span className="muted">空白＝用戶長{head ? `（${head.name}）` : ''}</span>}</span></div>
       <label className="kv" title="勾了就列在帖子名單，寄給戶長、用戶地址"><span className="k">寄帖</span>
         <span className="row" style={{ gap: 6, minHeight: 24 }}>
           <input type="checkbox" checked={row?.active ?? false} disabled={mailing.busy} onChange={(e) => mailing.toggle(e.target.checked)} style={{ width: 20, height: 20 }} />
@@ -21,7 +23,7 @@ export default function HouseholdHeader({ detail, head, mailing }: { detail: Hou
       </label>
       <a className="btn btn-ghost" style={{ marginLeft: 'auto' }} href={`/print/cards?householdId=${detail.id}&year=${detail.year}`} target="_blank" rel="noreferrer"
         title="這戶今年所有的燈，不管印過沒；資料改了或卡片印壞、弄丟時補印">印本戶安燈卡</a>
-      <Link to={`/households/${detail.id}/edit`} className="btn btn-ghost">改地址電話</Link>
+      <Link to={`/households/${detail.id}/edit`} className="btn btn-ghost">改戶資料</Link>
     </section>
   )
 }

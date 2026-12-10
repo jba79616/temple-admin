@@ -86,7 +86,7 @@ public class HouseholdService {
             .map(m -> new DeletedMemberView(m.getId(), m.getName(), m.getGender(), m.birthText(), m.getDeletedAt(), m.getDeleteReason()))
             .toList();
         return new HouseholdDetail(h.getId(), h.getHouseholdNumber(), h.getCity(), h.getDistrict(), h.getAddress(), h.getPhone(),
-            h.getContactNote(), h.getNotes(), year, views, recordViews, deleted);
+            h.getContactNote(), h.getNotes(), h.getDouHeadName(), year, views, recordViews, deleted);
     }
 
     @Transactional(readOnly = true)

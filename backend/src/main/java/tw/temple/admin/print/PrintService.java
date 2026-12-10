@@ -211,6 +211,7 @@ public class PrintService {
      * 參加安斗申報單照舊系統 people_list_report：LIT 選該年有安光明、文昌、太歲（GENERAL）的戶，只安八卦斗的戶不算；
      * LIT、ALL 每戶印全戶在籍成員，依成員的列印住址分區塊，戶長那塊排第一。
      * 八卦轉運斗（BAGUA）維持只印該年有安斗的人、一戶一個戶的住址。
+     * 斗首：戶有填斗首（households.dou_head_name）就印它，空白印本戶在籍戶長。
      */
     public ApplicationForm applicationForm(FormScope scope, Integer yearParam) {
         int year = yearParam == null ? config.currentYear() - 1 : yearParam;
@@ -391,7 +392,8 @@ public class PrintService {
             .sorted(Comparator.comparing((Map.Entry<String, List<Member>> e) -> !e.getKey().equals(headAddress)))
             .map(e -> new FormBlock(e.getKey(), e.getValue().stream().map(this::toFormPerson).toList()))
             .toList();
-        return new FormHousehold(h.getHouseholdNumber(), head.map(Member::getName).orElse(null), blocks);
+        return new FormHousehold(h.getHouseholdNumber(), h.getDouHeadName() != null ? h.getDouHeadName() : head.map(Member::getName).orElse(null),
+            blocks);
     }
 
     /** 成員的列印住址；成員只填了街路（國外地址匯入時縣市鄉鎮是空的）就只印街路，不接戶的縣市鄉鎮，和舊報表一樣。 */
@@ -407,7 +409,11 @@ public class PrintService {
             m.getBirthHourBranch());
     }
 
+    /** 斗首：戶有填斗首就印它，空白用本戶在籍戶長。 */
     private String headName(Household h) {
+        if (h.getDouHeadName() != null) {
+            return h.getDouHeadName();
+        }
         return members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(h.getId()).map(Member::getName).orElse(null);
     }
 }

@@ -179,6 +179,32 @@ class PrintServiceTest {
     }
 
     @Test
+    void applicationFormPrintsTheFilledDouHeadOtherwiseTheHouseholdHead() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        int year = config.currentYear();
+        Household h = households.create(new HouseholdInput("雲林縣", "元長鄉", "客厝村1號", null, null, null,
+            member("黃立竤", "甲戌", 4, false, 2, "子")), admin);
+        Long headId = households.detail(h.getId(), null).members().get(0).id();
+        var guangming = lightTypes.findByName("光明燈").orElseThrow();
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+            List.of(new ItemInput(headId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, caiku.getId(), ItemAction.ADD, null, null))), admin);
+
+        assertThat(find(print.applicationForm(FormScope.LIT, year), h).headName()).as("空白印戶長").isEqualTo("黃立竤");
+
+        households.update(h.getId(), new HouseholdInput("雲林縣", "元長鄉", "客厝村1號", null, null, null, null, " 黃蔡淑娟 "), admin);
+        assertThat(households.detail(h.getId(), null).douHeadName()).isEqualTo("黃蔡淑娟");
+        assertThat(find(print.applicationForm(FormScope.LIT, year), h).headName()).as("有填印填的，可以不是本戶成員").isEqualTo("黃蔡淑娟");
+        assertThat(find(print.applicationForm(FormScope.ALL, year), h).headName()).isEqualTo("黃蔡淑娟");
+        assertThat(find(print.applicationForm(FormScope.BAGUA, year), h).headName()).isEqualTo("黃蔡淑娟");
+
+        households.update(h.getId(), new HouseholdInput("雲林縣", "元長鄉", "客厝村1號", null, null, null, null, "  "), admin);
+        assertThat(households.detail(h.getId(), null).douHeadName()).as("清成空白").isNull();
+        assertThat(find(print.applicationForm(FormScope.LIT, year), h).headName()).isEqualTo("黃立竤");
+    }
+
+    @Test
     void deletedMembersAreLeftOutOfPrintsAndHouseholdCounts() {
         User admin = users.findByUsername("admin").orElseThrow();
         int year = config.currentYear();

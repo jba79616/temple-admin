@@ -66,6 +66,8 @@ export interface HouseholdInput {
   phone?: string | null
   contactNote?: string | null
   notes?: string | null
+  /** 申報單的斗首，空白＝用戶長 */
+  douHeadName?: string | null
   head?: MemberInput
 }
 
@@ -84,6 +86,7 @@ export interface HouseholdDetail {
   phone: string | null
   contactNote: string | null
   notes: string | null
+  douHeadName: string | null
   year: number
   members: MemberView[]
   records: RecordView[]

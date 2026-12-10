@@ -108,12 +108,14 @@ CREATE TABLE households (
   phone            VARCHAR(20),
   contact_note     VARCHAR(100),
   notes            TEXT,
+  dou_head_name    VARCHAR(50),
   legacy_id        INT UNIQUE,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- city 縣市、district 鄉鎮市區，列印時連寫「新北市三重區」；address 為其後的街路門牌
 -- phone、contact_note（LINE、代辦人等）皆選填；戶的聯絡資料代表全戶
+-- dou_head_name 申報單的斗首（V9，2026-12-10）：空白印本戶在籍戶長，有填就印它，可以是戶外的人（例如同一家拆成多戶、共用的戶長）
 CREATE INDEX ix_households_phone ON households (phone) WHERE phone IS NOT NULL;
 -- 匯入舊戶號後：SELECT setval(pg_get_serial_sequence('households','household_number'), MAX(household_number))
 
@@ -429,11 +431,11 @@ CREATE TRIGGER trg_audit_logs_immutable
 ### 申報單（報表 4、5）
 
 - A4 直印，上下 6.35mm、左右 5mm，一戶從新的一頁開始；版面照舊系統 .rtm 的 Letter mm 座標還原，整張用 CSS `zoom: 0.98425` 縮到 200mm 可印寬，多出的高度拿來多放兩列（一般燈 24 列、八卦斗 23 列）。字型用內建楷體。
-- 標頭：戶號（18pt 粗斜體）、斗首＝戶長名（16pt，下橫線），下面接一個或多個住址區塊。
+- 標頭：戶號（18pt 粗斜體）、斗首（16pt，下橫線；戶有填斗首印它，空白印戶長名），下面接一個或多個住址區塊。
 - 住址區塊（申報單）：戶內成員依各自的列印住址（成員自己的縣市鄉鎮加街路，沒填用戶的）分組，每組印「住址」（14pt，下橫線）加欄位標題 姓名、性別、生辰，下面列這組的人；戶長那塊排第一，其他塊照成員順序，塊內依成員順序。一頁可放多個區塊，依高度分頁；區塊被切到下一頁時重印戶號、斗首和該塊的住址與欄位標題，住址標題下面至少接一列才放。八卦轉運斗版一戶只有一塊，住址印戶的住址。
 - 每人一列：一般燈版左邊三個圓角方框（光明、文昌、太歲）留白給信眾勾，列高 9.5mm；八卦轉運斗版左邊一個 25.6mm 手寫框填斗型編號，列高 8.6mm，頁首多一排 22 型對照（`legacy_code` 01–22 加名稱直書）。
 - 生辰拆五段：干支年「年」、閏、月「月」、日「日」、時辰「時生」，空白印「吉」。頁尾頁碼「n of N」置中，右側「計　元」留白。
-- 範圍：`LIT` 該年狀態表有光明、文昌、太歲（`GENERAL`）的戶，印全戶在籍成員；`ALL` 全部的戶、全部在籍成員；`BAGUA` 該年有安八卦斗的人（只印有斗的人）。已刪除成員不列。年度預設去年。斗首用本戶 `is_head` 戶長。
+- 範圍：`LIT` 該年狀態表有光明、文昌、太歲（`GENERAL`）的戶，印全戶在籍成員；`ALL` 全部的戶、全部在籍成員；`BAGUA` 該年有安八卦斗的人（只印有斗的人）。已刪除成員不列。年度預設去年。斗首：戶的 `dou_head_name` 有填就印它，空白印本戶 `is_head` 戶長（2026-12-10 決定，一戶一個斗首；舊系統 `people.householdhead` 是每人一筆、沒匯入，從舊報表 PDF 補填）。八卦轉運斗版同樣規則。
 - 制星補運文疏的整批範圍和申報單一樣：「該年有安光明／文昌／太歲的戶」（`LIT`）只算 `GENERAL`，只安八卦斗的戶不算，要印請選「該年有安斗的戶」（`BAGUA`）；選到的戶印全戶在籍成員，一人一張（2026-12-10）。
 - 字型：`frontend/public/fonts/LXGWWenKaiTC-Regular.woff2`（霞鶩文楷 TC，SIL OFL），由 jar 提供，Mac 與 Windows 的畫面與 PDF 一致。
 

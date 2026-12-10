@@ -42,6 +42,10 @@ public class Household {
 
     private String notes;
 
+    /** 申報單的斗首；null 時印本戶戶長。 */
+    @Column(name = "dou_head_name", length = 50)
+    private String douHeadName;
+
     @Column(name = "legacy_id")
     private Integer legacyId;
 
@@ -71,6 +75,7 @@ public class Household {
         this.phone = fields.phone();
         this.contactNote = fields.contactNote();
         this.notes = fields.notes();
+        this.douHeadName = fields.douHeadName();
     }
 
     public Long getId() {
@@ -105,6 +110,10 @@ public class Household {
         return notes;
     }
 
+    public String getDouHeadName() {
+        return douHeadName;
+    }
+
     public Integer getLegacyId() {
         return legacyId;
     }
@@ -130,6 +139,7 @@ public class Household {
         map.put("phone", phone);
         map.put("contactNote", contactNote);
         map.put("notes", notes);
+        map.put("douHeadName", douHeadName);
         return map;
     }
 }

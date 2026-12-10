@@ -24,13 +24,20 @@ public final class HouseholdDtos {
         }
     }
 
+    /** douHeadName：申報單的斗首，空白＝用戶長。 */
     public record HouseholdInput(@Size(max = 10) String city, @Size(max = 10) String district, @Size(max = 200) String address,
                                  @Size(max = 20) String phone, @Size(max = 100) String contactNote, String notes,
-                                 @Valid MemberInput head) {
+                                 @Valid MemberInput head, @Size(max = 50) String douHeadName) {
+
+        /** 沒有斗首（用戶長）時的簡寫。 */
+        public HouseholdInput(String city, String district, String address, String phone, String contactNote, String notes,
+                              MemberInput head) {
+            this(city, district, address, phone, contactNote, notes, head, null);
+        }
 
         public HouseholdFields toFields() {
             return new HouseholdFields(blankToNull(city), blankToNull(district), blankToNull(address), blankToNull(phone),
-                blankToNull(contactNote), blankToNull(notes));
+                blankToNull(contactNote), blankToNull(notes), blankToNull(douHeadName));
         }
     }
 
@@ -51,8 +58,8 @@ public final class HouseholdDtos {
     }
 
     public record HouseholdDetail(Long id, Integer householdNumber, String city, String district, String address, String phone,
-                                  String contactNote, String notes, int year, List<MemberView> members, List<RecordView> records,
-                                  List<DeletedMemberView> deletedMembers) {
+                                  String contactNote, String notes, String douHeadName, int year, List<MemberView> members,
+                                  List<RecordView> records, List<DeletedMemberView> deletedMembers) {
     }
 
     public record DeleteMemberRequest(@NotBlank @Size(max = 100) String reason, Long newHeadId) {

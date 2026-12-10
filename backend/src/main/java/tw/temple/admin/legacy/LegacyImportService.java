@@ -460,7 +460,7 @@ public class LegacyImportService {
             Household existing = byNumber.get(plan.number());
             if (existing != null) {
                 existing.update(new HouseholdFields(fields.city(), fields.district(), fields.address(), fields.phone(),
-                    existing.getContactNote(), fields.notes()));
+                    existing.getContactNote(), fields.notes(), existing.getDouHeadName()));
                 tally.householdsUpdated++;
             } else {
                 insertHousehold(plan.number(), fields);
@@ -484,7 +484,7 @@ public class LegacyImportService {
         String notes = remarks.isEmpty() ? null : remarks.entrySet().stream()
             .map(e -> String.join("、", e.getValue()) + "：" + e.getKey())
             .collect(Collectors.joining("\n"));
-        return new HouseholdFields(a.city(), a.district(), address, phone, null, notes);
+        return new HouseholdFields(a.city(), a.district(), address, phone, null, notes, null);
     }
 
     private void insertHousehold(int number, HouseholdFields f) {

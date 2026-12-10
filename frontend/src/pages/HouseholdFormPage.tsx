@@ -52,10 +52,10 @@ export default function HouseholdFormPage() {
 
   return (
     <main className="page page-narrow">
-      <Crumbs items={editing ? [{ to: `/households/${id}`, label: title }, { label: '改地址電話' }] : [{ label: '新增戶' }]} />
+      <Crumbs items={editing ? [{ to: `/households/${id}`, label: title }, { label: '改戶資料' }] : [{ label: '新增戶' }]} />
       {error && <div className="banner banner-bad">{error}</div>}
       <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <h2>{editing ? '地址與聯絡方式' : '戶資料'}</h2>
+        <h2>{editing ? '地址、聯絡方式與斗首' : '戶資料'}</h2>
         <div className="grid-3">
           <CityDistrictFields idPrefix="h" city={form.city} district={form.district} blankCityLabel="（未填）" onChange={set} />
           <div className="fld"><label className="lbl" htmlFor="h-phone">電話（選填）</label><input id="h-phone" className="inp" type="tel" value={form.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} /></div>
@@ -64,6 +64,12 @@ export default function HouseholdFormPage() {
         <div className="grid-2">
           <div className="fld"><label className="lbl" htmlFor="h-contact">聯絡備註（LINE、代辦人等，選填）</label><input id="h-contact" className="inp" value={form.contactNote ?? ''} onChange={(e) => set({ contactNote: e.target.value })} /></div>
           <div className="fld"><label className="lbl" htmlFor="h-notes">備註</label><input id="h-notes" className="inp" value={form.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></div>
+        </div>
+        <div className="fld">
+          <label className="lbl" htmlFor="h-douhead">斗首（申報單用，選填）</label>
+          <input id="h-douhead" className="inp" maxLength={50} value={form.douHeadName ?? ''} placeholder="空白＝用戶長" aria-describedby="h-douhead-help"
+            onChange={(e) => set({ douHeadName: e.target.value })} />
+          <div id="h-douhead-help" className="small muted">空白＝用戶長。只有斗首不是本戶戶長時才填，例如代為登記的親友；填的名字可以不是本戶成員。</div>
         </div>
       </section>
       {!editing && (
