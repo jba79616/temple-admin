@@ -5,6 +5,7 @@ import { rocDateTime } from '@/lib/roc'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { DesktopOnly, MobileItem, MobileList } from '@/components/MobileList'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export default function DeletedMembers({ members, onRestore }: { members: DeletedMemberView[]; onRestore: (memberId: number) => void }) {
@@ -17,6 +18,7 @@ export default function DeletedMembers({ members, onRestore }: { members: Delete
           <span className="text-xs text-muted-foreground">歷年安燈紀錄都還在；復原後排在成員列最後，戶內沒戶長時直接成為戶長</span>
         </CollapsibleTrigger>
         <CollapsibleContent>
+          <DesktopOnly>
           <Table className="min-w-[640px] border-t">
             <TableHeader className="bg-muted/50">
               <TableRow className="hover:bg-transparent">
@@ -36,6 +38,15 @@ export default function DeletedMembers({ members, onRestore }: { members: Delete
               ))}
             </TableBody>
           </Table>
+          </DesktopOnly>
+          <MobileList className="border-t" label="已刪除成員">
+            {members.map((d) => (
+              <MobileItem key={d.id} title={d.name} right={<Button type="button" size="sm" variant="outline" onClick={() => onRestore(d.id)}><RotateCcwIcon />復原</Button>}
+                meta={[genderLabel(d.gender), d.birthText, `刪除 ${rocDateTime(d.deletedAt)}`]}>
+                {d.deleteReason && `原因：${d.deleteReason}`}
+              </MobileItem>
+            ))}
+          </MobileList>
         </CollapsibleContent>
       </Card>
     </Collapsible>

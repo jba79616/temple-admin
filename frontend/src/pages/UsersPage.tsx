@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { users as api } from '@/api'
 import type { Role, UserView } from '@/api/types'
 import { DataTable } from '@/components/DataTable'
+import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -87,25 +88,29 @@ export default function UsersPage() {
 
   const create = handleSubmit(async (values) => { if (await run(() => api.create(values), `已新增 ${values.username}`)) reset(EMPTY) })
 
+  const actions = useCallback((u: UserView) => (
+    <>
+      <Button type="button" size="sm" variant="ghost" disabled={u.id === me?.id && u.active} title={u.id === me?.id ? '不能停用自己' : undefined}
+        onClick={() => run(() => api.update(u.id, { displayName: u.displayName, role: u.role, active: !u.active }), u.active ? '已停用' : '已啟用')}>{u.active ? '停用' : '啟用'}</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(u)}><KeyRoundIcon />重設密碼</Button>
+    </>
+  ), [me?.id, run])
+
+  const changeRole = useCallback((u: UserView, role: Role) => run(() => api.update(u.id, { displayName: u.displayName, role, active: u.active }), '已更新角色'), [run])
+
   const columns = useMemo<ColumnDef<UserView>[]>(() => [
     { accessorKey: 'username', header: '帳號', meta: { className: 'font-medium' } },
     { accessorKey: 'displayName', header: '顯示名稱' },
     {
       id: 'role', header: '角色',
-      cell: ({ row: { original: u } }) => <RoleSelect value={u.role} onChange={(role) => run(() => api.update(u.id, { displayName: u.displayName, role, active: u.active }), '已更新角色')} />,
+      cell: ({ row: { original: u } }) => <RoleSelect value={u.role} onChange={(role) => changeRole(u, role)} />,
     },
     { id: 'active', header: '狀態', cell: ({ row: { original: u } }) => (u.active ? <Badge variant="success">啟用</Badge> : <Badge variant="secondary">停用</Badge>) },
     {
       id: 'actions', header: () => <span className="sr-only">動作</span>, meta: { className: 'text-right' },
-      cell: ({ row: { original: u } }) => (
-        <div className="flex justify-end gap-1">
-          <Button type="button" size="sm" variant="ghost" disabled={u.id === me?.id && u.active} title={u.id === me?.id ? '不能停用自己' : undefined}
-            onClick={() => run(() => api.update(u.id, { displayName: u.displayName, role: u.role, active: !u.active }), u.active ? '已停用' : '已啟用')}>{u.active ? '停用' : '啟用'}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(u)}><KeyRoundIcon />重設密碼</Button>
-        </div>
-      ),
+      cell: ({ row: { original: u } }) => <div className="flex justify-end gap-1">{actions(u)}</div>,
     },
-  ], [me?.id, run])
+  ], [actions, changeRole])
 
   const table = useReactTable({ data: list ?? [], columns, getRowId: (u) => String(u.id), getCoreRowModel: getCoreRowModel() })
 
@@ -141,7 +146,13 @@ export default function UsersPage() {
           </form>
         </CardContent>
       </Card>
-      <Card className="py-0"><DataTable table={table} minWidth={600} loading={list === null} empty="沒有使用者" /></Card>
+      <Card className="py-0"><DataTable table={table} minWidth={600} loading={list === null} empty="沒有使用者"
+        renderMobile={({ original: u }) => (
+          <MobileItem key={u.id} title={<>{u.username} <span className="font-normal text-muted-foreground">{u.displayName}</span></>}
+            right={u.active ? <Badge variant="success">啟用</Badge> : <Badge variant="secondary">停用</Badge>}>
+            <div className="mt-1 flex flex-wrap items-center gap-2"><RoleSelect value={u.role} onChange={(role) => changeRole(u, role)} />{actions(u)}</div>
+          </MobileItem>
+        )} /></Card>
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)}
         onDone={async (password) => { if (await run(() => api.resetPassword(resetting.id, password), '已重設密碼')) setResetting(null) }} />}
     </Page>

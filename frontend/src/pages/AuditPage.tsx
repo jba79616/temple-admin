@@ -3,6 +3,7 @@ import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-
 import { audit as api } from '@/api'
 import type { AuditView } from '@/api/types'
 import { DataTable } from '@/components/DataTable'
+import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -71,7 +72,13 @@ export default function AuditPage() {
           </Field>
         </CardContent>
       </Card>
-      <Card className="py-0"><DataTable table={t} minWidth={720} loading={logs === null} empty="沒有紀錄" /></Card>
+      <Card className="py-0"><DataTable table={t} minWidth={720} loading={logs === null} empty="沒有紀錄"
+        renderMobile={({ original: l }) => (
+          <MobileItem key={l.id} title={`${TABLE_NAME[l.tableName] ?? l.tableName} #${l.rowId}`} right={<Badge variant="secondary">{AUDIT_ACTION[l.action] ?? l.action}</Badge>}
+            meta={[rocDateTime(l.changedAt), `使用者 ${l.changedBy ?? '—'}`]}>
+            {diff(l.before, l.after)}
+          </MobileItem>
+        )} /></Card>
     </Page>
   )
 }

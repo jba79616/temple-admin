@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import { flexRender, type Row, type Table as TanTable } from '@tanstack/react-table'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { DesktopOnly, MobileList } from '@/components/MobileList'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,6 +25,8 @@ interface Props<T> {
   rowClassName?: (row: Row<T>) => string | undefined
   /** 展開列下面接的內容（例如編輯表單），跨整列 */
   renderDetail?: (row: Row<T>) => ReactNode
+  /** 有給的話，手機（768px 以下）改成一筆一張小卡（用 MobileItem），桌面照舊是表格 */
+  renderMobile?: (row: Row<T>) => ReactNode
   className?: string
 }
 
@@ -31,9 +34,17 @@ interface Props<T> {
  * shadcn 建議的 Data Table：TanStack Table 管欄位、分頁、展開，畫面用 shadcn 的 Table。
  * 欄位寬度、對齊用 column meta 的 className；窄螢幕整張表左右捲動。
  */
-export function DataTable<T>({ table, empty, loading, minWidth, rowClassName, renderDetail, className }: Props<T>) {
+export function DataTable<T>({ table, empty, loading, minWidth, rowClassName, renderDetail, renderMobile, className }: Props<T>) {
   const columns = table.getVisibleLeafColumns().length
   const rows = table.getRowModel().rows
+  if (renderMobile) {
+    return (
+      <>
+        <DesktopOnly><DataTable table={table} empty={empty} loading={loading} minWidth={minWidth} rowClassName={rowClassName} renderDetail={renderDetail} className={className} /></DesktopOnly>
+        <MobileList empty={loading ? '載入中…' : empty}>{rows.map((row) => <Fragment key={row.id}>{renderMobile(row)}</Fragment>)}</MobileList>
+      </>
+    )
+  }
   return (
     <Table className={className} style={minWidth ? { minWidth } : undefined}>
       <TableHeader className="bg-muted/50">

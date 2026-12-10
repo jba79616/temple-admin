@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { lightTypes as api } from '@/api'
 import type { LightType } from '@/api/types'
 import { DataTable } from '@/components/DataTable'
+import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -149,7 +150,14 @@ export default function LightTypesPage() {
     <Page width="narrow" title="燈種與價格" description={isAdmin ? '改價只影響之後的單。太歲燈只能有一種。' : '只有管理員可以修改。'}
       actions={isAdmin && <Button type="button" onClick={() => setEditing({ id: 'new', form: { ...EMPTY_LIGHT_TYPE_FORM, sortOrder: String((list?.length ?? 0) + 1) } })}><PlusIcon />新增燈種</Button>}>
       <ErrorAlert>{error}</ErrorAlert>
-      <Card className="py-0"><DataTable table={table} minWidth={640} loading={list === null} empty="沒有燈種" /></Card>
+      <Card className="py-0"><DataTable table={table} minWidth={640} loading={list === null} empty="沒有燈種"
+        renderMobile={({ original: t }) => (
+          <MobileItem key={t.id} title={t.name} right={money(t.price)}
+            meta={[LIGHT_CATEGORY[t.category], `縮寫 ${t.shortName}`, `排序 ${t.sortOrder}`, t.taisui && <Badge key="ts" variant="warning">太歲燈</Badge>,
+              t.active ? <Badge key="a" variant="success">啟用</Badge> : <Badge key="a" variant="secondary">停用</Badge>]}>
+            {isAdmin && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => setEditing({ id: t.id, form: toLightTypeForm(t) })}><PencilIcon />編輯</Button>}
+          </MobileItem>
+        )} /></Card>
       {editing && <LightTypeDialog initial={editing.form} isNew={editing.id === 'new'} onClose={() => setEditing(null)} onSaved={save} />}
     </Page>
   )

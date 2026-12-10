@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClosingView, OrderView } from '../api/types'
@@ -6,6 +7,8 @@ import ClosingHistory from '../pages/closing/ClosingHistory'
 import type { ClosingAmend } from '../pages/closing/useClosingAmend'
 import HouseholdOrders from '../pages/household/HouseholdOrders'
 import { buttonByText, click, mount, type Mounted } from '../testing/dom'
+import { DataTable } from './DataTable'
+import { MobileItem } from './MobileList'
 
 const LONG = '陳俊文 光明燈；陳俊文 八卦轉運斗（舊資料）；林杏娟 光明燈；林杏娟 八卦轉運斗（舊資料）；胡萩容 光明燈'
 const order = (id: number, over: Partial<OrderView> = {}) => ({
@@ -62,5 +65,25 @@ describe('closing history amend form', () => {
     await m.render(<ClosingHistory history={history} amend={amend} />)
     await click(buttonByText(m.container.querySelector('[data-mobile-list]')!, '修改實點')!)
     expect(amend.start).toHaveBeenCalledWith(history[0])
+  })
+})
+
+describe('DataTable with a mobile renderer', () => {
+  function Audit({ rows }: { rows: { id: number; what: string; diff: string }[] }) {
+    const table = useReactTable({ data: rows, columns: [{ accessorKey: 'what', header: '表' }, { accessorKey: 'diff', header: '變更' }], getRowId: (r) => String(r.id), getCoreRowModel: getCoreRowModel() })
+    return <DataTable table={table} empty="沒有紀錄" renderMobile={({ original: r }) => <MobileItem key={r.id} title={r.what}>{r.diff}</MobileItem>} />
+  }
+
+  it('keeps the table for desktop and lists one card per row with the long text in full width', async () => {
+    const diff = 'city: 新北市 → 雲林縣；district: 板橋區 → 元長鄉；address: 民生路三段315號26樓 → 新庄88號'
+    await m.render(<Audit rows={[{ id: 1, what: '戶 #942', diff }]} />)
+    expect(m.container.querySelector('[data-desktop-only] table')!.textContent).toContain(diff)
+    const card = m.container.querySelector('[data-mobile-list] [data-mobile-item]')!
+    expect(card.textContent).toBe(`戶 #942${diff}`)
+  })
+
+  it('says there is nothing in the card list too', async () => {
+    await m.render(<Audit rows={[]} />)
+    expect(m.container.querySelector('[data-mobile-list]')!.textContent).toBe('沒有紀錄')
   })
 })
