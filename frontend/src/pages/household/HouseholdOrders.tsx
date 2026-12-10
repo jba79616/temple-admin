@@ -5,6 +5,7 @@ import { orderContentText } from '@/lib/registration'
 import { money, rocDate } from '@/lib/roc'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { DesktopOnly, MobileItem, MobileList } from '@/components/MobileList'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export default function HouseholdOrders({ orders }: { orders: OrderView[] }) {
@@ -14,6 +15,7 @@ export default function HouseholdOrders({ orders }: { orders: OrderView[] }) {
         <CardTitle>本戶單據</CardTitle>
         <CardDescription>點單號看明細、作廢或開更正單</CardDescription>
       </CardHeader>
+      <DesktopOnly>
       <Table className="min-w-[760px]">
         <TableHeader className="bg-muted/50">
           <TableRow className="hover:bg-transparent">
@@ -36,6 +38,17 @@ export default function HouseholdOrders({ orders }: { orders: OrderView[] }) {
           {orders.length === 0 && <TableRow className="hover:bg-transparent"><TableCell colSpan={8} className="h-20 text-center text-muted-foreground">尚無單據</TableCell></TableRow>}
         </TableBody>
       </Table>
+      </DesktopOnly>
+      <MobileList empty="尚無單據" label="本戶單據">
+        {orders.map((o) => (
+          <MobileItem key={o.id}
+            title={<><Link to={`/orders/${o.id}`} className="font-semibold text-primary hover:underline">#{o.id}</Link> <span className="font-normal text-muted-foreground">{rocDate(o.registeredOn)}</span></>}
+            right={<><div className="font-semibold">{money(o.totalDue)}</div><div className={`text-xs ${o.balance === 0 ? 'text-success-foreground' : 'text-destructive'}`}>{o.balance === 0 ? '已結清' : `差額 ${money(o.balance)}`}</div></>}
+            meta={[<Badge key="k" variant="secondary">{ORDER_KIND[o.kind]}</Badge>, <Badge key="s" variant={o.status === 'VOIDED' ? 'destructive' : 'success'}>{ORDER_STATUS[o.status]}</Badge>, `開單 ${o.createdBy}`]}>
+            {orderContentText(o)}
+          </MobileItem>
+        ))}
+      </MobileList>
     </Card>
   )
 }
