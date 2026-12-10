@@ -1,12 +1,11 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import { useAuth } from './lib/auth'
 import { ConfigProvider } from './lib/config'
-import AuditPage from './pages/AuditPage'
 import ClosingPage from './pages/ClosingPage'
 import HouseholdFormPage from './pages/HouseholdFormPage'
 import HouseholdPage from './pages/HouseholdPage'
-import ImportPage from './pages/ImportPage'
 import LightTypesPage from './pages/LightTypesPage'
 import LoginPage from './pages/LoginPage'
 import MailingPage from './pages/MailingPage'
@@ -16,19 +15,24 @@ import PrintPage from './pages/PrintPage'
 import RegistryPage from './pages/RegistryPage'
 import SearchPage from './pages/SearchPage'
 import SettingsPage from './pages/SettingsPage'
-import UsersPage from './pages/UsersPage'
-import CardsPrint from './pages/print/CardsPrint'
-import NameListPrint from './pages/print/NameListPrint'
-import ApplicationFormPrint from './pages/print/ApplicationFormPrint'
-import LabelsPrint from './pages/print/LabelsPrint'
-import WenshuPrint from './pages/print/WenshuPrint'
 
+const CardsPrint = lazy(() => import('./pages/print/CardsPrint'))
+const NameListPrint = lazy(() => import('./pages/print/NameListPrint'))
+const ApplicationFormPrint = lazy(() => import('./pages/print/ApplicationFormPrint'))
+const LabelsPrint = lazy(() => import('./pages/print/LabelsPrint'))
+const WenshuPrint = lazy(() => import('./pages/print/WenshuPrint'))
+const ImportPage = lazy(() => import('./pages/ImportPage'))
+const AuditPage = lazy(() => import('./pages/AuditPage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+
+// 列印頁與管理頁另外切成小檔，櫃台平常用不到就不先下載
 export default function App() {
   const { me, loading } = useAuth()
   if (loading) return <div className="p-6 text-sm text-muted-foreground">載入中…</div>
   if (!me) return <LoginPage />
   return (
     <ConfigProvider>
+      <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">載入中…</div>}>
       <Routes>
         <Route path="/print/name-list" element={<NameListPrint />} />
         <Route path="/print/cards" element={<CardsPrint />} />
@@ -54,6 +58,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </Suspense>
     </ConfigProvider>
   )
 }

@@ -11,7 +11,7 @@ const Head = ({ cols }: { cols: string[] }) => (
 
 export default function OrderLines({ order }: { order: OrderView }) {
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4">
       <Card className="gap-0 py-0">
         <CardHeader className="border-b py-4"><CardTitle>登記明細</CardTitle></CardHeader>
         <Table className="min-w-[520px]">

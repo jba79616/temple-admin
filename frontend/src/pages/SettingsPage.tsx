@@ -223,7 +223,7 @@ export default function SettingsPage() {
       {taisui && (
         <Card size="sm">
           <CardHeader><CardTitle>今年犯太歲的生肖</CardTitle><CardDescription>民國 {taisui.rocYear} 年 {taisui.ganzhi}，年支 {taisui.yearBranch}</CardDescription></CardHeader>
-          <CardContent className="flex flex-wrap gap-2">{Object.entries(taisui.flaggedBranches).map(([b, rel]) => <Badge key={b} variant="warning" className="h-6 px-2.5 text-sm">{b} {rel}</Badge>)}</CardContent>
+          <CardContent className="flex flex-row flex-wrap gap-2">{Object.entries(taisui.flaggedBranches).map(([b, rel]) => <Badge key={b} variant="warning" className="h-6 px-2.5 text-sm">{b} {rel}</Badge>)}</CardContent>
         </Card>
       )}
       {isAdmin && (

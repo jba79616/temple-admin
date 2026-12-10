@@ -54,7 +54,7 @@ export default function AuditPage() {
     <Page width="narrow" title="稽核日誌" description="成員、戶、燈種、設定、帖子名單的修改前後">
       <ErrorAlert>{error}</ErrorAlert>
       <Card size="sm">
-        <CardContent className="flex flex-wrap items-end gap-3">
+        <CardContent className="flex flex-row flex-wrap items-end gap-3">
           <Field className="w-auto gap-1.5">
             <FieldLabel htmlFor="audit-table" className="text-xs text-muted-foreground">表</FieldLabel>
             <Select value={table || ALL} onValueChange={(v) => { const next = v === ALL ? '' : v; setTable(next); if (!next) setRowId('') }}>

@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: '../backend/src/main/resources/static',
       emptyOutDir: true,
+      // 整個系統在區網內用，主程式一包約 330 kB（gzip）；列印頁與管理頁已另外切檔
+      chunkSizeWarningLimit: 1200,
     },
     server: {
       port: devPort,

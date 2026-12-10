@@ -103,7 +103,7 @@ export default function PrintPage() {
         </Alert>
       )}
       <Card size="sm">
-        <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <CardContent className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center gap-3">
             <Switch id="as-pdf" checked={asPdf} onCheckedChange={setAsPdf} />
             <Label htmlFor="as-pdf">下載 PDF 檔，不開列印頁</Label>

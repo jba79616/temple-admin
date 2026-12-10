@@ -142,7 +142,7 @@ export default function MailingPage() {
       <ErrorAlert>{error}</ErrorAlert>
       {editing === 'new' && <RecipientForm title="新增收件人" initial={EMPTY_MAILING_FORM} onSave={save} onCancel={() => setEditing(null)} saving={saving} />}
       <Card size="sm">
-        <CardContent className="flex flex-wrap items-center gap-3">
+        <CardContent className="flex flex-row flex-wrap items-center gap-3">
           <InputGroup className="min-w-56 flex-1">
             <InputGroupAddon><SearchIcon /></InputGroupAddon>
             <InputGroupInput type="search" aria-label="搜尋帖子名單" placeholder="搜尋姓名、地址、戶號、備註" value={q} onChange={(e) => changeQuery({ q: e.target.value })} />

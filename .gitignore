@@ -11,3 +11,7 @@ backend/target/
 
 # tsc incremental state
 *.tsbuildinfo
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
