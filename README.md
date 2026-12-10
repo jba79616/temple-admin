@@ -10,7 +10,7 @@
 | --- | --- |
 | 後端 | Spring Boot 4.1、Java 25、Spring Data JPA、Flyway、Spring Security（session 登入） |
 | 資料庫 | PostgreSQL 16 |
-| 前端 | React 19、Vite 7、TypeScript、react-router 7 |
+| 前端 | React 19、Vite 7、TypeScript、react-router 7、shadcn/ui（Tailwind v4、Radix UI、TanStack Table） |
 | 部署 | 前端 build 進 `backend/src/main/resources/static/`，整個系統是一個 jar；`docker compose` 把它和 PostgreSQL 一起跑 |
 
 ## 需求
@@ -86,7 +86,16 @@ cd frontend && npm test       # vitest
 cd frontend && npm run build  # 含 tsc 型別檢查
 ```
 
-帖子（安斗邀請函）寄送名單在頁首「帖子名單」維護，標籤走「列印 → 帖子標籤」（地址不是臺灣的列標「國外不寄」、不印）；ADMIN 可在「舊資料匯入」頁下方用 CSV 匯入名單（欄名：戶號、姓名、地址、郵遞區號、收件人、備註、來源）。設計見 `docs/design.md` 第 8 節。
+端對端冒煙測試（Playwright，會真的開單、建戶，**只能對測試資料庫跑**，不要指到正式環境）：
+
+```bash
+cd frontend && npx playwright install chromium   # 第一次
+E2E_BASE_URL=http://127.0.0.1:47190 npm run e2e  # 指到另外起的測試環境；帳密 E2E_USER / E2E_PASSWORD，預設 admin / admin123
+```
+
+前端元件用 shadcn/ui（`frontend/components.json`，style radix-vega）；要加元件在 `frontend/` 跑 `npx shadcn@latest add <元件>`，檔案放在 `src/components/ui`。
+
+帖子（安斗邀請函）寄送名單在選單「帖子名單」維護，標籤走「列印 → 帖子標籤」（地址不是臺灣的列標「國外不寄」、不印）；ADMIN 可在「舊資料匯入」頁下方用 CSV 匯入名單（欄名：戶號、姓名、地址、郵遞區號、收件人、備註、來源）。設計見 `docs/design.md` 第 8 節。
 
 ## 環境變數
 

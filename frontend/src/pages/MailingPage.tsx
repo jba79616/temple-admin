@@ -106,7 +106,7 @@ export default function MailingPage() {
       cell: ({ row: { original: r } }) => r.householdId !== null
         ? <Link to={`/households/${r.householdId}`} className="text-primary hover:underline">戶 {r.householdNumber}</Link> : <span className="text-muted-foreground">—</span>,
     },
-    { id: 'note', header: '來源／備註', meta: { className: 'text-xs whitespace-normal text-muted-foreground' }, cell: ({ row: { original: r } }) => [r.source, r.note].filter(Boolean).join(' · ') },
+    { id: 'note', header: '來源／備註', meta: { className: 'min-w-40 text-xs whitespace-normal text-muted-foreground' }, cell: ({ row: { original: r } }) => [r.source, r.note].filter(Boolean).join(' · ') },
     {
       id: 'status', header: '狀態', meta: { className: 'w-20' },
       cell: ({ row: { original: r } }) => r.overseas ? <Badge variant="secondary" title="地址不是臺灣，標籤不印">國外不寄</Badge>
@@ -154,7 +154,7 @@ export default function MailingPage() {
       </Card>
       <Pager page={safePage} pages={pages} total={shown.length} onPage={setPage} pageSize={pageSize} pageSizes={PAGE_SIZES} onPageSize={(n) => { storePageSize(n); setPage(0) }} />
       <Card className="py-0">
-        <DataTable table={table} minWidth={860} loading={list === null}
+        <DataTable table={table} minWidth={1040} loading={list === null}
           rowClassName={(row) => (mailable(row.original) ? undefined : 'opacity-55')}
           renderDetail={(row) => (
             <div className="sticky left-0 max-w-[calc(100vw-3rem)]">

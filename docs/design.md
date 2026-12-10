@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | 後端 | Spring Boot 4、Java 25 | 純 REST API，Spring Data JPA，Flyway 管 schema |
 | 資料庫 | PostgreSQL | DB 層不用 ENUM，用 VARCHAR 配 CHECK 與 JPA 字串列舉 |
-| 前端 | React + Vite + TypeScript | build 產物放進 Spring Boot 的 `static/`，部署為單一 jar |
+| 前端 | React + Vite + TypeScript，shadcn/ui（Tailwind v4） | build 產物放進 Spring Boot 的 `static/`，部署為單一 jar |
 | 列印 | React 列印頁 + CSS print；PDF 由 Chromium 渲染同一頁 | 見第 8 節，待拍板 |
 | 部署 | 寺廟區網內一台機器跑 jar，其他電腦開瀏覽器連 IP | 不做 Tauri、Flutter；單機安裝需求用 `jpackage` |
 
@@ -304,7 +304,7 @@ CREATE TRIGGER trg_audit_logs_immutable
 - **同人同燈同年唯一**：`annual_light_records` 的 UNIQUE 對 26 種燈一體適用，光明、文昌、太歲各只能一筆，八卦轉運斗每一型各一筆、不同型可多選。沒有任何燈種允許同一人同年安兩盞以上，所以狀態表不帶數量。
 - **稽核日誌**：成員、戶、燈種、設定的新增、修改、軟刪除由 service 寫入 `audit_logs`，存修改前後整列 JSON，查「這個生辰是誰、何時改的」。
 - **太歲**：年度地支由 `current_year` 算出（`(year − 4) mod 12` 對應子丑寅卯），成員地支取 `birth_branch`，值、沖、刑、害、破由程式算，哪些算犯太歲看 `system_configs.taisui_relations`。`birth_ganzhi` 為 NULL 者跳過。
-- **匯入**：ADMIN 在「更多 → 舊資料匯入」上傳舊系統的 mysqldump，先預覽再正式匯入；預覽會把整個流程跑完再 rollback，所以 DB 約束也一起檢查。戶號沿用（戶 `legacy_id` = 舊戶號、成員 `legacy_id` = 舊 `people.id`），每戶每年一張 `kind = IMPORT` 的單與明細，`registered_on` 與 `posted_on` 填該年 1 月 1 日，收款以 `kind = IMPORT` 結清、不計入日結，狀態表由同一套邏輯長出；匯入不逐筆寫 `audit_logs`，來源看匯入單。八卦斗舊資料只有勾選沒有分型，掛到停用的「八卦轉運斗（舊資料）」。可重跑：戶與成員依 `legacy_id` 更新，已存在的（成員、燈種、年度）紀錄不再補單，新系統後來取消的也不會被重新點亮。
+- **匯入**：ADMIN 在「管理 → 舊資料匯入」上傳舊系統的 mysqldump，先預覽再正式匯入；預覽會把整個流程跑完再 rollback，所以 DB 約束也一起檢查。戶號沿用（戶 `legacy_id` = 舊戶號、成員 `legacy_id` = 舊 `people.id`），每戶每年一張 `kind = IMPORT` 的單與明細，`registered_on` 與 `posted_on` 填該年 1 月 1 日，收款以 `kind = IMPORT` 結清、不計入日結，狀態表由同一套邏輯長出；匯入不逐筆寫 `audit_logs`，來源看匯入單。八卦斗舊資料只有勾選沒有分型，掛到停用的「八卦轉運斗（舊資料）」。可重跑：戶與成員依 `legacy_id` 更新，已存在的（成員、燈種、年度）紀錄不再補單，新系統後來取消的也不會被重新點亮。
 - **時區**：資料庫設 `Asia/Taipei`，應用層所有日期欄位仍明確帶值，不依賴 DB 預設。
 
 ## 4. 生辰設計
@@ -444,7 +444,7 @@ CREATE TRIGGER trg_audit_logs_immutable
 
 ### 技術方案（2026-11-19 已做）
 
-- 安燈卡、疏文、申報單、帖子標籤各是獨立的 React 列印頁，`@page` 定紙張與邊界，`break-after` 分頁。三種報表字型統一用 jar 內建的霞鶩文楷 TC（`@font-face 'Temple Kai'`，放在 `print.css`），Mac 與 Windows 畫面與 PDF 一致。
+- 安燈卡、疏文、申報單、帖子標籤各是獨立的 React 列印頁，`@page` 定紙張與邊界，`break-after` 分頁。三種報表字型統一用 jar 內建的霞鶩文楷 TC（`@font-face 'Temple Kai'`，放在 `src/index.css`）。列印頁跟其他畫面一樣用 Tailwind，紙張與版面的 mm、pt 數字集中在 `pages/print/layout.ts`（2026-12-11 從 print.css、form.css 改寫，伺服器轉出的 PDF 與改寫前逐頁抽字、逐像素比對相同）；`print-root`、`sheet`、`page` 這幾個 class 是 PdfService 等待用的記號，Mac 與 Windows 畫面與 PDF 一致。
 - 伺服器端 PDF：`print.PdfService` 用 Playwright Java（1.65.1）接機器上已安裝的 Chrome 或 Edge（`temple.pdf.channels`，預設 `chrome,msedge`，不下載瀏覽器），帶著呼叫者的 session cookie 開同一個列印頁，等 `.sheet` 與字型載完後 `page.pdf(preferCSSPageSize)`；`GET /api/print/pdf?path=/print/...` 回 `application/pdf` 附檔，檔名取頁面 title。Playwright 不是 thread-safe，整個轉檔排在一把鎖後面，瀏覽器第一次用到才啟動、之後重用。沒裝 Chrome/Edge 回 503，前端提示改用瀏覽器列印。沒有做歸檔目錄，PDF 直接下載。
 - 不用 Flying Saucer 自己的 CSS 2.1 引擎，避免 XHTML、字型嵌入與兩套版面。
 - 戶籍清單：`GET /api/registry/members?page=0&size=10&lit=false` 一人一列照成員 id 排序，`GET /api/registry/households?...` 一戶一列照戶號排序、每列內含同戶成員的 `members`；兩者每頁預設 10 筆；`lit=true` 只列該年狀態表有燈的，`year` 不給就是目前年度；`q` 搜尋（規則見「資料規則／搜尋規則」）：人員檢視比姓名、住址、電話（成員沒填用戶的）、戶號與成員編號，戶檢視比戶號、戶電話、戶地址與任一在籍成員的姓名、電話、住址，符合時列出整戶；戶號（或成員編號）完全相同的排最前，`q` 與 `lit`、分頁可同時用。回傳 `{items, page, size, total, totalPages}`。
@@ -457,6 +457,17 @@ CREATE TRIGGER trg_audit_logs_immutable
 - 國外地址不寄：`TaiwanAddress.isOverseas` 判斷「拆不出臺灣縣市（`split` 會先去掉開頭的臺灣省，以及金門、連江前面的福建省），又出現中文國名、省名、英文國名，或整串只有英文沒有中文」；含 Taiwan、ROC 或臺灣縣市英文拼法的不算，中文地址裡夾幾個英文字母（大樓名之類）也不算。結果放在 `MailingView.overseas`，不另存欄位；標籤頁與「寄 N」統計都排除，列仍保留、狀態標「國外不寄」，地址改成臺灣地址就自動恢復。
 - 端點：`GET /api/mailing`（`?householdId=` 只看某戶）回 `MailingView`（含算好的收件姓名、完整地址、戶的縣市鄉鎮）；`POST /api/mailing`、`PUT /api/mailing/{id}` 收 `MailingInput`（`householdNumber`、`recipientName`、`zip`、`address`、`note`、`active`、`version`；編輯帶讀出時的 `version`，別人中途改過就回 409）；`PUT /api/mailing/{id}/active` 只切暫停／恢復、不碰其他欄位，戶頁勾選與名單頁的暫停鈕都走這條；`DELETE /api/mailing/{id}` 限 ADMIN。`POST /api/admin/mailing-import?commit=false|true`（ADMIN）上傳 CSV：第一列欄名「戶號、姓名、地址、郵遞區號、收件人、備註、來源」（任意順序、可缺），UTF-8 優先、不是就當 Big5；有戶號連到戶、沒戶號就建獨立收件人（姓名地址必填）；同一戶與同名同地址在檔內與資料庫都只留一筆（手動建立與匯入存的都是 `TaiwanAddress.normalize` 過的地址：台→臺、中文間空白拿掉、開頭郵遞區號去掉，所以直接比），欄位超過長度（姓名 50、地址 200、備註 200、來源 50）的列也略過，略過的列都進報表，報表的資料列數不含空白列；`commit=false` 跑完整流程後 rollback 只回報表。
 - 標籤列印頁 `/print/labels` 在前端讀 `GET /api/mailing` 篩 `active` 且非 `overseas`，依郵遞區號、地址、姓名排序，沒郵遞區號的排最後；一頁 18 張，走同一套伺服器 PDF（`PdfService.PRINT_ROUTES` 加了這條路由）。版面照廟方的 Word 範本（2026-11-22）：A4 無邊界 2 欄 × 9 列、每格 105×33mm 固定列高；第一行郵遞區號接地址 15pt、字距 -1pt，地址折行時懸掛縮排對齊在郵遞區號後；空一行後姓名 22pt 置中，不加「收」；地址固定佔兩行高，一行的地址姓名位置也不變（範本會跟著上移）。範本用標楷體，我們沿用列印頁的內建楷體。名單地址最長 27 字，兩行放得下；地址若折到第三行會把姓名推出格子、姓名被截掉（目前名單沒有這種地址，真的出現再加工具列提示）。姓名不折行；兩字姓名補全形空白的規則見「列印方式」。帖子名單有 25 筆兩字姓名原本就用兩個半形空白排版（例如「郭  妙」）。
+
+### 前端 UI（shadcn/ui，2026-12-11）
+
+- 元件用 shadcn/ui 原本的元件（style `radix-vega`、Radix UI、Tailwind v4、lucide 圖示），放在 `frontend/src/components/ui`，用 `npx shadcn add` 加；主題色在 `src/index.css` 的 CSS 變數（主色藍、另加 success、warning、info 三組狀態色）。字型 Inter＋Noto Sans TC（fontsource 打包進 jar，離線也一樣），列印頁用霞鶩文楷。
+- 版面：Sidebar（可收成圖示、手機變抽屜）＋頁首（年度、找戶搜尋框）；每頁用 `components/Page` 統一寬度與標題列。
+- 清單：shadcn Data Table 做法，TanStack Table v8＋shadcn Table（`components/DataTable`），戶籍走後端分頁、帖子名單前端分頁。
+- 可打字的下拉（地區、干支、時辰、頁首找戶）：shadcn Combobox 的做法，Popover 掛在輸入框下、裡面是 Command（cmdk）清單；焦點一直留在輸入框，鍵盤規則照舊（`components/ComboInput`、`HouseholdSearchBox`）。
+- 日期：民國文字框＋shadcn Calendar（react-day-picker，標題「民國 115 年 5 月」）。
+- 確認：`components/confirm` 的 `useConfirm()`（AlertDialog）取代 window.confirm；改價、作廢、刪除成員、移戶、重設密碼、編輯燈種用 Dialog；提示用 Sonner。
+- 表單：登入、使用者、燈種用 react-hook-form＋zod；其他沿用原本的狀態與 `lib/` 檢查函式（規則和後端一致、有單元測試）。
+- 測試：Vitest（jsdom，`src/testing/setup.ts` 補 Radix 要的 API）與 Playwright 端對端冒煙測試（`frontend/e2e`，只對測試環境跑，網址用 `E2E_BASE_URL`）。
 
 ## 9. 未來擴充
 
