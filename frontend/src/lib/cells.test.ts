@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LightType, MemberView } from '../api/types'
 import {
-  cellIds, cellKey, cellsFromRecords, markNewRecordsExisting, markRecordsExisting, nextStatus, paidPrices, toggleCell, visibleLightTypes,
+  cellIds, cellKey, cellsFromRecords, fillHousehold, markNewRecordsExisting, undoFill, markRecordsExisting, nextStatus, paidPrices, toggleCell, visibleLightTypes,
   withoutMembers, type Cells,
 } from './cells'
 
@@ -59,5 +59,26 @@ describe('visibleLightTypes', () => {
     const types = [{ id: 1, active: true }, { id: 2, active: false }, { id: 3, active: false }] as LightType[]
     const members = [{ id: 7 }] as MemberView[]
     expect(visibleLightTypes(types, members, { '7:2': 'existing', '8:3': 'add' }).map((t) => t.id)).toEqual([1, 2])
+  })
+})
+
+describe('whole-household fill', () => {
+  it('ticks only members without this lantern and reports what it added', () => {
+    const cells: Cells = { '1:5': 'existing', '2:5': 'remove', '3:6': 'add' }
+    const { cells: next, added } = fillHousehold(cells, [1, 2, 3, 4], 5)
+    expect(next).toEqual({ '1:5': 'existing', '2:5': 'remove', '3:5': 'add', '4:5': 'add', '3:6': 'add' })
+    expect(added).toEqual(['3:5', '4:5'])
+    expect(cells).toEqual({ '1:5': 'existing', '2:5': 'remove', '3:6': 'add' })
+  })
+
+  it('adds nothing when everyone already has it', () => {
+    expect(fillHousehold({ '1:5': 'existing' }, [1], 5)).toEqual({ cells: { '1:5': 'existing' }, added: [] })
+  })
+
+  it('undo removes only cells it added that are still new, leaving earlier and hand-edited ones alone', () => {
+    const cells: Cells = { '1:5': 'existing', '3:5': 'add', '4:5': 'add', '9:5': 'add' }
+    // 4 號被手動取消過又是別的狀態就不動；9 號是之前手動勾的，不在 added 裡
+    expect(undoFill({ ...cells, '4:5': 'existing' }, ['3:5', '4:5'])).toEqual({ '1:5': 'existing', '4:5': 'existing', '9:5': 'add' })
+    expect(undoFill(cells, ['3:5', '4:5'])).toEqual({ '1:5': 'existing', '9:5': 'add' })
   })
 })

@@ -196,6 +196,7 @@ textarea.inp { padding: 10px 12px; min-height: 80px; }
 .combo-list li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 10px; min-height: 40px; border-radius: 6px; cursor: pointer; }
 .combo-list li.combo-on { background: var(--primary-soft); color: var(--primary-text); }
 .combo-list .combo-sub { font-size: 12px; color: var(--muted); }
+.mrow-all { background: #F9FAFB; }
 .search-box .combo-list { min-width: 320px; }
 .header-search { width: 280px; }
 .header-search .inp { min-height: 38px; }

@@ -14,6 +14,16 @@ interface Props {
   showGeneral?: boolean
   renderActions?: (member: MemberView) => ReactNode
   footer?: ReactNode
+  /** 有給才在最上面多一列「全戶安這種燈」（光明、太歲、文昌各一顆） */
+  fillAll?: FillAll
+}
+
+export interface FillAll {
+  /** 這顆按鈕目前有新勾的格子（再按一次會取消） */
+  isOn: (lightTypeId: number) => boolean
+  /** 按下去會新勾幾位 */
+  count: (lightTypeId: number) => number
+  onToggle: (lightTypeId: number) => void
 }
 
 const STATUS_TITLE: Record<CellStatus, string> = { none: '未安', existing: '已安', add: '本次新增', remove: '本次取消' }
@@ -42,7 +52,7 @@ function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, renderActions, footer }: Props) {
+export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, renderActions, footer, fillAll }: Props) {
   const status = (m: MemberView, t: LightType): CellStatus => statusOf(cells, m.id, t.id)
   const general = lightTypes.filter((t) => t.category === 'GENERAL')
   const bagua = lightTypes.filter((t) => t.category === 'BAGUA')
@@ -51,6 +61,32 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
 
   return (
     <div onKeyDown={moveFocus}>
+      {fillAll && showGeneral && members.length > 0 && (
+        <div className="mrow mrow-all">
+          <div className="mline">
+            <div className="namecell">
+              <span style={{ fontWeight: 700 }}>全戶（{members.length} 人）</span>
+              <span className="small muted" style={{ fontSize: 12 }}>一按全戶都安這種燈，已安的不重複收費；再按一次取消剛剛勾的</span>
+            </div>
+            <div className="lights">
+              {general.filter((t) => t.active).map((t) => {
+                const on = fillAll.isOn(t.id)
+                const count = fillAll.count(t.id)
+                return (
+                  <button key={t.id} type="button" className={`chip chip-lg ${on ? 'chip-add' : ''}`} data-col={t.id} aria-pressed={on}
+                    aria-label={`全戶安${t.name}`} disabled={!on && count === 0}
+                    title={on ? '再按一次取消剛剛用這顆按鈕勾的' : count === 0 ? '全戶都已經安了' : `幫還沒安的 ${count} 位勾上`}
+                    onClick={() => fillAll.onToggle(t.id)}>
+                    <span>全戶{t.name}</span>
+                    <span className="chip-sub">{on ? '再按取消' : count === 0 ? '都已安' : `＋${count} 人`}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {renderActions && <div className="actions" style={{ visibility: 'hidden' }} aria-hidden="true">{renderActions(members[0])}</div>}
+          </div>
+        </div>
+      )}
       {members.map((m) => {
         const picked = bagua.filter((t) => ['existing', 'add'].includes(status(m, t))).length
         return (

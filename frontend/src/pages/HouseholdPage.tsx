@@ -79,6 +79,12 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
     setConfirming(false)
   }
 
+  function toggleFill(lightTypeId: number) {
+    edits.toggleFill(lightTypeId)
+    setSaved(null)
+    setConfirming(false)
+  }
+
   async function save() {
     if (!detail) return
     setSaving(true)
@@ -162,6 +168,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
             <span className="hint" style={{ flexBasis: '100%' }}>點燈種按鈕安燈或取消，改好後按「存檔並收款」。改生辰、地址用旁邊的按鈕。鍵盤：方向鍵在格子間移動、空白鍵切換、Ctrl+Enter 存檔。</span>
           </div>
           <LanternMatrix members={detail.members} lightTypes={edits.visibleTypes} cells={edits.cells} onToggle={toggle} showPrice={showPrice} showBagua={showBagua} showGeneral={showGeneral}
+            fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }}
             renderActions={(m) => (
               <>
                 <Link to={`/members/${m.id}`} className="btn btn-sm">改生辰資料</Link>
