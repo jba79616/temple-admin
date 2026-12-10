@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { admin as adminApi, configs as api } from '../api'
 import type { ConfigView, RebuildReport, TaisuiView } from '../api/types'
 import { useAuth } from '../lib/auth'
@@ -41,13 +41,28 @@ export function yearChangeConfirmText(from: number, to: number): string {
     `民國 ${rocYear(from)} 年與更早的紀錄完整保留，不會被刪，之後也能改回來。`
 }
 
+/** 民國年欄位打的字換成西元；不是 1–3 位數字就是 NaN。 */
+export function yearFromRoc(text: string): number {
+  return /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) + 1911 : NaN
+}
+
+/**
+ * 目前年度：一個民國年數字欄，旁邊即時顯示「年 丁未（西元 2027）」。鍵盤上下鍵加減一年（自己處理，各瀏覽器一致），
+ * 也可以直接打數字；原生的小上下箭頭留給滑鼠點。按「儲存」才改，存前二次確認。
+ */
 function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boolean; onSave: (year: number) => void }) {
   const [text, setText] = useState(String(rocYear(saved)))
   useEffect(() => setText(String(rocYear(saved))), [saved])
 
-  const year = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) + 1911 : NaN
+  const year = yearFromRoc(text)
   const valid = year >= MIN_YEAR && year <= MAX_YEAR
-  const step = (delta: number) => setText(String(rocYear(Math.min(MAX_YEAR, Math.max(MIN_YEAR, (valid ? year : saved) + delta)))))
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const next = (valid ? year : saved) + (e.key === 'ArrowUp' ? 1 : -1)
+    setText(String(rocYear(Math.min(MAX_YEAR, Math.max(MIN_YEAR, next)))))
+  }
 
   return (
     <>
@@ -57,15 +72,17 @@ function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boole
       </div>
       {isAdmin && (
         <>
-          <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn btn-ghost" onClick={() => step(-1)} disabled={valid && year <= MIN_YEAR}>−1 年</button>
+          <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
             <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
               民國
-              <input id="cfg-current_year" className="inp num" style={{ width: 84, textAlign: 'center' }} inputMode="numeric" aria-label="民國年" value={text} onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))} />
-              年
+              <input id="cfg-current_year" className="inp num" type="number" min={rocYear(MIN_YEAR)} max={rocYear(MAX_YEAR)} step={1}
+                style={{ width: 96, textAlign: 'center' }} aria-label="民國年" aria-describedby="cfg-current_year-text" value={text}
+                onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))} onKeyDown={onKeyDown} />
+              <span id="cfg-current_year-text" data-testid="year-text" style={{ whiteSpace: 'nowrap' }}>
+                {valid ? <>年 {ganzhiOfYear(year)}<span className="muted">（西元 {year}）</span></> : '年'}
+              </span>
             </span>
-            <button type="button" className="btn btn-ghost" onClick={() => step(1)} disabled={valid && year >= MAX_YEAR}>+1 年</button>
-            <button type="button" className="btn" style={SAVE_STYLE} onClick={() => onSave(year)} disabled={!valid || year === saved}>儲存</button>
+            <button type="button" className="btn btn-sm" style={SAVE_STYLE} onClick={() => onSave(year)} disabled={!valid || year === saved}>儲存</button>
           </div>
           {!valid && <div className="small error">請輸入民國年（{rocYear(MIN_YEAR)} 到 {rocYear(MAX_YEAR)}）</div>}
           {valid && year !== saved && <div className="small" data-testid="year-pending">要改成 民國 {rocYear(year)} 年 {ganzhiOfYear(year)}<span className="muted">（西元 {year}）</span>，按「儲存」後會再確認一次。</div>}

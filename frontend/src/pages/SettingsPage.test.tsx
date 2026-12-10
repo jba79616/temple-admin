@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigView } from '../api/types'
-import SettingsPage, { PRAYER_MONTHS, descriptionHint, yearChangeConfirmText } from './SettingsPage'
+import SettingsPage, { PRAYER_MONTHS, descriptionHint, yearChangeConfirmText, yearFromRoc } from './SettingsPage'
 
 const { update, taisui, rebuild, reload } = vi.hoisted(() => ({ update: vi.fn(), taisui: vi.fn(), rebuild: vi.fn(), reload: vi.fn() }))
 vi.mock('../api', () => ({ configs: { update, taisui }, admin: { rebuild } }))
@@ -48,22 +48,14 @@ async function render() {
   })
 }
 
-const button = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text)!
-const yearInput = () => container.querySelector<HTMLInputElement>('input[aria-label="民國年"]')!
+const yearInput = () => container.querySelector<HTMLInputElement>('#cfg-current_year')!
 const monthSelect = () => container.querySelector<HTMLSelectElement>('#cfg-prayer_month')!
-const yearSaveButton = () => yearInput().closest('.row')!.parentElement!.querySelector<HTMLButtonElement>('button.btn:not(.btn-ghost)')!
+const yearSaveButton = () => yearInput().closest('.row')!.parentElement!.querySelector('button')!
 const monthSaveButton = () => monthSelect().parentElement!.querySelector('button')!
 const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
 
 async function click(el: HTMLElement) {
   await act(async () => el.click())
-}
-
-async function type(el: HTMLInputElement, text: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  })
 }
 
 async function choose(select: HTMLSelectElement, value: string) {
@@ -73,23 +65,40 @@ async function choose(select: HTMLSelectElement, value: string) {
   })
 }
 
+async function type(el: HTMLInputElement, text: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function press(el: HTMLElement, key: string) {
+  await act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+}
+
 describe('目前年度', () => {
-  it('用民國顯示，西元只當小字，輸入框也是民國', async () => {
+  it('民國年數字欄，旁邊寫干支與西元；沒有 ±1 按鈕', async () => {
     await render()
     expect(byTestId('year-current')!.textContent).toBe('民國 116 年 丁未')
     expect(container.textContent).toContain('（西元 2027）')
+    expect(yearInput().type).toBe('number')
     expect(yearInput().value).toBe('116')
+    expect(byTestId('year-text')!.textContent).toBe('年 丁未（西元 2027）')
     expect(yearSaveButton().disabled).toBe(true)
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('+1 年')
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('−1 年')
   })
 
-  it('−1 年／+1 年按鈕調整民國年，存回 DB 的是西元', async () => {
+  it('上下鍵加減一年，旁邊的干支西元即時跟著變，存回 DB 的是西元', async () => {
     await render()
-    await click(button('+1 年'))
-    await click(button('+1 年'))
+    await press(yearInput(), 'ArrowUp')
+    await press(yearInput(), 'ArrowUp')
     expect(yearInput().value).toBe('118')
-    await click(button('−1 年'))
+    expect(byTestId('year-text')!.textContent).toBe('年 己酉（西元 2029）')
+    await press(yearInput(), 'ArrowDown')
     expect(yearInput().value).toBe('117')
     expect(byTestId('year-pending')!.textContent).toContain('民國 117 年 戊申（西元 2028）')
+    expect(update).not.toHaveBeenCalled() // 按儲存才改
 
     await click(yearSaveButton())
     expect(update).toHaveBeenCalledWith('current_year', '2028')
@@ -99,19 +108,32 @@ describe('目前年度', () => {
   it('直接打民國年也可以，打錯會提示且不能存', async () => {
     await render()
     await type(yearInput(), '120')
-    expect(byTestId('year-pending')!.textContent).toContain('民國 120 年')
+    expect(byTestId('year-text')!.textContent).toBe('年 辛亥（西元 2031）')
     await click(yearSaveButton())
     expect(update).toHaveBeenCalledWith('current_year', '2031')
 
     await type(yearInput(), '2027')
     expect(container.textContent).toContain('請輸入民國年（79 到 189）')
+    expect(byTestId('year-text')!.textContent).toBe('年')
     expect(yearSaveButton().disabled).toBe(true)
+    await type(yearInput(), '')
+    expect(yearSaveButton().disabled).toBe(true)
+  })
+
+  it('上下鍵停在 79 到 189 之間', async () => {
+    await render()
+    await type(yearInput(), '189')
+    await press(yearInput(), 'ArrowUp')
+    expect(yearInput().value).toBe('189')
+    await type(yearInput(), '79')
+    await press(yearInput(), 'ArrowDown')
+    expect(yearInput().value).toBe('79')
   })
 
   it('儲存前二次確認，確認框寫清楚從哪一年改成哪一年與效果；取消就不存', async () => {
     confirmSpy.mockReturnValue(false)
     await render()
-    await click(button('+1 年'))
+    await press(yearInput(), 'ArrowUp')
     await click(yearSaveButton())
     expect(confirmSpy).toHaveBeenCalledTimes(1)
     const message = confirmSpy.mock.calls[0][0]!
@@ -122,15 +144,18 @@ describe('目前年度', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('確認文字往回改也寫對', () => {
+  it('確認文字往回改也寫對；民國年換西元', () => {
     expect(yearChangeConfirmText(2027, 2026)).toContain('從民國 116 年（丁未）改成民國 115 年（丙午）')
+    expect(yearFromRoc(' 116 ')).toBe(2027)
+    expect(yearFromRoc('')).toBeNaN()
+    expect(yearFromRoc('2027')).toBeNaN()
   })
 
-  it('非管理員只看得到民國年，沒有按鈕', async () => {
+  it('非管理員只看得到民國年，沒有輸入欄與按鈕', async () => {
     state.role = 'STAFF'
     await render()
     expect(byTestId('year-current')!.textContent).toBe('民國 116 年 丁未')
-    expect(container.querySelector('input[aria-label="民國年"]')).toBeNull()
+    expect(container.querySelector('#cfg-current_year')).toBeNull()
     expect(container.querySelectorAll('button').length).toBe(0)
   })
 })

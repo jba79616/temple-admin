@@ -1,3 +1,4 @@
+import RocDateInput from '../../components/RocDateInput'
 import type { Ref } from 'react'
 import type { RegistrationChanges } from '../../lib/registration'
 import { money, rocDate, rocYear, todayIso } from '../../lib/roc'
@@ -43,8 +44,8 @@ export default function ChargePanel({ ref, changes, canOverride, onToggleOverrid
       </label>
       {b.on && (
         <div className="row">
-          <label className="fld small muted">登記日（民國 {rocDate(b.regDate)}）<input type="date" className="inp" value={b.regDate} max={todayIso()} onChange={(e) => b.setRegDate(e.target.value)} /></label>
-          <label className="fld small muted">收款日（民國 {rocDate(b.payDate)}）<input type="date" className="inp" value={b.payDate} max={todayIso()} onChange={(e) => b.setPayDate(e.target.value)} /></label>
+          <RocDateInput id="bf-reg" label="登記日（民國）" value={b.regDate} max={todayIso()} onChange={b.setRegDate} />
+          <RocDateInput id="bf-pay" label="收款日（民國）" value={b.payDate} max={todayIso()} onChange={b.setPayDate} />
           <div className="small muted">入帳日永遠是今天，日結看入帳日；報表看登記日與收款日。</div>
         </div>
       )}
