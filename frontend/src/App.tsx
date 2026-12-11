@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import { useAuth } from './lib/auth'
 import { ConfigProvider } from './lib/config'
+import { lazyPage } from './lib/lazyPage'
 import ClosingPage from './pages/ClosingPage'
 import HouseholdFormPage from './pages/HouseholdFormPage'
 import HouseholdPage from './pages/HouseholdPage'
@@ -16,16 +17,16 @@ import RegistryPage from './pages/RegistryPage'
 import SearchPage from './pages/SearchPage'
 import SettingsPage from './pages/SettingsPage'
 
-const CardsPrint = lazy(() => import('./pages/print/CardsPrint'))
-const NameListPrint = lazy(() => import('./pages/print/NameListPrint'))
-const ApplicationFormPrint = lazy(() => import('./pages/print/ApplicationFormPrint'))
-const LabelsPrint = lazy(() => import('./pages/print/LabelsPrint'))
-const WenshuPrint = lazy(() => import('./pages/print/WenshuPrint'))
-const ImportPage = lazy(() => import('./pages/ImportPage'))
-const AuditPage = lazy(() => import('./pages/AuditPage'))
-const UsersPage = lazy(() => import('./pages/UsersPage'))
+const CardsPrint = lazyPage(() => import('./pages/print/CardsPrint'))
+const NameListPrint = lazyPage(() => import('./pages/print/NameListPrint'))
+const ApplicationFormPrint = lazyPage(() => import('./pages/print/ApplicationFormPrint'))
+const LabelsPrint = lazyPage(() => import('./pages/print/LabelsPrint'))
+const WenshuPrint = lazyPage(() => import('./pages/print/WenshuPrint'))
+const ImportPage = lazyPage(() => import('./pages/ImportPage'))
+const AuditPage = lazyPage(() => import('./pages/AuditPage'))
+const UsersPage = lazyPage(() => import('./pages/UsersPage'))
 
-// 列印頁與管理頁另外切成小檔，櫃台平常用不到就不先下載
+// 列印頁與管理頁另外切成小檔，櫃台平常用不到就不先下載；部署新版後舊分頁載不到舊檔會自動重新整理（lazyPage）
 export default function App() {
   const { me, loading } = useAuth()
   if (loading) return <div className="p-6 text-sm text-muted-foreground">載入中…</div>
