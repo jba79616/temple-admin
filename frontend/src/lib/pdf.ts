@@ -29,6 +29,14 @@ export const browser = {
 export const IOS_HINT = 'PDF 會在新分頁打開，按「分享」→「儲存到檔案」'
 export const ANDROID_WAIT = '正在產生 PDF，約幾秒到十幾秒，好了 Chrome 會跳出「已下載」'
 export const ANDROID_DONE = 'PDF 已下載，在通知列或「檔案」→「下載」裡'
+/** Chrome 對 http 網站（localhost 除外）的 PDF 下載一律提醒「不是安全連線、檔案可能遭竄改」，要按一下才保留；程式改不掉，只能先講清楚。 */
+export const ANDROID_KEEP = '若 Chrome 說網站不安全、檔案可能遭竄改，按「保留」即可，檔案是完整的'
+export const DESKTOP_KEEP = '若 Chrome 顯示「已禁止下載」：這是 Chrome 對 http 網站的提醒，在下載清單按「下載不安全的檔案」即可，檔案是完整的'
+
+/** 網址是 http、又不是本機：Chrome 會對下載跳不安全提醒（Chromium insecure_download_blocking：http 且非 localhost，PDF 不在免提醒的副檔名裡）。 */
+export function warnsOnDownload(loc: Pick<Location, 'protocol' | 'hostname'> = window.location): boolean {
+  return loc.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]', '::1'].includes(loc.hostname)
+}
 const READY_COOKIE = 'temple_pdf'
 const POLL_MS = 400
 const GIVE_UP_MS = 180_000
@@ -55,7 +63,7 @@ export function usePdfDownload(onError: (message: string) => void) {
   function downloadOnAndroid(printPath: string): Promise<boolean> {
     const token = randomToken()
     setBusy(true)
-    setNotice(ANDROID_WAIT)
+    setNotice(warnsOnDownload() ? `${ANDROID_WAIT}；${ANDROID_KEEP}` : ANDROID_WAIT)
     browser.assign(pdfUrl(printPath, { token }))
     const started = Date.now()
     return new Promise((resolve) => {
@@ -65,7 +73,7 @@ export function usePdfDownload(onError: (message: string) => void) {
         if (timer.current) clearInterval(timer.current)
         timer.current = null
         setBusy(false)
-        setNotice(ready ? ANDROID_DONE : null)
+        setNotice(ready ? (warnsOnDownload() ? `${ANDROID_DONE}（若被 Chrome 擋下，按「保留」）` : ANDROID_DONE) : null)
         if (ready) toast.success(ANDROID_DONE)
         resolve(ready)
       }, POLL_MS)
@@ -85,6 +93,7 @@ export function usePdfDownload(onError: (message: string) => void) {
     setBusy(true)
     try {
       await downloadPdf(printPath)
+      if (warnsOnDownload()) toast.info(DESKTOP_KEEP, { duration: 10_000 })
       return true
     } catch (e) {
       onError(e instanceof Error ? e.message : 'PDF 轉檔失敗')

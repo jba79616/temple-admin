@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { click, mount, type Mounted } from '../testing/dom'
-import { ANDROID_DONE, ANDROID_WAIT, browser, IOS_HINT, isPhoneOrTablet, pdfDevice, pdfUrl, usePdfDownload } from './pdf'
+import { ANDROID_DONE, ANDROID_KEEP, ANDROID_WAIT, browser, IOS_HINT, isPhoneOrTablet, pdfDevice, pdfUrl, usePdfDownload, warnsOnDownload } from './pdf'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
@@ -24,6 +24,15 @@ describe('pdfDevice', () => {
     expect(pdfDevice({ userAgent: ANDROID, maxTouchPoints: 5 })).toBe('android')
     expect(pdfDevice({ userAgent: WINDOWS, maxTouchPoints: 10 })).toBe('desktop')
     expect(pdfDevice({ userAgent: MAC, maxTouchPoints: 0 })).toBe('desktop')
+  })
+})
+
+describe('warnsOnDownload', () => {
+  it.each([
+    ['http:', '100.106.146.124', true], ['http:', '192.168.1.20', true], ['http:', 'temple.local', true],
+    ['http:', 'localhost', false], ['http:', '127.0.0.1', false], ['https:', '100.106.146.124', false],
+  ])('%s//%s → %s', (protocol, hostname, expected) => {
+    expect(warnsOnDownload({ protocol, hostname })).toBe(expected)
   })
 })
 
@@ -76,6 +85,16 @@ describe('usePdfDownload', () => {
     cookies = `other=1; temple_pdf=${new URL(url, 'http://x').searchParams.get('token')}`
     await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 2000 })
     expect(m.container.querySelector('output')!.textContent).toBe(ANDROID_DONE)
+  })
+
+  it('on Android over http to a non-local address also says to press 保留 when Chrome warns', async () => {
+    vi.stubGlobal('navigator', { ...navigator, userAgent: ANDROID, maxTouchPoints: 5 })
+    vi.stubGlobal('location', { ...window.location, protocol: 'http:', hostname: '100.106.146.124' })
+    vi.spyOn(browser, 'assign').mockImplementation(() => {})
+    vi.spyOn(browser, 'cookie').mockImplementation(() => '')
+    await m.render(<Button onError={vi.fn()} />)
+    await click(m.container.querySelector('button')!)
+    expect(m.container.querySelector('output')!.textContent).toBe(`${ANDROID_WAIT}；${ANDROID_KEEP}`)
   })
 
   it('on an iPhone shows how to save next to the button and opens the inline PDF in a new tab right in the tap, without fetching first', async () => {
