@@ -32,6 +32,8 @@ test('on Android, 下載 PDF really downloads the file from the tap, with the Ch
   await page.goto('/print/cards?householdId=1439&year=2026')
   await expect(page.locator('.sheet').first()).toBeVisible()
   const button = page.getByRole('button', { name: '下載 PDF' })
+  // 伺服器轉檔有時很快，先讓回應晚 2 秒，才看得到「正在產生」那段
+  await page.route('**/api/print/pdf?**', async (route) => { await new Promise((r) => setTimeout(r, 2000)); await route.continue() })
   const downloading = page.waitForEvent('download')
   await button.click()
   // 伺服器轉檔要幾秒：按鈕停用、顯示正在產生，避免連按
