@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { getCoreRowModel, type ColumnDef } from '@tanstack/react-table'
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { lightTypes as api } from '@/api'
 import type { LightType } from '@/api/types'
-import { DataTable } from '@/components/DataTable'
+import { DataTable, useDataTable } from '@/components/DataTable'
 import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
@@ -144,7 +144,8 @@ export default function LightTypesPage() {
     } satisfies ColumnDef<LightType>] : []),
   ], [isAdmin])
 
-  const table = useReactTable({ data: list ?? [], columns, getRowId: (t) => String(t.id), getCoreRowModel: getCoreRowModel() })
+  const data = useMemo(() => list ?? [], [list])
+  const table = useDataTable({ data, columns, getRowId: (t) => String(t.id), getCoreRowModel: getCoreRowModel() })
 
   return (
     <Page width="narrow" title="燈種與價格" description={isAdmin ? '改價只影響之後的單。太歲燈只能有一種。' : '只有管理員可以修改。'}

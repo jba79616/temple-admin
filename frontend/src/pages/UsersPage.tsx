@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { getCoreRowModel, type ColumnDef } from '@tanstack/react-table'
 import { KeyRoundIcon, UserPlusIcon } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { users as api } from '@/api'
 import type { Role, UserView } from '@/api/types'
-import { DataTable } from '@/components/DataTable'
+import { DataTable, useDataTable } from '@/components/DataTable'
 import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
@@ -112,7 +112,8 @@ export default function UsersPage() {
     },
   ], [actions, changeRole])
 
-  const table = useReactTable({ data: list ?? [], columns, getRowId: (u) => String(u.id), getCoreRowModel: getCoreRowModel() })
+  const data = useMemo(() => list ?? [], [list])
+  const table = useDataTable({ data, columns, getRowId: (u) => String(u.id), getCoreRowModel: getCoreRowModel() })
 
   return (
     <Page width="narrow" title="使用者" description="新增、停用、重設密碼、角色。不能停用自己。">

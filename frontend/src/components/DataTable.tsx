@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import { flexRender, type Row, type Table as TanTable } from '@tanstack/react-table'
+import { flexRender, useReactTable, type Row, type TableOptions, type Table as TanTable } from '@tanstack/react-table'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DesktopOnly, MobileList } from '@/components/MobileList'
@@ -14,6 +14,18 @@ declare module '@tanstack/react-table' {
     /** 套在這一欄的 th 與 td */
     className?: string
   }
+}
+
+/**
+ * 所有表格都用這個，不要直接 useReactTable。
+ *
+ * 分頁、展開都由頁面自己管（state 傳進來），所以關掉 TanStack 的 autoReset：它在 data 換了參考時會用微任務排
+ * 一個「重設頁碼／展開」的 setState。頁面若每次 render 都給新陣列（例如 rows.slice()），就變成
+ * render → 重設 → render 的無限迴圈；在打字、點擊這類離散事件裡 React 同步處理更新，迴圈不會讓出主執行緒，整頁卡死。
+ * data 仍請用 useMemo 或 state 保持同一個參考，表格才不會每次都重算。
+ */
+export function useDataTable<T>(options: TableOptions<T>): TanTable<T> {
+  return useReactTable({ ...options, autoResetAll: false })
 }
 
 interface Props<T> {

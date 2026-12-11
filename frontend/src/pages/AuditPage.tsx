@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { getCoreRowModel, type ColumnDef } from '@tanstack/react-table'
 import { audit as api } from '@/api'
 import type { AuditView } from '@/api/types'
-import { DataTable } from '@/components/DataTable'
+import { DataTable, useDataTable } from '@/components/DataTable'
 import { MobileItem } from '@/components/MobileList'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
@@ -49,7 +49,7 @@ export default function AuditPage() {
   }, [table, rowId])
 
   const data = useMemo(() => logs ?? [], [logs])
-  const t = useReactTable({ data, columns, getRowId: (l) => String(l.id), getCoreRowModel: getCoreRowModel() })
+  const t = useDataTable({ data, columns, getRowId: (l) => String(l.id), getCoreRowModel: getCoreRowModel() })
 
   return (
     <Page width="narrow" title="稽核日誌" description="成員、戶、燈種、設定、帖子名單的修改前後">

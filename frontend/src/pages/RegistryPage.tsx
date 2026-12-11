@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { getCoreRowModel, getExpandedRowModel, useReactTable, type ColumnDef, type ExpandedState } from '@tanstack/react-table'
+import { getCoreRowModel, getExpandedRowModel, type ColumnDef, type ExpandedState } from '@tanstack/react-table'
 import { ChevronRightIcon, SearchIcon } from 'lucide-react'
 import { registry } from '@/api'
 import type { HouseholdRow, MemberRow, PageView } from '@/api/types'
-import { DataTable, Pager } from '@/components/DataTable'
+import { DataTable, Pager, useDataTable } from '@/components/DataTable'
 import ImeInput from '@/components/ImeInput'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
@@ -147,7 +147,7 @@ export default function RegistryPage() {
   }, [current, view])
   const columns = useMemo(() => [view === 'members' ? idColumn : expanderColumn, ...memberColumns], [view])
 
-  const table = useReactTable({
+  const table = useDataTable({
     data, columns, state: { expanded }, onExpandedChange: setExpanded,
     getRowId: (r) => r.key, getSubRows: (r) => r.subRows, getCoreRowModel: getCoreRowModel(), getExpandedRowModel: getExpandedRowModel(),
   })

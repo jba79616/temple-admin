@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
+import { getCoreRowModel, type ColumnDef } from '@tanstack/react-table'
 import { DownloadIcon, ExternalLinkIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { mailing as api } from '@/api'
 import type { MailingView } from '@/api/types'
 import { useConfirm } from '@/components/confirm'
-import { DataTable, Pager } from '@/components/DataTable'
+import { DataTable, Pager, useDataTable } from '@/components/DataTable'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,7 +42,8 @@ export default function MailingPage() {
   const all = useMemo(() => list ?? [], [list])
   const stats = useMemo(() => mailingStats(all), [all])
   const shown = useMemo(() => filterMailing(all, q, filter), [all, q, filter])
-  const { pages, safePage, rows: pageRows } = pageOf(shown, page, pageSize)
+  // 表格的 data 要同一個參考，每次 render 新切一個陣列會讓表格不停重算
+  const { pages, safePage, rows: pageRows } = useMemo(() => pageOf(shown, page, pageSize), [shown, page, pageSize])
 
   const changeQuery = (patch: { q?: string; filter?: MailingFilter }) => {
     if (patch.q !== undefined) setQ(patch.q)
@@ -127,7 +128,7 @@ export default function MailingPage() {
     },
   ], [isAdmin, remove, toggleActive])
 
-  const table = useReactTable({
+  const table = useDataTable({
     data: pageRows, columns, getRowId: (r) => String(r.id), getCoreRowModel: getCoreRowModel(),
     state: { expanded: typeof editing === 'number' ? { [String(editing)]: true } : {} }, getRowCanExpand: () => true,
   })
