@@ -5,27 +5,30 @@ import type { HouseholdSummary, MemberView } from '../../api/types'
 import { useConfirm } from '@/components/confirm'
 import { moveConfirmText, moveTargets } from '../../lib/member'
 
-export function useMemberMove(member: MemberView | null, onError: (message: string) => void) {
+/** 移戶對話框的狀態；搜尋、移戶失敗的訊息（error）顯示在對話框裡，頁面上的錯誤橫幅會被遮罩蓋住。 */
+export function useMemberMove(member: MemberView | null) {
   const navigate = useNavigate()
   const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<HouseholdSummary[]>([])
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   function close() {
     setOpen(false)
     setHits([])
     setQuery('')
+    setError('')
   }
 
   async function search() {
     if (!member || !query.trim()) return
-    onError('')
+    setError('')
     try {
       setHits(moveTargets(await households.search(query.trim()), member.householdId))
     } catch (e) {
-      onError(e instanceof Error ? e.message : '搜尋失敗')
+      setError(e instanceof Error ? e.message : '搜尋失敗')
     }
   }
 
@@ -33,17 +36,17 @@ export function useMemberMove(member: MemberView | null, onError: (message: stri
     if (!member || busy) return
     if (!(await confirm({ title: '確定移戶？', description: moveConfirmText(member, target), confirmText: '移過去' }))) return
     setBusy(true)
-    onError('')
+    setError('')
     try {
       await membersApi.move(member.id, target.id)
       navigate(`/households/${target.id}`)
     } catch (e) {
-      onError(e instanceof Error ? e.message : '移戶失敗')
+      setError(e instanceof Error ? e.message : '移戶失敗')
       setBusy(false)
     }
   }
 
-  return { open, setOpen, close, query, setQuery, hits, busy, search, moveTo }
+  return { open, setOpen, close, query, setQuery, hits, busy, error, search, moveTo }
 }
 
 export type MemberMove = ReturnType<typeof useMemberMove>

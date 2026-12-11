@@ -1,4 +1,5 @@
 import { SearchIcon } from 'lucide-react'
+import { ErrorAlert } from '@/components/Page'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -32,6 +33,7 @@ export default function MovePanel({ move, name, blockedAsHead }: { move: MemberM
             )}
           </div>
         )}
+        <ErrorAlert>{move.error}</ErrorAlert>
         <DialogFooter><Button type="button" variant="outline" onClick={move.close}>返回</Button></DialogFooter>
       </DialogContent>
     </Dialog>

@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router'
 import { members as membersApi } from '../../api'
 import type { MemberView } from '../../api/types'
 
-export function useMemberRemoval(member: MemberView | null, needsNewHead: boolean, onError: (message: string) => void) {
+/** 刪除成員的對話框狀態；失敗訊息（error）顯示在對話框裡，頁面上的錯誤橫幅會被遮罩蓋住。 */
+export function useMemberRemoval(member: MemberView | null, needsNewHead: boolean) {
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const [error, setError] = useState('')
   const [reason, setReason] = useState('')
   const [newHeadId, setNewHeadId] = useState<number | ''>('')
   const [busy, setBusy] = useState(false)
@@ -14,18 +16,23 @@ export function useMemberRemoval(member: MemberView | null, needsNewHead: boolea
   async function confirm() {
     if (!member || busy) return
     setBusy(true)
-    onError('')
+    setError('')
     try {
       await membersApi.remove(member.id, reason.trim(), needsNewHead ? Number(newHeadId) : null)
       navigate(`/households/${member.householdId}`)
     } catch (e) {
-      onError(e instanceof Error ? e.message : '刪除失敗')
+      setError(e instanceof Error ? e.message : '刪除失敗')
     } finally {
       setBusy(false)
     }
   }
 
-  return { open, setOpen, reason, setReason, newHeadId, setNewHeadId, busy, canConfirm, confirm }
+  function setOpen(next: boolean) {
+    setOpenState(next)
+    setError('')
+  }
+
+  return { open, setOpen, error, reason, setReason, newHeadId, setNewHeadId, busy, canConfirm, confirm }
 }
 
 export type MemberRemoval = ReturnType<typeof useMemberRemoval>

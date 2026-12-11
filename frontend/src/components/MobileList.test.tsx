@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { getCoreRowModel, useReactTable } from '@tanstack/react-table'
+import { getCoreRowModel } from '@tanstack/react-table'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClosingView, OrderView } from '../api/types'
@@ -7,7 +7,7 @@ import ClosingHistory from '../pages/closing/ClosingHistory'
 import type { ClosingAmend } from '../pages/closing/useClosingAmend'
 import HouseholdOrders from '../pages/household/HouseholdOrders'
 import { buttonByText, click, mount, type Mounted } from '../testing/dom'
-import { DataTable } from './DataTable'
+import { DataTable, useDataTable } from './DataTable'
 import { MobileItem } from './MobileList'
 
 const LONG = '陳俊文 光明燈；陳俊文 八卦轉運斗（舊資料）；林杏娟 光明燈；林杏娟 八卦轉運斗（舊資料）；胡萩容 光明燈'
@@ -70,7 +70,7 @@ describe('closing history amend form', () => {
 
 describe('DataTable with a mobile renderer', () => {
   function Audit({ rows }: { rows: { id: number; what: string; diff: string }[] }) {
-    const table = useReactTable({ data: rows, columns: [{ accessorKey: 'what', header: '表' }, { accessorKey: 'diff', header: '變更' }], getRowId: (r) => String(r.id), getCoreRowModel: getCoreRowModel() })
+    const table = useDataTable({ data: rows, columns: [{ accessorKey: 'what', header: '表' }, { accessorKey: 'diff', header: '變更' }], getRowId: (r) => String(r.id), getCoreRowModel: getCoreRowModel() })
     return <DataTable table={table} empty="沒有紀錄" renderMobile={({ original: r }) => <MobileItem key={r.id} title={r.what}>{r.diff}</MobileItem>} />
   }
 

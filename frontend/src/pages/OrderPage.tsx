@@ -27,6 +27,8 @@ export default function OrderPage() {
   const [error, setError] = useState('')
   const [voiding, setVoiding] = useState(false)
   const [voidReason, setVoidReason] = useState('')
+  // 作廢失敗的訊息放在對話框裡：頁面上的錯誤橫幅會被對話框的遮罩蓋住
+  const [voidError, setVoidError] = useState('')
   const [created, setCreated] = useState<OrderView | null>(null)
   const [busy, setBusy] = useState(false)
   const correction = useOrderCorrection(order)
@@ -39,14 +41,14 @@ export default function OrderPage() {
   async function doVoid() {
     if (busy) return
     setBusy(true)
-    setError('')
+    setVoidError('')
     try {
       await ordersApi.void(orderId, voidReason.trim())
       setVoiding(false)
       toast.success(`單據 #${orderId} 已作廢，請把現金退還信眾`)
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : '作廢失敗')
+      setVoidError(e instanceof Error ? e.message : '作廢失敗')
     } finally {
       setBusy(false)
     }
@@ -93,7 +95,7 @@ export default function OrderPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {!order.closed && <div><Button type="button" variant="destructive" onClick={() => setVoiding(true)}><XCircleIcon />作廢此單</Button></div>}
+            {!order.closed && <div><Button type="button" variant="destructive" onClick={() => { setVoidError(''); setVoiding(true) }}><XCircleIcon />作廢此單</Button></div>}
             {order.closed && !correction.correcting && (
               <div><Button type="button" onClick={() => correction.open().catch((e) => setError(e.message))}><FilePenLineIcon />開更正單</Button></div>
             )}
@@ -103,7 +105,7 @@ export default function OrderPage() {
           </CardContent>
         </Card>
       )}
-      <VoidPanel open={voiding} paid={order.paid} reason={voidReason} onReason={setVoidReason} busy={busy} onConfirm={doVoid} onCancel={() => setVoiding(false)} />
+      <VoidPanel open={voiding} paid={order.paid} reason={voidReason} onReason={setVoidReason} busy={busy} error={voidError} onConfirm={doVoid} onCancel={() => setVoiding(false)} />
 
       <Card size="sm">
         <CardHeader><CardTitle>稽核</CardTitle></CardHeader>

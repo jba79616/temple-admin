@@ -33,8 +33,8 @@ export default function MemberPage() {
 
   const others = member && household ? otherMembers(household, member) : []
   const headWithOthers = !!member?.head && others.length > 0
-  const move = useMemberMove(member, setError)
-  const removal = useMemberRemoval(member, headWithOthers, setError)
+  const move = useMemberMove(member)
+  const removal = useMemberRemoval(member, headWithOthers)
 
   const dirty = isMemberDirty(form, member)
   useUnsavedGuard(dirty && !saving && !removal.busy && !move.busy)

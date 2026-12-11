@@ -41,7 +41,7 @@ const schema = z.object({
   if (errors.sortOrder) ctx.addIssue({ code: 'custom', path: ['sortOrder'], message: errors.sortOrder })
 })
 
-function LightTypeDialog({ initial, isNew, onClose, onSaved }: { initial: LightTypeForm; isNew: boolean; onClose: () => void; onSaved: (form: LightTypeForm) => Promise<void> }) {
+function LightTypeDialog({ initial, isNew, error, onClose, onSaved }: { initial: LightTypeForm; isNew: boolean; error: string; onClose: () => void; onSaved: (form: LightTypeForm) => Promise<void> }) {
   const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<LightTypeForm>({ resolver: zodResolver(schema), defaultValues: initial, mode: 'onChange' })
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !isSubmitting) onClose() }}>
@@ -95,6 +95,7 @@ function LightTypeDialog({ initial, isNew, onClose, onSaved }: { initial: LightT
             )} />
           </div>
         </form>
+        <ErrorAlert>{error}</ErrorAlert>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>取消</Button>
           <Button type="submit" form="light-type-form" disabled={isSubmitting}>{isSubmitting && <Spinner />}{isSubmitting ? '儲存中…' : '儲存'}</Button>
@@ -110,6 +111,8 @@ export default function LightTypesPage() {
   const [list, setList] = useState<LightType[] | null>(null)
   const [editing, setEditing] = useState<{ id: number | 'new'; form: LightTypeForm } | null>(null)
   const [error, setError] = useState('')
+  // 存檔被後端拒絕時對話框留著（填的內容不丟），訊息顯示在對話框裡
+  const [dialogError, setDialogError] = useState('')
 
   const load = useCallback(async () => setList(await api.list(true)), [])
   useEffect(() => { load().catch((e) => setError(e.message)) }, [load])
@@ -117,17 +120,17 @@ export default function LightTypesPage() {
   async function save(form: LightTypeForm) {
     const input = toLightTypeInput(form)
     if (!editing || input === null) return
-    setError('')
+    setDialogError('')
     try {
       if (editing.id === 'new') await api.create(input)
       else await api.update(editing.id, input)
-      setEditing(null)
-      toast.success(`燈種「${input.name}」已儲存`)
-      await load()
     } catch (e) {
-      setEditing(null)
-      setError(e instanceof Error ? e.message : '儲存失敗')
+      setDialogError(e instanceof Error ? e.message : '儲存失敗')
+      return
     }
+    setEditing(null)
+    toast.success(`燈種「${input.name}」已儲存`)
+    await load().catch((e) => setError(e.message))
   }
 
   const columns = useMemo<ColumnDef<LightType>[]>(() => [
@@ -159,7 +162,7 @@ export default function LightTypesPage() {
             {isAdmin && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={() => setEditing({ id: t.id, form: toLightTypeForm(t) })}><PencilIcon />編輯</Button>}
           </MobileItem>
         )} /></Card>
-      {editing && <LightTypeDialog initial={editing.form} isNew={editing.id === 'new'} onClose={() => setEditing(null)} onSaved={save} />}
+      {editing && <LightTypeDialog initial={editing.form} isNew={editing.id === 'new'} error={dialogError} onClose={() => { setEditing(null); setDialogError('') }} onSaved={save} />}
     </Page>
   )
 }

@@ -1,4 +1,5 @@
 import type { MemberView } from '@/api/types'
+import { ErrorAlert } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -32,6 +33,7 @@ export default function DeletePanel({ removal, name, newHeadCandidates }: { remo
             )}
           </FieldGroup>
         </form>
+        <ErrorAlert>{removal.error}</ErrorAlert>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => removal.setOpen(false)}>返回</Button>
           <Button type="submit" form="delete-form" variant="destructive" disabled={!removal.canConfirm}>{removal.busy && <Spinner />}{removal.busy ? '刪除中…' : '確認刪除'}</Button>

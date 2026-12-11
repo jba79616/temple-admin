@@ -1,4 +1,5 @@
 import { money } from '@/lib/roc'
+import { ErrorAlert } from '@/components/Page'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -11,11 +12,13 @@ interface Props {
   reason: string
   onReason: (reason: string) => void
   busy: boolean
+  /** 作廢失敗的訊息，顯示在對話框裡 */
+  error?: string
   onConfirm: () => void
   onCancel: () => void
 }
 
-export default function VoidPanel({ open, paid, reason, onReason, busy, onConfirm, onCancel }: Props) {
+export default function VoidPanel({ open, paid, reason, onReason, busy, error, onConfirm, onCancel }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onCancel() }}>
       <DialogContent className="sm:max-w-md">
@@ -29,6 +32,7 @@ export default function VoidPanel({ open, paid, reason, onReason, busy, onConfir
             <Input id="vr" autoFocus value={reason} onChange={(e) => onReason(e.target.value)} placeholder="例如：打錯戶" />
           </Field>
         </form>
+        <ErrorAlert>{error}</ErrorAlert>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>取消</Button>
           <Button type="submit" form="void-form" variant="destructive" disabled={busy || !reason.trim()}>{busy && <Spinner />}{busy ? '處理中…' : `確認作廢並退款 ${money(paid)}`}</Button>

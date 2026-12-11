@@ -39,7 +39,7 @@ function RoleSelect({ id, value, onChange, disabled }: { id?: string; value: Rol
   )
 }
 
-function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView; onClose: () => void; onDone: (password: string) => Promise<void> }) {
+function ResetPasswordDialog({ user, error, onClose, onDone }: { user: UserView; error: string; onClose: () => void; onDone: (password: string) => Promise<void> }) {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ password: string }>({
     resolver: zodResolver(z.object({ password: z.string().min(6, '密碼至少 6 碼') })), defaultValues: { password: '' },
   })
@@ -54,6 +54,7 @@ function ResetPasswordDialog({ user, onClose, onDone }: { user: UserView; onClos
             <FieldError errors={[errors.password]} />
           </Field>
         </form>
+        <ErrorAlert>{error}</ErrorAlert>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>取消</Button>
           <Button type="submit" form="reset-form" disabled={isSubmitting}>{isSubmitting && <Spinner />}重設密碼</Button>
@@ -68,6 +69,8 @@ export default function UsersPage() {
   const [list, setList] = useState<UserView[] | null>(null)
   const [error, setError] = useState('')
   const [resetting, setResetting] = useState<UserView | null>(null)
+  // 重設密碼失敗的訊息放在對話框裡：頁面上的錯誤橫幅會被對話框的遮罩蓋住
+  const [resetError, setResetError] = useState('')
   const { register, control, handleSubmit, reset, formState: { errors, isSubmitting, isValid } } = useForm<NewUser>({ resolver: zodResolver(newUserSchema), defaultValues: EMPTY, mode: 'onChange' })
 
   const load = useCallback(async () => setList(await api.list()), [])
@@ -92,7 +95,7 @@ export default function UsersPage() {
     <>
       <Button type="button" size="sm" variant="ghost" disabled={u.id === me?.id && u.active} title={u.id === me?.id ? '不能停用自己' : undefined}
         onClick={() => run(() => api.update(u.id, { displayName: u.displayName, role: u.role, active: !u.active }), u.active ? '已停用' : '已啟用')}>{u.active ? '停用' : '啟用'}</Button>
-      <Button type="button" size="sm" variant="ghost" onClick={() => setResetting(u)}><KeyRoundIcon />重設密碼</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => { setResetError(''); setResetting(u) }}><KeyRoundIcon />重設密碼</Button>
     </>
   ), [me?.id, run])
 
@@ -154,8 +157,19 @@ export default function UsersPage() {
             <div className="mt-1 flex flex-wrap items-center gap-2"><RoleSelect value={u.role} onChange={(role) => changeRole(u, role)} />{actions(u)}</div>
           </MobileItem>
         )} /></Card>
-      {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)}
-        onDone={async (password) => { if (await run(() => api.resetPassword(resetting.id, password), '已重設密碼')) setResetting(null) }} />}
+      {resetting && <ResetPasswordDialog user={resetting} error={resetError} onClose={() => setResetting(null)}
+        onDone={async (password) => {
+          setResetError('')
+          try {
+            await api.resetPassword(resetting.id, password)
+          } catch (e) {
+            setResetError(e instanceof Error ? e.message : '重設密碼失敗')
+            return
+          }
+          setResetting(null)
+          toast.success('已重設密碼')
+          await load().catch((e) => setError(e.message))
+        }} />}
     </Page>
   )
 }
