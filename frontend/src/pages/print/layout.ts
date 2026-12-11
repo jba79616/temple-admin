@@ -33,6 +33,28 @@ export const LABELS = {
   nameMarginTopPt: 10, namePt: 22, nameLineHeight: 1.3,
 } as const
 
+/**
+ * 帖子標籤校正頁：同一張 A4 畫出 2×9 格與刻度尺，0 對準程式認為的撕線，每 1mm 一條刻度、一個數字。
+ * 橫撕線（33mm 的倍數）在左右兩欄中間各放一把直尺；中間直撕線（105mm）在第 2、5、8 排中間各放一把橫尺。
+ * 數字輪流放在刻度兩側（直尺奇數左、偶數右；橫尺奇數上、偶數下），同一側每 2mm 一個字才排得下。
+ */
+export const CALIBRATION = {
+  /** 刻度往兩邊各幾 mm */
+  reach: 6,
+  /** 放橫尺的排（第幾排，從 1 起算） */
+  crossRows: [2, 5, 8],
+  /** 格線、尺身、一般刻度、0 刻度的線寬 */
+  gridStroke: 0.1, spineStroke: 0.12, tickStroke: 0.12, zeroStroke: 0.25,
+  /** 刻度從尺身往兩側伸出的長度：一般、±5、0 */
+  tick: 1.2, tickFive: 2, tickZero: 3.5,
+  /** 數字離尺身的距離（從 ±5 長刻度的尖端再空 labelGap）、字高（mm）；0 加粗放大，放在 0 刻度尖端外 */
+  labelGap: 0.5, labelSize: 1.6, zeroSize: 2.2,
+  /** 橫尺同一側每 2mm 一個字（「+1」寬約 1.9mm），字小一點、字距收一點才不會黏在一起 */
+  crossLabelSize: 1.35, crossLabelSpacing: -0.08,
+  /** 上方說明：離紙邊的距離（印表機印不到紙邊，不貼邊）與字級 */
+  noteTop: 8, noteX: 14, notePt: 8.5, noteLineHeight: 1.45,
+} as const
+
 /** 燈疏文：照廟方範本（文昌燈疏文.pdf），A4 橫印滿版、一戶一張，元素位置在 NameListPrint 依基線定位。 */
 export const SHUWEN = {
   page: '@page { size: A4 landscape; margin: 0; }',

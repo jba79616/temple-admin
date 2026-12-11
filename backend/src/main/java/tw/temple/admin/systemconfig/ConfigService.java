@@ -1,5 +1,6 @@
 package tw.temple.admin.systemconfig;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,6 +22,12 @@ public class ConfigService {
     public static final String TEMPLE_ADDRESS = "temple_address";
     public static final String TAISUI_RELATIONS = "taisui_relations";
     public static final String PRAYER_MONTH = "prayer_month";
+    /** 帖子標籤整頁平移（mm）：上下正數往下、左右正數往右 */
+    public static final String LABEL_OFFSET_Y = "label_offset_y";
+    public static final String LABEL_OFFSET_X = "label_offset_x";
+    /** 位移的上下限（mm）與小數位數；跟前端 lib/labelOffset 一致 */
+    static final BigDecimal LABEL_OFFSET_LIMIT = BigDecimal.TEN;
+    static final int LABEL_OFFSET_SCALE = 1;
 
     private final SystemConfigRepository repo;
     private final AuditService audit;
@@ -57,10 +64,23 @@ public class ConfigService {
         SystemConfig config = repo.findById(key).orElseThrow(() -> ApiException.notFound("沒有設定 " + key));
         validate(key, value);
         Map<String, Object> before = Map.of("key", key, "value", config.getValue());
-        config.update(value.trim(), actor.getId());
+        config.update(normalize(key, value.trim()), actor.getId());
         SystemConfig saved = repo.save(config);
         audit.record("system_configs", 0L, "UPDATE", before, Map.of("key", key, "value", saved.getValue()), actor);
         return saved;
+    }
+
+    /** 位移存成最簡寫法（「+3.0」存「3」、「-0」存「0」），各台電腦看到的都一樣。 */
+    private String normalize(String key, String value) {
+        if (!isLabelOffset(key)) {
+            return value;
+        }
+        BigDecimal mm = new BigDecimal(value).stripTrailingZeros();
+        return mm.signum() == 0 ? "0" : mm.toPlainString();
+    }
+
+    private static boolean isLabelOffset(String key) {
+        return LABEL_OFFSET_Y.equals(key) || LABEL_OFFSET_X.equals(key);
     }
 
     private void validate(String key, String value) {
@@ -76,6 +96,17 @@ public class ConfigService {
             }
             if (year < 1990 || year > 2100) {
                 throw ApiException.badRequest("年度必須是 1990 到 2100 之間的西元年");
+            }
+        }
+        if (isLabelOffset(key)) {
+            BigDecimal mm;
+            try {
+                mm = new BigDecimal(value.trim());
+            } catch (NumberFormatException ex) {
+                throw ApiException.badRequest("位移必須是公釐數字，例如 3 或 -1.5");
+            }
+            if (mm.abs().compareTo(LABEL_OFFSET_LIMIT) > 0 || mm.stripTrailingZeros().scale() > LABEL_OFFSET_SCALE) {
+                throw ApiException.badRequest("位移必須在 -10 到 10 公釐之間，最多到小數一位");
             }
         }
         if (TAISUI_RELATIONS.equals(key)) {

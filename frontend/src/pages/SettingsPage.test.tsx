@@ -224,3 +224,63 @@ describe('欄位說明', () => {
     })
   })
 })
+
+describe('帖子標籤位置微調', () => {
+  const offsetConfigs = (y = '0', x = '0') => [cfg('current_year', '2027'), cfg('label_offset_x', x), cfg('label_offset_y', y), cfg('prayer_month', '十二')]
+  const offsetInput = (axis: 'y' | 'x') => container.querySelector<HTMLInputElement>(`#cfg-label_offset_${axis}`)!
+  const offsetSave = () => saveIn(offsetInput('y').closest('div')!)
+
+  it('上下、左右合成一欄，數字欄跟年度欄同一套（number、置中）', async () => {
+    state.configs = offsetConfigs('3', '-2')
+    await render()
+    expect([...container.querySelectorAll('label')].filter((l) => l.textContent === '帖子標籤位置微調')).toHaveLength(1)
+    expect(offsetInput('y').type).toBe('number')
+    expect(offsetInput('y').className).toContain('text-center')
+    expect(offsetInput('y').value).toBe('3')
+    expect(offsetInput('x').value).toBe('-2')
+    expect(offsetSave().disabled).toBe(true)
+    expect(container.textContent).toContain('正數往下')
+    expect(container.textContent).toContain('印校正頁')
+  })
+
+  it('上下鍵一次 0.5，按儲存才存，只送有改的那個', async () => {
+    state.configs = offsetConfigs()
+    await render()
+    await press(offsetInput('y'), 'ArrowUp')
+    await press(offsetInput('y'), 'ArrowUp')
+    await press(offsetInput('y'), 'ArrowDown')
+    expect(offsetInput('y').value).toBe('0.5')
+    expect(update).not.toHaveBeenCalled()
+    await click(offsetSave())
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('label_offset_y', '0.5')
+    expect(reload).toHaveBeenCalled()
+    expect(dialog()).toBeNull()
+  })
+
+  it('打的值存成最簡寫法（+3、3.0 都存 3）；超過範圍提示且不能存', async () => {
+    state.configs = offsetConfigs()
+    await render()
+    // 照校正頁打「+3」：「+」被略過（數字欄不接受開頭的 +），打出來是 3
+    const plus = new KeyboardEvent('keydown', { key: '+', bubbles: true, cancelable: true })
+    await act(async () => { offsetInput('x').dispatchEvent(plus) })
+    expect(plus.defaultPrevented).toBe(true)
+    await type(offsetInput('x'), '3.0')
+    await click(offsetSave())
+    expect(update).toHaveBeenCalledWith('label_offset_x', '3')
+    await type(offsetInput('x'), '10.5')
+    expect(offsetInput('x').getAttribute('aria-invalid')).toBe('true')
+    expect(container.textContent).toContain('請填 -10 到 10 的公釐數')
+    expect(offsetSave().disabled).toBe(true)
+  })
+
+  it('非管理員看得到目前的值，欄位停用、沒有儲存', async () => {
+    state.role = 'STAFF'
+    state.configs = offsetConfigs('1.5', '0')
+    await render()
+    expect(offsetInput('y').value).toBe('1.5')
+    expect(offsetInput('y').disabled).toBe(true)
+    expect(offsetInput('x').disabled).toBe(true)
+    expect(offsetSave()).toBeUndefined()
+  })
+})

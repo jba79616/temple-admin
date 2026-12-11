@@ -17,15 +17,22 @@ export function PrintRoot({ page, className, children }: { page: string; classNa
   )
 }
 
-/** 上方工具列（列印時不印）：標題、說明、右邊「列印」「下載 PDF」與額外的按鈕。 */
-export function PrintToolbar({ title, info, children, className }: { title: ReactNode; info?: ReactNode; children?: ReactNode; className?: string }) {
+/**
+ * 上方工具列（列印時不印）：標題、說明、右邊「列印」「下載 PDF」與額外的按鈕。
+ * printLabel / pdfLabel 換按鈕上的字；pdfBefore 是轉 PDF 前要先做完的事；controls 放在按鈕左邊（例如位移欄）。
+ */
+export function PrintToolbar({ title, info, children, className, controls, printLabel = '列印', pdfLabel, pdfBefore }: {
+  title: ReactNode; info?: ReactNode; children?: ReactNode; className?: string
+  controls?: ReactNode; printLabel?: string; pdfLabel?: string; pdfBefore?: () => Promise<unknown>
+}) {
   return (
     <div data-print-toolbar="" className={cn('sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-muted px-4 py-2.5 font-system text-sm leading-normal print:hidden', className)}>
       <strong>{title}</strong>
       {info && <span className="text-muted-foreground">{info}</span>}
+      {controls}
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => window.print()}><PrinterIcon />列印</Button>
-        <PdfButton />
+        <Button type="button" size="sm" onClick={() => window.print()}><PrinterIcon />{printLabel}</Button>
+        <PdfButton label={pdfLabel} before={pdfBefore} />
         {children}
       </div>
     </div>

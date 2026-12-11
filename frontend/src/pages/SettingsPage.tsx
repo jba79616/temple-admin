@@ -13,13 +13,21 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import OffsetInput, { OFFSET_HINT } from '@/components/OffsetInput'
 import { useAuth } from '@/lib/auth'
 import { useConfig } from '@/lib/config'
+import { OFFSET_KEYS, offsetFromConfig, offsetText, parseOffset } from '@/lib/labelOffset'
 import { ganzhiOfYear, rocYear } from '@/lib/roc'
 import { lunarMonthText } from '@/lib/wenshu'
 
 const RELATIONS = ['值', '沖', '刑', '害', '破']
-const LABELS: Record<string, string> = { current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份' }
+const LABELS: Record<string, string> = {
+  current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份',
+  label_offset_y: '帖子標籤上下位移', label_offset_x: '帖子標籤左右位移',
+}
+/** 兩個位移合成一欄「帖子標籤位置微調」，畫在先出現的那個 key（設定照 key 排序）的位置 */
+const OFFSET_FIELD_LABEL = '帖子標籤位置微調'
+
 
 /** 年度設定的範圍跟後端一致（西元 1990–2100），畫面上用民國。 */
 const MIN_YEAR = 1990
@@ -44,6 +52,8 @@ function FieldLabel_({ config }: { config: ConfigView }) {
   const hint = config.key === 'current_year' ? '' : descriptionHint(label, config.description)
   return <>{label}{hint && <span className="font-normal text-muted-foreground">{hint}</span>}</>
 }
+
+const isOffset = (key: string) => key === OFFSET_KEYS.y || key === OFFSET_KEYS.x
 
 const yearText = (year: number) => `民國 ${rocYear(year)} 年（${ganzhiOfYear(year)}）`
 
@@ -100,6 +110,41 @@ function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boole
           {valid && year !== saved && <FieldDescription data-testid="year-pending">要改成 民國 {rocYear(year)} 年 {ganzhiOfYear(year)}<span className="text-muted-foreground">（西元 {year}）</span>，按「儲存」後會再確認一次。</FieldDescription>}
         </>
       )}
+    </>
+  )
+}
+
+/**
+ * 帖子標籤位置微調：上下、左右兩個 mm 數字欄（跟帖子標籤列印頁工具列同一個元件），按「儲存」才存。
+ * 只有 ADMIN 能改；所有電腦與伺服器轉 PDF 共用。
+ */
+function LabelOffsetSetting({ draft, saved, isAdmin, onChange, onSave }: {
+  draft: { y: string; x: string }; saved: { y: number; x: number }; isAdmin: boolean
+  onChange: (axis: 'y' | 'x', text: string) => void; onSave: () => void
+}) {
+  const y = parseOffset(draft.y)
+  const x = parseOffset(draft.x)
+  const valid = !Number.isNaN(y) && !Number.isNaN(x)
+  const changed = valid && (y !== saved.y || x !== saved.x)
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          上下位移
+          <OffsetInput id="cfg-label_offset_y" label="上下位移（公釐，正數往下）" value={draft.y} fallback={saved.y} disabled={!isAdmin} onChange={(v) => onChange('y', v)} />
+          mm<span className="text-muted-foreground">（正數往下）</span>
+        </span>
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          左右位移
+          <OffsetInput id="cfg-label_offset_x" label="左右位移（公釐，正數往右）" value={draft.x} fallback={saved.x} disabled={!isAdmin} onChange={(v) => onChange('x', v)} />
+          mm<span className="text-muted-foreground">（正數往右）</span>
+        </span>
+        {isAdmin && <Button type="button" variant="outline" className={SAVE} onClick={onSave} disabled={!changed}>儲存</Button>}
+      </div>
+      {!valid && <FieldError>{OFFSET_HINT}</FieldError>}
+      <FieldDescription>
+        {'整頁標籤一起平移，每格大小不變；所有電腦與下載的 PDF 都套用。要填多少，用「列印 → 帖子標籤」的「印校正頁」對光量；標籤列印頁的工具列上也能直接改。'}
+      </FieldDescription>
     </>
   )
 }
@@ -169,6 +214,26 @@ export default function SettingsPage() {
     }
   }
 
+  /** 兩個位移一起存，只送有改的那個 */
+  async function saveOffsets() {
+    setError('')
+    setMessage('')
+    try {
+      for (const axis of ['y', 'x'] as const) {
+        const key = OFFSET_KEYS[axis]
+        const value = parseOffset(draft[key] ?? '')
+        if (value === offsetFromConfig(serverValues.current[key])) continue
+        const updated = await api.update(key, offsetText(value))
+        setDraft((prev) => ({ ...prev, [key]: updated.value }))
+      }
+      await reload()
+      setMessage(`${OFFSET_FIELD_LABEL} 已更新`)
+      toast.success(`${OFFSET_FIELD_LABEL} 已更新`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '儲存失敗')
+    }
+  }
+
   function toggleRelation(r: string) {
     const current = (draft.taisui_relations ?? '').split(/[,，\s]+/).filter(Boolean)
     const next = current.includes(r) ? current.filter((x) => x !== r) : [...current, r]
@@ -185,16 +250,23 @@ export default function SettingsPage() {
   }
 
   return (
-    <Page width="narrow" title="設定" description="目前年度、寺廟名稱與地址、太歲規則、祈福文月份">
+    <Page width="narrow" title="設定" description="目前年度、寺廟名稱與地址、太歲規則、祈福文月份、帖子標籤位置">
       <ErrorAlert>{error}</ErrorAlert>
       <Card>
         <CardContent className="flex flex-col gap-5">
-          {configs.map((c, i) => (
+          {configs.map((c, i) => isOffset(c.key) && configs.findIndex((o) => isOffset(o.key)) !== i ? null : (
             <div key={c.key} className="flex flex-col gap-5">
               {i > 0 && <Separator />}
               <Field className="gap-2">
-                <FieldLabel htmlFor={`cfg-${c.key}`} className="gap-2"><FieldLabel_ config={c} /></FieldLabel>
-                {c.key === 'current_year' && Number(c.value) ? (
+                {isOffset(c.key)
+                  ? <FieldLabel htmlFor="cfg-label_offset_y" className="gap-2">{OFFSET_FIELD_LABEL}</FieldLabel>
+                  : <FieldLabel htmlFor={`cfg-${c.key}`} className="gap-2"><FieldLabel_ config={c} /></FieldLabel>}
+                {isOffset(c.key) ? (
+                  <LabelOffsetSetting isAdmin={isAdmin}
+                    draft={{ y: draft[OFFSET_KEYS.y] ?? '0', x: draft[OFFSET_KEYS.x] ?? '0' }}
+                    saved={{ y: offsetFromConfig(serverValues.current[OFFSET_KEYS.y]), x: offsetFromConfig(serverValues.current[OFFSET_KEYS.x]) }}
+                    onChange={(axis, text) => setDraft({ ...draft, [OFFSET_KEYS[axis]]: text })} onSave={saveOffsets} />
+                ) : c.key === 'current_year' && Number(c.value) ? (
                   <YearSetting saved={Number(c.value)} isAdmin={isAdmin} onSave={(year) => save(c.key, String(year))} />
                 ) : c.key === 'prayer_month' ? (
                   <PrayerMonthSetting value={draft.prayer_month ?? ''} saved={c.value} isAdmin={isAdmin} onChange={(v) => setDraft({ ...draft, prayer_month: v })} onSave={() => save(c.key)} />

@@ -46,4 +46,13 @@ test('staff cannot see admin features', async ({ page }) => {
   await page.goto('/light-types')
   await expect(page.getByText('只有管理員可以修改')).toBeVisible()
   await expect(page.getByRole('button', { name: '新增燈種' })).toHaveCount(0)
+
+  // 帖子標籤位移：看得到、不能改（後端也擋）
+  await page.goto('/print/labels')
+  await expect(page.locator('.sheet').first()).toBeVisible()
+  await expect(page.getByRole('spinbutton', { name: '上下位移（公釐，正數往下）' })).toBeDisabled()
+  await expect(page.getByRole('spinbutton', { name: '左右位移（公釐，正數往右）' })).toBeDisabled()
+  await expect(page.locator('[data-label-offset-status]')).toHaveText('只有管理員能改位移')
+  const res = await page.request.put('/api/configs/label_offset_y', { data: { value: '3' } })
+  expect(res.status()).toBe(403)
 })

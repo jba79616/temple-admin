@@ -61,7 +61,7 @@
 | 表 | 職責 |
 | --- | --- |
 | `users` | 工作人員登入與角色 |
-| `system_configs` | KV 設定：目前年度、寺廟名稱、太歲規則、祈福文月份 |
+| `system_configs` | KV 設定：目前年度、寺廟名稱、太歲規則、祈福文月份、帖子標籤位移（`label_offset_y`／`label_offset_x`，V10） |
 | `households` | 戶籍主檔，戶號沿用舊系統 |
 | `members` | 信眾，歸屬某戶，含生辰與軟刪除 |
 | `light_types` | 燈種主檔，26 筆 |
@@ -457,6 +457,13 @@ CREATE TRIGGER trg_audit_logs_immutable
 - 國外地址不寄：`TaiwanAddress.isOverseas` 判斷「拆不出臺灣縣市（`split` 會先去掉開頭的臺灣省，以及金門、連江前面的福建省），又出現中文國名、省名、英文國名，或整串只有英文沒有中文」；含 Taiwan、ROC 或臺灣縣市英文拼法的不算，中文地址裡夾幾個英文字母（大樓名之類）也不算。結果放在 `MailingView.overseas`，不另存欄位；標籤頁與「寄 N」統計都排除，列仍保留、狀態標「國外不寄」，地址改成臺灣地址就自動恢復。
 - 端點：`GET /api/mailing`（`?householdId=` 只看某戶）回 `MailingView`（含算好的收件姓名、完整地址、戶的縣市鄉鎮）；`POST /api/mailing`、`PUT /api/mailing/{id}` 收 `MailingInput`（`householdNumber`、`recipientName`、`zip`、`address`、`note`、`active`、`version`；編輯帶讀出時的 `version`，別人中途改過就回 409）；`PUT /api/mailing/{id}/active` 只切暫停／恢復、不碰其他欄位，戶頁勾選與名單頁的暫停鈕都走這條；`DELETE /api/mailing/{id}` 限 ADMIN。`POST /api/admin/mailing-import?commit=false|true`（ADMIN）上傳 CSV：第一列欄名「戶號、姓名、地址、郵遞區號、收件人、備註、來源」（任意順序、可缺），UTF-8 優先、不是就當 Big5；有戶號連到戶、沒戶號就建獨立收件人（姓名地址必填）；同一戶與同名同地址在檔內與資料庫都只留一筆（手動建立與匯入存的都是 `TaiwanAddress.normalize` 過的地址：台→臺、中文間空白拿掉、開頭郵遞區號去掉，所以直接比），欄位超過長度（姓名 50、地址 200、備註 200、來源 50）的列也略過，略過的列都進報表，報表的資料列數不含空白列；`commit=false` 跑完整流程後 rollback 只回報表。
 - 標籤列印頁 `/print/labels` 在前端讀 `GET /api/mailing` 篩 `active` 且非 `overseas`，依郵遞區號、地址、姓名排序，沒郵遞區號的排最後；一頁 18 張，走同一套伺服器 PDF（`PdfService.PRINT_ROUTES` 加了這條路由）。版面照廟方的 Word 範本（2026-11-22）：A4 無邊界 2 欄 × 9 列、每格 105×33mm 固定列高；第一行郵遞區號接地址 15pt、字距 -1pt，地址折行時懸掛縮排對齊在郵遞區號後；空一行後姓名 22pt 置中，不加「收」；地址固定佔兩行高，一行的地址姓名位置也不變（範本會跟著上移）。範本用標楷體，我們沿用列印頁的內建楷體。名單地址最長 27 字，兩行放得下；地址若折到第三行會把姓名推出格子、姓名被截掉（目前名單沒有這種地址，真的出現再加工具列提示）。姓名不折行；兩字姓名補全形空白的規則見「列印方式」。帖子名單有 25 筆兩字姓名原本就用兩個半形空白排版（例如「郭  妙」）。
+
+- 帖子標籤位置微調與校正頁（2026-12-11）：主人印在粉紅標籤紙上覺得第一排偏低、怕下面被切到，改成讓主人自己校正、不用拿尺量。
+  - 位移存在 `system_configs` 的 `label_offset_y`（上下，正數往下）與 `label_offset_x`（左右，正數往右），單位 mm，`V10` 新增、預設 `0`。存在後端而不是瀏覽器，因為主人用伺服器轉的 PDF 印（PdfService 用 headless Chromium 開列印頁），所有電腦與伺服器轉檔都要拿到同一個值。走既有的 `PUT /api/configs/{key}`，跟其他設定一樣只有 ADMIN 能改、寫 `audit_logs`；`ConfigService` 檢查範圍 ±10、最多小數一位（`0.25`、`10.5`、`abc` 回 400），存成最簡寫法（`+3.0` 存 `3`、`-0` 存 `0`）。前端的範圍與解析在 `lib/labelOffset.ts`，跟後端一致。
+  - 套用方式：格子容器加 `transform: translate(x mm, y mm)`，每格大小與排版不變；同時把格子固定成 9 排高、紙張 `overflow: hidden`，最後一頁不滿也是整張，平移出紙張的部分裁掉、不會多出一頁。位移 0 時不加任何樣式，DOM 跟原本一樣：2026-12-11 在臨時環境用 john/mock（30ce552）與本分支各轉一次帖子標籤 PDF（81 頁），抽字與 200dpi 逐像素（容差 0）比對 0 差異；上下 +3、左右 -2 時逐字比對 29,776 個字的座標，位移 dx = -2.000mm、dy = +2.999～+3.001mm。
+  - 列印頁要等設定讀到才畫紙張（`ConfigProvider` 多了 `loaded`），否則伺服器轉 PDF 可能抓到還沒套位移的版面；設定讀失敗就顯示錯誤（轉 PDF 會回報原因），不印沒套位移的標籤。工具列改值是停手 0.8 秒自動存，「下載 PDF」「下載校正頁 PDF」轉檔前先把還沒存的值存好（`usePdfDownload` 的 `before`）。
+  - 校正頁是同一條路由加 `?calibration=1`（`PdfService.QUERY` 本來就允許），不用改後端白名單。整張用一個 SVG（viewBox 單位 mm）畫格線與刻度，轉成 PDF 是向量線條與文字；刻度的位置、長度、字級集中在 `layout.ts` 的 `CALIBRATION`，刻度位置由 `calibrationRulers()` 從 `LABELS` 的格子尺寸算出。數字的意義就是「要填的位移」（往下、往右為正），主人不用想正負號；已有位移時校正頁照目前位移畫，讀到的數字要加上目前的值。
+  - 紙張最上下緣印表機常印不到，所以直尺放在 8 條內部的撕線上（不放紙邊），說明放在第一排上半、離紙邊上 8mm、左右 14mm，白底蓋住穿過的格線，不跟刻度重疊。
 
 ### 前端 UI（shadcn/ui，2026-12-11）
 
