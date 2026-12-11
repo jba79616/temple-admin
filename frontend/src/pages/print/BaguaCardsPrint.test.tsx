@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BaguaCard, BaguaCards } from '../../api/types'
 import { hasBaguaCardsToPrint } from '../../lib/orders'
-import BaguaCardsPrint, { horizontalLayout, targetOf, verticalLayout } from './BaguaCardsPrint'
+import BaguaCardsPrint, { cardLayout, targetOf } from './BaguaCardsPrint'
 
 const { baguaCards } = vi.hoisted(() => ({ baguaCards: vi.fn() }))
 vi.mock('../../api', async (importOriginal) => ({ ...(await importOriginal<object>()), print: { baguaCards } }))
@@ -26,12 +26,6 @@ const data = (cards: BaguaCard[], extra: Partial<BaguaCards> = {}): BaguaCards =
 
 let container: HTMLDivElement
 let root: Root
-let search = ''
-
-function Search() {
-  search = useLocation().search
-  return null
-}
 
 beforeEach(() => {
   container = document.createElement('div')
@@ -49,7 +43,7 @@ async function renderAt(url: string) {
   await act(async () => {
     root.render(
       <MemoryRouter initialEntries={[url]}>
-        <Routes><Route path="/print/bagua-cards" element={<><BaguaCardsPrint /><Search /></>} /></Routes>
+        <Routes><Route path="/print/bagua-cards" element={<BaguaCardsPrint />} /></Routes>
       </MemoryRouter>,
     )
   })
@@ -74,33 +68,27 @@ describe('BaguaCardsPrint', () => {
     expect(first).toContain('陳俊文')
     expect(cardsOn(sheets[0])[1].textContent).toContain('制太陰')
     expect(container.textContent).toContain('第 636 戶 · 民國 116 年 · 19 張 · 2 頁')
-    expect(document.title).toBe('八卦小卡 直書 第 636 戶 民國116年')
+    expect(document.title).toBe('八卦小卡 第 636 戶 民國116年')
   })
 
   it('prints the name, birth and the address it was given (the household address when the member has none)', async () => {
     baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫', { leap: true, month: 12, day: 29 })]))
-    await renderAt('/print/bagua-cards?householdId=1439&year=2027&style=horizontal')
+    await renderAt('/print/bagua-cards?householdId=1439&year=2027')
     const text = container.querySelector('[data-bagua-card]')!.textContent
     expect(text).toContain('辛酉年閏12月29日辰時生')
     expect(text).toContain('嘉義縣新港鄉')
     expect(text).toContain('福德村福德路140巷57號')
   })
 
-  it('switches between 直書 and 橫書 in the URL, so 下載 PDF gets the version on screen', async () => {
+  it('prints only the horizontal card: Arabic house numbers, no 直書／橫書 switch in the toolbar', async () => {
     baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫')]))
-    await renderAt('/print/bagua-cards?householdId=1439&year=2027')
-    const button = (label: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === label)!
-    expect(button('直書').getAttribute('aria-pressed')).toBe('true')
-    // 直書：門牌數字換成國字
-    expect(container.querySelector('[data-address]')!.textContent).toContain('一四〇巷五七號')
-
-    await act(async () => button('橫書').click())
-    expect(new URLSearchParams(search).get('style')).toBe('horizontal')
-    expect(new URLSearchParams(search).get('householdId')).toBe('1439')
-    expect(button('橫書').getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('[data-address]')!.textContent).toContain('140巷57號')
-    expect(document.title).toBe('八卦小卡 橫書 第 636 戶 民國116年')
-    expect(baguaCards).toHaveBeenCalledTimes(1)
+    // 舊網址帶 style=vertical 也一樣印橫書
+    await renderAt('/print/bagua-cards?householdId=1439&year=2027&style=vertical')
+    const labels = Array.from(container.querySelectorAll('button')).map((b) => b.textContent)
+    expect(labels).not.toContain('直書')
+    expect(labels).not.toContain('橫書')
+    expect(container.querySelector('[data-address]')!.textContent).toBe('嘉義縣新港鄉福德村福德路140巷57號')
+    expect(container.querySelector('[class*="writing-mode"]')).toBeNull()
   })
 
   it('says how many bagua of an order were left out', async () => {
@@ -121,21 +109,12 @@ describe('BaguaCardsPrint', () => {
 describe('長名字、長地址', () => {
   const longest = card(1, '潮震瑞好股份有限公司', '剪刀板鐵掃帚', { cityDistrict: '臺北市中正區', street: '永功里14鄰泉州街20巷25弄24號5樓' })
 
-  it('橫書 shrinks the longest name onto one line and keeps the longest address to two lines at full size', () => {
-    const l = horizontalLayout(longest)
+  it('shrinks the longest name onto one line and keeps the longest address to two lines at full size', () => {
+    const l = cardLayout(longest)
     expect(l.name.lines).toEqual(['潮震瑞好股份有限公司'])
     expect(l.name.pt).toBeLessThan(22)
     expect(l.address).toMatchObject({ pt: 10 })
     expect(l.address.lines).toHaveLength(2)
-  })
-
-  it('直書 shrinks first, then breaks the longest name into two even columns, and fits the address in three', () => {
-    const l = verticalLayout(longest)
-    expect(l.name).toEqual({ pt: 13, lines: ['潮震瑞好股', '份有限公司'] })
-    expect(l.address.lines.length).toBeLessThanOrEqual(3)
-    expect(l.address.lines.join('')).toBe('臺北市中正區永功里一四鄰泉州街二〇巷二五弄二四號五樓')
-    expect(l.birth.pt).toBe(10)
-    expect(verticalLayout({ ...longest, leap: true, month: 12, day: 29 }).birth.pt).toBe(9)
   })
 })
 

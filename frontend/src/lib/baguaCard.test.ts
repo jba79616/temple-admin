@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { BAGUA_CARD } from '../pages/print/layout'
 import {
   birthParts, birthText, cardGrid, cardGridOptions, charEm, cutPositions, emWidth, fitAddress, fitText, pagesOf, tokensOf,
-  verticalBirthEm, verticalCardAddress,
 } from './baguaCard'
 
 const PT_MM = 25.4 / 72
@@ -67,7 +66,7 @@ describe('fitText（先縮字、再換行）', () => {
   })
 
   it('wraps into even lines at the smallest size only when shrinking is not enough', () => {
-    // 直書姓名一行 34.5mm：13pt 放 7.5 個字，十個字換成兩行各五個
+    // 一行只有 34.5mm 時：13pt 放 7.5 個字，十個字換成兩行各五個
     expect(fitText('潮震瑞好股份有限公司', { ...name, length: 34.5 })).toEqual({ pt: 13, lines: ['潮震瑞好股', '份有限公司'] })
   })
 })
@@ -105,19 +104,5 @@ describe('生辰', () => {
     const parts = birthParts({ ganzhi: '辛亥', leap: true, month: 12, day: 29, hour: '亥' })
     expect(birthText(parts)).toBe('辛亥年閏12月29日亥時生')
     expect(birthText(birthParts({ ganzhi: null, leap: false, month: null, day: null, hour: null }))).toBe('吉年吉月吉日吉時生')
-  })
-
-  it('counts month and day as one character each when set upright in vertical text', () => {
-    expect(verticalBirthEm(birthParts({ ganzhi: '辛亥', leap: true, month: 12, day: 29, hour: '亥' }))).toBe(11)
-    expect(verticalBirthEm(birthParts({ ganzhi: '甲子', leap: false, month: 1, day: 1, hour: '子' }))).toBe(10)
-  })
-})
-
-describe('verticalCardAddress', () => {
-  it('turns house numbers into Chinese digits for vertical text but leaves English words alone', () => {
-    expect(verticalCardAddress('永功里14鄰泉州街20巷25弄24號5樓')).toBe('永功里一四鄰泉州街二〇巷二五弄二四號五樓')
-    expect(verticalCardAddress('大潭村14-4號')).toBe('大潭村一四之四號')
-    expect(verticalCardAddress('308-1219 Johnson St. B.C.V3B7L5')).toBe('三〇八之一二一九 Johnson St. B.C.V3B7L5')
-    expect(verticalCardAddress('6樓之12E室')).toBe('六樓之12E室')
   })
 })

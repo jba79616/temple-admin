@@ -1,22 +1,9 @@
 import type { BaguaCard } from '../api/types'
-import { verticalAddress } from './wenshu'
 
 /** 1pt = 25.4/72 mm */
 const PT_MM = 25.4 / 72
 /** 系統的生辰空值一律印「吉」，與申報單、八卦轉運斗一致。 */
 const UNKNOWN = '吉'
-
-export type BaguaCardStyle = 'vertical' | 'horizontal'
-export const BAGUA_CARD_STYLES: { value: BaguaCardStyle; label: string }[] = [
-  { value: 'vertical', label: '直書' },
-  { value: 'horizontal', label: '橫書' },
-]
-
-export function baguaCardStyleOf(value: string | null): BaguaCardStyle {
-  return value === 'horizontal' ? 'horizontal' : 'vertical'
-}
-
-export const baguaCardStyleLabel = (style: BaguaCardStyle) => (style === 'horizontal' ? '橫書' : '直書')
 
 // ---------------------------------------------------------------------------
 // A4 擺法
@@ -128,15 +115,15 @@ export interface TextFit {
 }
 
 export interface FitOptions {
-  /** 一行可用的長度（mm）：橫書是寬、直書是高 */
+  /** 一行可用的寬度（mm） */
   length: number
   maxPt: number
   minPt: number
-  /** 原字級可以排幾行；姓名、項目名是 1 行，住址是 2 或 3 行 */
+  /** 原字級可以排幾行；姓名、項目名、生辰是 1 行，住址是 2 行 */
   maxLines: number
   /** 各行盡量一樣長（姓名）；不設就是一行排滿再換下一行（住址） */
   balanced?: boolean
-  /** 自訂字寬（例如直書的縱中橫數字算一個字寬） */
+  /** 自訂字寬（例如生辰各段之間的空隙也要算進去） */
   em?: (text: string) => number
 }
 
@@ -194,34 +181,16 @@ export function fitAddress(cityDistrict: string, street: string, o: Omit<FitOpti
 export interface BirthPart {
   value: string
   label: string
-  /** 月、日是阿拉伯數字，直書時縱中橫 */
-  numeric?: boolean
 }
 
 /** 生辰格式跟申報單、八卦轉運斗一樣：干支「年」、閏、月「月」、日「日」、時辰「時生」，空白印「吉」。 */
 export function birthParts(c: Pick<BaguaCard, 'ganzhi' | 'leap' | 'month' | 'day' | 'hour'>): BirthPart[] {
   return [
     { value: c.ganzhi ?? UNKNOWN, label: '年' },
-    { value: (c.leap ? '閏' : '') + (c.month ?? UNKNOWN), label: '月', numeric: c.month !== null },
-    { value: String(c.day ?? UNKNOWN), label: '日', numeric: c.day !== null },
+    { value: (c.leap ? '閏' : '') + (c.month ?? UNKNOWN), label: '月' },
+    { value: String(c.day ?? UNKNOWN), label: '日' },
     { value: c.hour ?? UNKNOWN, label: '時生' },
   ]
 }
 
 export const birthText = (parts: BirthPart[]) => parts.map((p) => p.value + p.label).join('')
-
-/** 直書的字寬：月、日的數字縱中橫，一到兩位數都佔一個字。 */
-export function verticalBirthEm(parts: BirthPart[]): number {
-  return parts.reduce((sum, p) => {
-    const digits = p.numeric ? p.value.replace(/\D/g, '') : ''
-    return sum + emWidth(p.value.replace(/\d/g, '')) + (digits ? 1 : 0) + emWidth(p.label)
-  }, 0)
-}
-
-/**
- * 直書住址：門牌的阿拉伯數字逐位換成國字（同制星補運文疏，「20巷」印「二〇巷」、「5-6號」印「五之六號」），
- * 直排時才不會橫躺或擠成一團；夾著英文字母的（國外地址、郵遞區號、「12E室」）整段照原樣側排，不拆開換。
- */
-export function verticalCardAddress(text: string): string {
-  return text.replace(/[0-9０-９A-Za-z]+(?:[-－‐–—][0-9０-９A-Za-z]+)*/g, (tok) => (/[A-Za-z]/.test(tok) ? tok : verticalAddress(tok)))
-}

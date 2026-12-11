@@ -6,7 +6,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { BAGUA_CARD_STYLES, type BaguaCardStyle } from '@/lib/baguaCard'
 import { useConfig } from '@/lib/config'
 import { parseWholeNumber, wholeNumberError } from '@/lib/numbers'
 import { YearSelect } from '../PrintPage'
@@ -21,16 +20,15 @@ type Props = {
   open: (path: string) => void
 }
 
-export function baguaCardsPath(target: BaguaCardTarget, style: BaguaCardStyle): string {
-  return `/print/bagua-cards?${baguaCardQuery(target)}&style=${style}`
+export function baguaCardsPath(target: BaguaCardTarget): string {
+  return `/print/bagua-cards?${baguaCardQuery(target)}`
 }
 
-/** 列印首頁的「八卦小卡」：選年度、全部或單戶、直書或橫書；列印頁上方還能再切直書／橫書。 */
+/** 列印首頁的「八卦小卡」：選年度、全部或單戶。 */
 export default function BaguaCardSection({ icon, years, busy, open }: Props) {
   const { currentYear } = useConfig()
   const [year, setYear] = useState(currentYear)
   const [scope, setScope] = useState<Scope>('ALL')
-  const [style, setStyle] = useState<BaguaCardStyle>('vertical')
   const [householdText, setHouseholdText] = useState('')
   const [lookup, setLookup] = useState<Lookup | null>(null)
 
@@ -92,14 +90,7 @@ export default function BaguaCardSection({ icon, years, busy, open }: Props) {
               <Input id="bagua-card-household" inputMode="numeric" className="w-28" value={householdText} onChange={(e) => setHouseholdText(e.target.value)} />
             </Field>
           )}
-          <Field className="w-auto gap-1.5">
-            <FieldLabel htmlFor="bagua-card-style" className="text-xs text-muted-foreground">版面</FieldLabel>
-            <Select value={style} onValueChange={(v) => setStyle(v as BaguaCardStyle)}>
-              <SelectTrigger id="bagua-card-style" className="w-28"><SelectValue /></SelectTrigger>
-              <SelectContent>{BAGUA_CARD_STYLES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-            </Select>
-          </Field>
-          <Button type="button" disabled={busy || !target} onClick={() => target && open(baguaCardsPath(target, style))}>八卦小卡</Button>
+          <Button type="button" disabled={busy || !target} onClick={() => target && open(baguaCardsPath(target))}>八卦小卡</Button>
         </div>
         {scope === 'HOUSEHOLD' && <p className="text-sm text-muted-foreground" role="status">{householdStatus()}</p>}
       </CardContent>

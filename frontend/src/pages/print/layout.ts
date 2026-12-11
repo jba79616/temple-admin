@@ -87,21 +87,11 @@ export const BAGUA_CARD = {
   red: '#d0121b',
   /** 卡片內距：內容 52×39mm，裁偏 1–2mm 也不會切到字 */
   pad: 3,
-  /** 橫書：由上往下 項目名、姓名、生辰一行、住址一到兩行 */
-  horizontal: {
+  /** 由上往下：項目名、姓名、生辰一行、住址一到兩行（2026-12-11 主人選定橫書） */
+  card: {
     itemPt: 13, itemLetterSpacingEm: 0.2, itemHeight: 6,
     namePt: 22, nameMinPt: 13, nameLineHeight: 1.15, nameHeight: 13,
     birthPt: 10.5, birthMinPt: 8, birthHeight: 5.5,
     addrPt: 10, addrMinPt: 8, addrLines: 2, addrLineHeight: 1.3,
-  },
-  /** 直書：由右往左 項目名、姓名、生辰、住址（最多三行，地址的阿拉伯數字換成國字） */
-  vertical: {
-    itemPt: 13, itemLetterSpacingEm: 0.15,
-    /** 姓名、生辰、住址從頂端往下空的距離（mm），排版長度要扣掉 */
-    namePt: 22, nameMinPt: 13, nameLineHeight: 1.15, nameIndent: 4.5,
-    birthPt: 10, birthMinPt: 8, birthIndent: 2.5,
-    addrPt: 10, addrMinPt: 8, addrLines: 3, addrLineHeight: 1.3, addrIndent: 4.5,
-    /** 各行之間的空隙 */
-    columnGap: 2.2,
   },
 } as const
