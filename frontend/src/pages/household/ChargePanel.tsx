@@ -4,6 +4,7 @@ import RocDateInput from '@/components/RocDateInput'
 import type { AddChange, PriceOverride, RegistrationChanges } from '@/lib/registration'
 import { overridePriceError, overrideReasonError, parseOverride } from '@/lib/registration'
 import { money, rocDate, rocYear, todayIso } from '@/lib/roc'
+import { returnFocusHandlers } from '@/lib/shortcuts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -145,9 +146,11 @@ export default function ChargePanel({ changes, canOverride, onOverride, backfill
 export function ConfirmSaveDialog({ open, onOpenChange, changes, backfill: b, receiver, saving, onSave }: {
   open: boolean; onOpenChange: (open: boolean) => void; changes: RegistrationChanges; backfill: Backfill; receiver?: string; saving: boolean; onSave: () => void
 }) {
+  const [focus] = useState(returnFocusHandlers)
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o) }}>
-      <DialogContent className="sm:max-w-md" onOpenAutoFocus={(e) => { e.preventDefault(); document.getElementById('confirm-save')?.focus() }}>
+      <DialogContent className="sm:max-w-md" onCloseAutoFocus={focus.onCloseAutoFocus}
+        onOpenAutoFocus={(e) => { focus.remember(); e.preventDefault(); document.getElementById('confirm-save')?.focus() }}>
         <DialogHeader>
           <DialogTitle>確認收款 {money(changes.due)} 並存檔？</DialogTitle>
           <DialogDescription>

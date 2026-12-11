@@ -8,6 +8,8 @@ export function useLanternEdits(detail: HouseholdDetail | null, types: LightType
   const [overrides, setOverrides] = useState<Overrides>({})
   // 「全戶安這種燈」按鈕各自新勾了哪些格子（燈種 id → 格子），再按一次只取消這些
   const [fills, setFills] = useState<Record<number, string[]>>({})
+  // 「套用建議」新勾的格子（犯太歲成員的太歲燈），再按一次只取消這些；畫面上這些格子標「建議」
+  const [suggestedKeys, setSuggestedKeys] = useState<string[]>([])
 
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types])
   const memberById = useMemo(() => new Map((detail?.members ?? []).map((m) => [m.id, m])), [detail])
@@ -20,6 +22,7 @@ export function useLanternEdits(detail: HouseholdDetail | null, types: LightType
     setCells(cellsFromRecords(records))
     setOverrides({})
     setFills({})
+    setSuggestedKeys([])
   }, [])
 
   const mergeNewRecords = useCallback((records: RecordView[]) => {
@@ -47,10 +50,37 @@ export function useLanternEdits(detail: HouseholdDetail | null, types: LightType
     setFills((prev) => ({ ...prev, [lightTypeId]: result.added }))
   }
 
+  /** 太歲燈（燈種標了太歲、還在用的一般燈） */
+  const taisuiTypes = types.filter((t) => t.category === 'GENERAL' && t.taisui && t.active)
+  const taisuiMembers = (detail?.members ?? []).filter((m) => m.taisui)
+  const suggestOn = suggestedKeys.length > 0
+  /** 按「套用建議」會新勾幾格：犯太歲、太歲燈還沒安（也沒在本次取消）的 */
+  const suggestCount = taisuiMembers.reduce((n, m) => n + taisuiTypes.filter((t) => statusOf(cells, m.id, t.id) === 'none').length, 0)
+  const isSuggested = (key: string) => suggestedKeys.includes(key)
+
+  function toggleSuggest() {
+    if (suggestOn) {
+      setCells(undoFill(cells, suggestedKeys))
+      setSuggestedKeys([])
+      return
+    }
+    let next = cells
+    const added: string[] = []
+    taisuiTypes.forEach((t) => {
+      const result = fillHousehold(next, taisuiMembers.map((m) => m.id), t.id)
+      next = result.cells
+      added.push(...result.added)
+    })
+    if (added.length === 0) return
+    setCells(next)
+    setSuggestedKeys(added)
+  }
+
   /** ADMIN 改單價；null 是取消改價。原因與金額的檢查在改價對話框。 */
   function setOverride(key: string, override: PriceOverride | null) {
     setOverrides((prev) => (override ? { ...prev, [key]: override } : withoutOverride(prev, key)))
   }
 
-  return { cells, visibleTypes, changes, reset, mergeNewRecords, toggle, setOverride, fillOn, fillCount, toggleFill }
+  return { cells, visibleTypes, changes, reset, mergeNewRecords, toggle, setOverride, fillOn, fillCount, toggleFill,
+    hasTaisui: taisuiMembers.length > 0 && taisuiTypes.length > 0, suggestOn, suggestCount, isSuggested, toggleSuggest }
 }

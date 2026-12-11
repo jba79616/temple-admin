@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { CrownIcon, UserPenIcon } from 'lucide-react'
+import { CrownIcon, SparklesIcon, UserPenIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { closings as closingsApi, households, lightTypes as lightTypesApi, mailing as mailingApi, members as membersApi, orders as ordersApi } from '@/api'
 import type { HouseholdDetail, LightType, OrderView } from '@/api/types'
@@ -8,9 +8,10 @@ import Crumbs from '@/components/Crumbs'
 import LanternMatrix from '@/components/LanternMatrix'
 import { ErrorAlert, Page, PageLoading } from '@/components/Page'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { useAuth } from '@/lib/auth'
 import { registrationItems } from '@/lib/registration'
@@ -22,10 +23,24 @@ import HouseholdHeader from './household/HouseholdHeader'
 import HouseholdOrders from './household/HouseholdOrders'
 import NewMemberRow from './household/NewMemberRow'
 import SavedBanner from './household/SavedBanner'
+import { ShortcutHelpDialog, useHouseholdShortcuts } from './household/Shortcuts'
 import { useBackfill } from './household/useBackfill'
 import { useCtrlEnter } from './household/useCtrlEnter'
 import { useHouseholdMailing } from './household/useHouseholdMailing'
 import { useLanternEdits } from './household/useLanternEdits'
+
+/** 燈格顏色圖例：小色塊，跟燈格同一組顏色。 */
+function Legend() {
+  const item = (cls: string, label: string) => (
+    <span className="inline-flex items-center gap-1"><span className={`size-3 rounded-sm border ${cls}`} aria-hidden="true" />{label}</span>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+      {item('border-primary bg-primary', '已安')}{item('border-success bg-success', '本次新增')}
+      {item('border-destructive bg-destructive-soft', '本次取消')}{item('border-dashed border-warning bg-warning-soft', '犯太歲（建議）')}
+    </div>
+  )
+}
 
 /** 從頁首或存檔橫幅搜尋換到別戶時整頁重來，上一戶的存檔橫幅、勾選不會帶過去。 */
 export default function HouseholdPage() {
@@ -41,7 +56,8 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   const [types, setTypes] = useState<LightType[]>([])
   const [history, setHistory] = useState<OrderView[]>([])
   const [showPrice, setShowPrice] = useState(false)
-  const [showBagua, setShowBagua] = useState(() => window.matchMedia('(min-width: 768px)').matches)
+  const [showBagua, setShowBagua] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [showGeneral, setShowGeneral] = useState(true)
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -89,6 +105,29 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
     edits.toggleFill(lightTypeId)
     setSaved(null)
   }
+
+  function toggleSuggest() {
+    edits.toggleSuggest()
+    setSaved(null)
+  }
+
+  const generalColumns = showGeneral ? edits.visibleTypes.filter((t) => t.category === 'GENERAL') : []
+  useHouseholdShortcuts({
+    onFill: (column) => {
+      const t = generalColumns[column - 1]
+      if (t?.active && (edits.fillOn(t.id) || edits.fillCount(t.id) > 0)) toggleFill(t.id)
+    },
+    onSuggest: () => { if (edits.hasTaisui && showGeneral) toggleSuggest() },
+    onHelp: () => setHelpOpen(true),
+  })
+
+  // 開戶頁（含從「/」搜尋或下一戶搜尋框換戶）時，焦點落在第一位成員那一列，直接按 1、2、3 安燈
+  const focusedOnce = useRef(false)
+  useEffect(() => {
+    if (!detail || focusedOnce.current) return
+    focusedOnce.current = true
+    document.querySelector<HTMLElement>('[data-member-row] button[data-chip]:not([disabled])')?.focus({ preventScroll: true })
+  }, [detail])
 
   async function save() {
     if (!detail || saving) return
@@ -155,7 +194,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
 
   return (
     <>
-      <Page className="pb-28 xl:pb-6">
+      <Page className="gap-3 pb-28 sm:pt-4 xl:pb-6">
         <Crumbs items={[{ label: `戶 ${detail.householdNumber} ${head?.name ?? ''}` }]} />
 
         <HouseholdHeader detail={detail} head={head} mailing={mailing} />
@@ -165,34 +204,32 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
         {todayClosed && <Alert variant="warning"><AlertDescription>今天已經日結，不能再開單收款；明天再登記，或請管理員處理。</AlertDescription></Alert>}
 
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <Card className="gap-0 py-0">
-            <div className="flex flex-col gap-2 border-b px-4 py-4 sm:px-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-medium">成員 × 燈種</h2>
-                <div className="flex flex-wrap gap-1.5">
-                  <Toggle variant="outline" size="sm" pressed={showGeneral} onPressedChange={setShowGeneral}>{showGeneral ? '隱藏一般燈' : '顯示一般燈'}</Toggle>
-                  <Toggle variant="outline" size="sm" pressed={showBagua} onPressedChange={setShowBagua}>{showBagua ? '隱藏八卦斗' : '顯示八卦斗'}</Toggle>
-                  <Toggle variant="outline" size="sm" pressed={showPrice} onPressedChange={setShowPrice}>{showPrice ? '隱藏價格' : '顯示價格'}</Toggle>
-                </div>
+          <Card className="gap-0 overflow-visible py-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2 sm:px-4">
+              <h2 className="font-medium">成員 × 燈種</h2>
+              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                {edits.hasTaisui && showGeneral && (
+                  <Button type="button" size="sm" variant={edits.suggestOn ? 'secondary' : 'outline'} disabled={!edits.suggestOn && edits.suggestCount === 0}
+                    aria-pressed={edits.suggestOn} title="犯太歲、還沒安太歲燈的成員都勾上太歲燈（S）；再按一次取消" onClick={toggleSuggest}>
+                    <SparklesIcon />{edits.suggestOn ? '取消建議' : edits.suggestCount === 0 ? '建議都已安' : `套用建議（${edits.suggestCount}）`}
+                    <Kbd className="max-md:hidden">S</Kbd>
+                  </Button>
+                )}
+                <Toggle variant="outline" size="sm" pressed={showGeneral} onPressedChange={setShowGeneral} title="光明、文昌、太歲這幾欄">顯示一般燈</Toggle>
+                <Toggle variant="outline" size="sm" pressed={showBagua} onPressedChange={setShowBagua} title="每位成員下面直接展開八卦轉運斗的子項；不開也能按每列的「八卦」或 B 鍵挑">顯示八卦斗</Toggle>
+                <Toggle variant="outline" size="sm" pressed={showPrice} onPressedChange={setShowPrice}>顯示價格</Toggle>
+                <Button type="button" size="sm" variant="ghost" className="px-2 max-md:hidden" title="鍵盤快捷鍵一覽" onClick={() => setHelpOpen(true)}>快捷鍵<Kbd>?</Kbd></Button>
               </div>
-              <div className="flex flex-wrap gap-1.5 text-xs">
-                <Badge className="bg-primary">藍：已安</Badge><Badge className="bg-success text-white">綠：本次新增</Badge>
-                <Badge variant="destructive">紅：本次取消</Badge><Badge variant="warning">黃列：犯太歲</Badge>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                點燈種按鈕安燈或取消，改好後按「存檔並收款」。改生辰、地址用旁邊的按鈕。<span className="max-md:hidden">鍵盤：方向鍵在格子間移動、空白鍵切換、Ctrl+Enter 存檔。</span>
-              </p>
             </div>
             <LanternMatrix members={detail.members} lightTypes={edits.visibleTypes} cells={edits.cells} onToggle={toggle} showPrice={showPrice} showBagua={showBagua} showGeneral={showGeneral}
-              fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }}
-              renderActions={(m) => (
+              fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }} suggested={edits.isSuggested}
+              memberMenu={(m) => (
                 <>
-                  <Button asChild variant="outline" size="sm"><Link to={`/members/${m.id}`}><UserPenIcon />改生辰資料</Link></Button>
-                  <Button type="button" variant="outline" size="sm" className={m.head ? 'invisible' : undefined} aria-hidden={m.head || undefined}
-                    tabIndex={m.head ? -1 : undefined} onClick={() => setHead(m.id, m.name)}><CrownIcon />設為戶長</Button>
+                  <DropdownMenuItem asChild><Link to={`/members/${m.id}`}><UserPenIcon />改生辰資料</Link></DropdownMenuItem>
+                  <DropdownMenuItem disabled={m.head} onSelect={() => setHead(m.id, m.name)}><CrownIcon />{m.head ? '已是戶長' : '設為戶長'}</DropdownMenuItem>
                 </>
               )}
-              footer={<NewMemberRow onAdd={addMember} onError={setError} />} />
+              footer={<NewMemberRow onAdd={addMember} onError={setError} extra={<Legend />} />} />
           </Card>
 
           <div className="xl:sticky xl:top-18">
@@ -216,6 +253,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
         <Button type="button" className="ml-auto h-11" disabled={cannotSave || saving} onClick={startConfirm}>存檔並收款</Button>
       </div>
 
+      <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} lamps={generalColumns.map((t) => t.name)} />
       <ConfirmSaveDialog open={confirming} onOpenChange={setConfirming} changes={changes} backfill={backfill} receiver={me?.displayName} saving={saving} onSave={save} />
     </>
   )

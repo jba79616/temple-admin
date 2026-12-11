@@ -1,11 +1,19 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
+import { MoreHorizontalIcon } from 'lucide-react'
 import type { LightType, MemberView } from '@/api/types'
-import { statusOf, type CellStatus, type Cells } from '@/lib/cells'
+import { cellKey, statusOf, type CellStatus, type Cells } from '@/lib/cells'
 import { genderLabel } from '@/lib/labels'
 import { money } from '@/lib/roc'
+import { plainDigit, shortcutBlocked } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Kbd } from '@/components/ui/kbd'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 interface Props {
   members: MemberView[]
@@ -13,12 +21,16 @@ interface Props {
   cells: Cells
   onToggle: (memberId: number, lightTypeId: number) => void
   showPrice: boolean
+  /** 每位成員下面直接展開八卦轉運斗的子項；沒開時用每列的「八卦斗」按鈕（或 B 鍵）挑 */
   showBagua: boolean
   showGeneral?: boolean
-  renderActions?: (member: MemberView) => ReactNode
+  /** 每列最右邊「⋯」選單的項目（DropdownMenuItem），沒給就沒有這一欄 */
+  memberMenu?: (member: MemberView) => ReactNode
   footer?: ReactNode
-  /** 有給才在最上面多一列「全戶安這種燈」（光明、太歲、文昌各一顆） */
+  /** 有給才在三種燈的欄頭各放一顆「全戶安這種燈」 */
   fillAll?: FillAll
+  /** 因「套用建議」勾上的格子，小字標「建議」 */
+  suggested?: (key: string) => boolean
 }
 
 export interface FillAll {
@@ -29,9 +41,9 @@ export interface FillAll {
   onToggle: (lightTypeId: number) => void
 }
 
-/** 燈種按鈕：狀態只用顏色表示（已安藍、本次新增綠、本次取消紅框劃線、犯太歲建議黃虛線），下面一行小字放價格或「建議」。 */
+/** 燈格按鈕：狀態只用顏色表示（已安藍、本次新增綠、本次取消紅框劃線、犯太歲建議黃虛線），有提示時下面一行很小的字放「建議」或價格。 */
 export const chipVariants = cva(
-  'relative inline-flex items-center justify-center rounded-md border text-center leading-tight font-semibold transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45',
+  'relative inline-flex scroll-mt-36 scroll-mb-24 flex-col items-center justify-center gap-px rounded-md border text-center leading-none font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45',
   {
     variants: {
       status: {
@@ -42,22 +54,23 @@ export const chipVariants = cva(
         remove: 'border-destructive bg-destructive-soft text-destructive line-through hover:bg-destructive/15',
       },
       size: {
-        lg: 'h-14 min-w-24 px-3 pb-3 text-[15px] max-md:min-w-0 max-md:flex-1',
-        sm: 'h-11 px-1 pb-2.5 text-[13px]',
+        md: 'h-8 w-16 px-1 text-[13px] max-md:w-12',
+        xs: 'h-7 min-w-14 px-1.5 text-xs',
       },
     },
-    defaultVariants: { status: 'none', size: 'sm' },
+    defaultVariants: { status: 'none', size: 'md' },
   },
 )
 
 const STATUS_TITLE: Record<CellStatus, string> = { none: '未安', existing: '已安', add: '本次新增', remove: '本次取消' }
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 const CHIP = 'button[data-chip]'
+const lit = (st: CellStatus) => st === 'existing' || st === 'add'
 
-/** 左右在同一位成員的燈種間移動，上下換成員、停在同一個燈種（該成員沒那顆就落到第一顆）。 */
-function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
+/** 左右在同一列的格子間移動，上下換列、停在同一欄（那一列沒那欄就落到第一格）。 */
+function moveFocus(e: KeyboardEvent<HTMLElement>) {
   const chip = e.target as HTMLElement
-  if (!ARROWS.includes(e.key) || !chip.matches(CHIP)) return
+  if (!chip.matches(CHIP)) return
   const row = chip.closest('[data-matrix-row]')
   if (!row) return
   let next: Element | null | undefined
@@ -66,7 +79,7 @@ function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
     next = chips[chips.indexOf(chip) + (e.key === 'ArrowRight' ? 1 : -1)]
   } else {
     const step = e.key === 'ArrowDown' ? 1 : -1
-    const rows = Array.from(e.currentTarget.querySelectorAll(':scope > [data-matrix-row]'))
+    const rows = Array.from(e.currentTarget.querySelectorAll('[data-matrix-row]'))
     for (let i = rows.indexOf(row) + step; i >= 0 && i < rows.length && !next; i += step) {
       next = rows[i].querySelector(`${CHIP}[data-col="${chip.dataset.col}"]:not([disabled])`) ?? rows[i].querySelector(`${CHIP}:not([disabled])`)
     }
@@ -77,110 +90,219 @@ function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-function Chip({ status, size, col, label, sub, title, pressed, disabled, onClick, children }: {
-  status: CellStatus | 'hint'; size: 'lg' | 'sm'; col: number; label: string; sub?: string; title: string; pressed: boolean; disabled?: boolean
-  onClick: () => void; children: ReactNode
+/** 生辰縮寫：辛亥年3月10日午時；全空時「生辰待補」。 */
+export function birthShort(m: Pick<MemberView, 'birthGanzhi' | 'birthMonth' | 'birthMonthIsLeap' | 'birthDay' | 'birthHourBranch'>): string {
+  if (!m.birthGanzhi && m.birthMonth == null && m.birthDay == null && !m.birthHourBranch) return '生辰待補'
+  const month = m.birthMonth == null ? '吉' : `${m.birthMonthIsLeap ? '閏' : ''}${m.birthMonth}`
+  return `${m.birthGanzhi ?? '吉'}年${month}月${m.birthDay ?? '吉'}日${m.birthHourBranch ?? '吉'}時`
+}
+
+function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, onClick, children, ...rest }: {
+  status: CellStatus | 'hint'; size?: 'md' | 'xs'; col: number | string; label: string; sub?: string; title: string; pressed?: boolean; disabled?: boolean
+  onClick?: () => void; children: ReactNode
 }) {
   return (
     <button type="button" data-chip="" data-col={col} data-status={status} className={chipVariants({ status, size })}
-      aria-pressed={pressed} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+      aria-pressed={pressed} aria-label={label} title={title} disabled={disabled} onClick={onClick} {...rest}>
       <span>{children}</span>
-      <span className={cn('absolute inset-x-0 font-normal opacity-90', size === 'lg' ? 'bottom-1 text-[11px]' : 'bottom-0.5 text-[10px]')}>{sub}</span>
+      {sub && <span className="text-[10px] leading-none font-normal opacity-90">{sub}</span>}
     </button>
   )
 }
 
-const ROW = 'border-t first:border-t-0'
-const LINE = 'flex flex-wrap items-stretch'
-const NAME = 'flex min-w-0 flex-1 basis-40 flex-col justify-center gap-0.5 px-3 py-2.5 max-md:basis-0'
-const LIGHTS = 'flex flex-none flex-wrap items-center gap-2 px-3 py-2 max-md:order-2 max-md:basis-full max-md:flex-nowrap max-md:pt-0 max-md:pb-2.5'
-const ACTIONS = 'flex flex-none flex-wrap items-center gap-1.5 px-3 py-2 max-md:px-2'
+const CELL = 'px-1 py-0.5 text-center'
 
-export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, renderActions, footer, fillAll }: Props) {
+export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested }: Props) {
+  const [baguaFor, setBaguaFor] = useState<number | null>(null)
+  const [menuFor, setMenuFor] = useState<number | null>(null)
   const status = (m: MemberView, t: LightType): CellStatus => statusOf(cells, m.id, t.id)
-  const general = lightTypes.filter((t) => t.category === 'GENERAL')
+  const general = showGeneral ? lightTypes.filter((t) => t.category === 'GENERAL') : []
   const bagua = lightTypes.filter((t) => t.category === 'BAGUA')
   const title = (t: LightType, st: CellStatus) => (t.active ? STATUS_TITLE[st] : `${STATUS_TITLE[st]}（燈種已停用，不能新安）`)
   const priceOf = (t: LightType) => (showPrice ? money(t.price) : '')
+  const locked = (t: LightType, st: CellStatus) => st === 'none' && !t.active
+  const columns = 2 + general.length + (bagua.length > 0 ? 1 : 0) + (memberMenu ? 1 : 0)
+
+  /** 列內快捷鍵：1、2、3 切換畫面上左到右的燈，B 開八卦斗，. 或 Shift+F10 開⋯選單。 */
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement
+    if (!e.currentTarget.contains(target)) return // 從彈出框（portal）冒上來的
+    if (ARROWS.includes(e.key)) { if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) moveFocus(e); return }
+    if (shortcutBlocked(e.nativeEvent)) return
+    const row = target.closest<HTMLElement>('[data-member-row]')
+    if (!row) return
+    const member = members.find((m) => m.id === Number(row.dataset.memberId))
+    if (!member) return
+    const digit = plainDigit(e)
+    if (digit !== null) {
+      const t = general[digit - 1]
+      if (!t) return
+      e.preventDefault()
+      if (locked(t, status(member, t))) return
+      onToggle(member.id, t.id)
+      row.querySelector<HTMLElement>(`${CHIP}[data-col="${t.id}"]`)?.focus()
+    } else if ((e.key === 'b' || e.key === 'B') && bagua.length > 0) {
+      e.preventDefault()
+      setBaguaFor(member.id)
+    } else if (memberMenu && (e.key === '.' || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+      e.preventDefault()
+      setMenuFor(member.id)
+    }
+  }
 
   return (
-    <div onKeyDown={moveFocus}>
-      {fillAll && showGeneral && members.length > 0 && (
-        <div data-matrix-row="" data-fill-row="" className={cn(ROW, 'bg-muted/40')}>
-          <div className={LINE}>
-            <div className={NAME}>
-              <span className="font-semibold">全戶（{members.length} 人）</span>
-              <span className="text-xs text-muted-foreground">一按全戶都安這種燈，已安的不重複收費；再按一次取消剛剛勾的</span>
-            </div>
-            <div className={LIGHTS}>
-              {general.filter((t) => t.active).map((t) => {
-                const on = fillAll.isOn(t.id)
-                const count = fillAll.count(t.id)
-                return (
-                  <Chip key={t.id} size="lg" status={on ? 'add' : 'none'} col={t.id} pressed={on} label={`全戶安${t.name}`} disabled={!on && count === 0}
-                    title={on ? '再按一次取消剛剛用這顆按鈕勾的' : count === 0 ? '全戶都已經安了' : `幫還沒安的 ${count} 位勾上`}
-                    sub={on ? '再按取消' : count === 0 ? '都已安' : `＋${count} 人`} onClick={() => fillAll.onToggle(t.id)}>
-                    全戶{t.name}
-                  </Chip>
-                )
-              })}
-            </div>
-            {renderActions && <div className={cn(ACTIONS, 'invisible max-md:hidden')} aria-hidden="true">{renderActions(members[0])}</div>}
-          </div>
-        </div>
-      )}
-      {members.map((m) => {
-        const picked = bagua.filter((t) => ['existing', 'add'].includes(status(m, t))).length
-        return (
-          <div key={m.id} data-matrix-row="" data-taisui={m.taisui ? '' : undefined} className={cn(ROW, m.taisui && 'bg-warning-soft/45')}>
-            <div className={LINE}>
-              <div className={NAME}>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-base font-semibold">{m.name}</span>
-                  {m.head && <Badge variant="secondary">戶長</Badge>}
-                  {m.taisui && <Badge variant="warning">{m.taisui}</Badge>}
-                </div>
-                <div className="text-xs text-muted-foreground">{genderLabel(m.gender)} · {m.zodiac ?? '生辰待補'} · {m.birthText}</div>
-              </div>
-              {showGeneral && (
-                <div className={LIGHTS}>
+    <div onKeyDown={onKeyDown} data-lantern-matrix="">
+      <table className="w-full caption-bottom text-sm">
+        <TableHeader className="[&_th]:sticky [&_th]:top-14 [&_th]:z-10 [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
+          <TableRow data-matrix-row="" data-fill-row="" className="hover:bg-transparent">
+            <TableHead className="h-auto py-1.5 pl-3 text-xs">成員（{members.length} 人）</TableHead>
+            <TableHead className="h-auto py-1.5 text-xs font-normal text-muted-foreground max-md:hidden">生辰</TableHead>
+            {general.map((t, i) => {
+              const canFill = fillAll && t.active && members.length > 0
+              const on = canFill ? fillAll.isOn(t.id) : false
+              const count = canFill ? fillAll.count(t.id) : 0
+              return (
+                <TableHead key={t.id} className="h-auto w-px px-1 py-1.5 text-center">
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="flex items-center gap-1 text-xs">{t.name}<Kbd className="h-4 min-w-4 text-[10px] max-md:hidden">{i + 1}</Kbd></span>
+                    {canFill && (
+                      <Chip status={on ? 'add' : 'none'} col={t.id} pressed={on} label={`全戶安${t.name}`} disabled={!on && count === 0}
+                        title={on ? `再按一次取消剛剛用這顆按鈕勾的（Shift+${i + 1}）` : count === 0 ? '全戶都已經安了' : `全戶安${t.name}：幫還沒安的 ${count} 位勾上（Shift+${i + 1}）`}
+                        sub={on ? '再按取消' : count === 0 ? '都已安' : `＋${count} 人`} onClick={() => fillAll.onToggle(t.id)}>
+                        全戶
+                      </Chip>
+                    )}
+                  </div>
+                </TableHead>
+              )
+            })}
+            {bagua.length > 0 && (
+              <TableHead className="h-auto w-px px-1 py-1.5 text-center text-xs">
+                <span className="flex items-center justify-center gap-1">八卦斗<Kbd className="h-4 min-w-4 text-[10px] max-md:hidden">B</Kbd></span>
+              </TableHead>
+            )}
+            {memberMenu && <TableHead className="h-auto w-px px-1 py-1.5"><span className="sr-only">成員動作</span></TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {members.map((m) => {
+            const picked = bagua.filter((t) => lit(status(m, t)))
+            const baguaAdds = bagua.filter((t) => status(m, t) === 'add').length
+            const baguaRemoves = bagua.filter((t) => status(m, t) === 'remove').length
+            const baguaStatus: CellStatus = baguaAdds ? 'add' : baguaRemoves ? 'remove' : picked.length ? 'existing' : 'none'
+            return (
+              <Fragment key={m.id}>
+                <TableRow data-matrix-row="" data-member-row="" data-member-id={m.id} data-taisui={m.taisui ? '' : undefined}
+                  className={cn('focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary', m.taisui && 'bg-warning-soft/45 hover:bg-warning-soft/70')}>
+                  <TableCell className="py-0.5 pr-1 pl-3 whitespace-normal">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="font-semibold">{m.name}</span>
+                      {m.head && <Badge variant="secondary" className="h-4 px-1 text-[10px]">戶長</Badge>}
+                      {m.taisui && <Badge variant="warning" className="h-4 px-1 text-[10px]">{m.taisui}</Badge>}
+                    </div>
+                  </TableCell>
+                  <TableCell className="py-0.5 text-xs text-muted-foreground max-md:hidden">
+                    {genderLabel(m.gender)} · {m.zodiac ?? '—'} · {birthShort(m)}
+                  </TableCell>
                   {general.map((t) => {
                     const st = status(m, t)
                     const hint = st === 'none' && t.taisui && !!m.taisui
+                    const bySuggestion = st === 'add' && !!suggested?.(cellKey(m.id, t.id))
                     return (
-                      <Chip key={t.id} size="lg" status={hint ? 'hint' : st} col={t.id} pressed={st === 'existing' || st === 'add'} label={`${m.name} ${t.name}`}
-                        title={title(t, st)} disabled={st === 'none' && !t.active} sub={[hint ? '建議' : '', priceOf(t)].filter(Boolean).join(' ')}
-                        onClick={() => onToggle(m.id, t.id)}>
-                        {t.name}
-                      </Chip>
+                      <TableCell key={t.id} className={CELL}>
+                        <Chip status={hint ? 'hint' : st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`}
+                          title={`${t.name}：${title(t, st)}${hint ? '（犯太歲，建議安）' : bySuggestion ? '（依建議勾的）' : ''}${t.active ? `，${money(t.price)}` : ''}`}
+                          disabled={locked(t, st)} sub={[hint || bySuggestion ? '建議' : '', priceOf(t)].filter(Boolean).join(' ')}
+                          onClick={() => onToggle(m.id, t.id)}>
+                          {t.shortName || t.name}
+                        </Chip>
+                      </TableCell>
                     )
                   })}
-                </div>
-              )}
-              {renderActions && <div className={ACTIONS}>{renderActions(m)}</div>}
-            </div>
-            {showBagua && bagua.length > 0 && (
-              <div className="flex flex-wrap items-start gap-2.5 px-3 pb-3">
-                <div className="flex-none basis-24 pt-3 text-xs leading-snug text-muted-foreground max-md:basis-full max-md:pt-0">
-                  八卦轉運斗<br className="max-md:hidden" />{picked ? ` 已選 ${picked} 型` : showPrice && bagua[0] ? ` 每型 ${money(bagua[0].price)}` : ''}
-                </div>
-                <div className="grid min-w-0 flex-1 basis-96 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 max-md:basis-full">
-                  {bagua.map((t) => {
-                    const st = status(m, t)
-                    return (
-                      <Chip key={t.id} size="sm" status={st} col={t.id} pressed={st === 'existing' || st === 'add'} label={`${m.name} ${t.name}`}
-                        title={title(t, st)} disabled={st === 'none' && !t.active} sub={priceOf(t)} onClick={() => onToggle(m.id, t.id)}>
-                        {t.name}
-                      </Chip>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )
-      })}
+                  {bagua.length > 0 && (
+                    <TableCell className={CELL}>
+                      <Popover open={baguaFor === m.id} onOpenChange={(open) => setBaguaFor(open ? m.id : null)}>
+                        <PopoverTrigger asChild>
+                          <Chip status={baguaStatus} col="bagua" label={`${m.name} 八卦斗`}
+                            title={picked.length ? `八卦轉運斗：${picked.map((t) => t.name).join('、')}（B）` : '選八卦轉運斗（B）'}>
+                            {picked.length ? `${picked.length} 型` : '八卦'}
+                          </Chip>
+                        </PopoverTrigger>
+                        <PopoverContent align="end" className="w-64 p-0">
+                          <BaguaPicker member={m} bagua={bagua} status={(t) => status(m, t)} showPrice={showPrice} onToggle={(t) => onToggle(m.id, t.id)} />
+                        </PopoverContent>
+                      </Popover>
+                    </TableCell>
+                  )}
+                  {memberMenu && (
+                    <TableCell className="px-1 py-0.5 pr-2 text-right">
+                      <DropdownMenu open={menuFor === m.id} onOpenChange={(open) => setMenuFor(open ? m.id : null)}>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon-sm" aria-label={`${m.name} 的成員動作`} title="成員動作（.）"><MoreHorizontalIcon /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuLabel className="text-xs text-muted-foreground">{m.name}</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {memberMenu(m)}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  )}
+                </TableRow>
+                {showBagua && bagua.length > 0 && (
+                  <TableRow data-matrix-row="" data-bagua-row="" data-member-id={m.id}
+                    className={cn('hover:bg-transparent focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary', m.taisui && 'bg-warning-soft/45')}>
+                    <TableCell colSpan={columns} className="px-3 pt-0 pb-2 whitespace-normal">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="mr-1 text-xs text-muted-foreground">{m.name} 八卦斗{picked.length ? `（已選 ${picked.length} 型）` : showPrice ? `（每型 ${money(bagua[0].price)}）` : ''}</span>
+                        {bagua.map((t) => {
+                          const st = status(m, t)
+                          return (
+                            <Chip key={t.id} size="xs" status={st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`} title={title(t, st)}
+                              disabled={locked(t, st)} sub={priceOf(t)} onClick={() => onToggle(m.id, t.id)}>
+                              {t.name}
+                            </Chip>
+                          )
+                        })}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            )
+          })}
+        </TableBody>
+      </table>
       {footer}
     </div>
+  )
+}
+
+/** 八卦斗彈出選單：打字篩選、上下選、Enter 勾選或取消（可連選），Esc 關掉回到該列。 */
+function BaguaPicker({ member, bagua, status, showPrice, onToggle }: {
+  member: MemberView; bagua: LightType[]; status: (t: LightType) => CellStatus; showPrice: boolean; onToggle: (t: LightType) => void
+}) {
+  return (
+    <Command loop>
+      <CommandInput placeholder="篩選八卦斗，例如：財" aria-label={`篩選 ${member.name} 的八卦斗`} />
+      <CommandList label={`${member.name} 的八卦轉運斗`}>
+        <CommandEmpty>沒有符合的八卦斗</CommandEmpty>
+        <CommandGroup heading={`${member.name} 的八卦轉運斗${showPrice && bagua[0] ? `（每型 ${money(bagua[0].price)}）` : ''}`}>
+          {bagua.map((t) => {
+            const st = status(t)
+            return (
+              <CommandItem key={t.id} value={t.name} keywords={[t.shortName]} disabled={st === 'none' && !t.active}
+                data-checked={lit(st)} data-status={st} onSelect={() => onToggle(t)}>
+                <span className={cn('flex-1', st === 'remove' && 'text-destructive line-through')}>{t.name}</span>
+                {st !== 'none' && (
+                  <span className={cn('text-xs', st === 'add' ? 'text-success-foreground' : st === 'remove' ? 'text-destructive' : 'text-primary')}>{STATUS_TITLE[st]}</span>
+                )}
+              </CommandItem>
+            )
+          })}
+        </CommandGroup>
+      </CommandList>
+      <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">Enter 勾選／取消，可連選；Esc 關閉</p>
+    </Command>
   )
 }

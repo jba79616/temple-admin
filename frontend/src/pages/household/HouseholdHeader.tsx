@@ -43,13 +43,13 @@ export default function HouseholdHeader({ detail, head, mailing }: { detail: Hou
         <div className="flex flex-wrap gap-2 lg:flex-col">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" size="sm">
                 <a href={`/print/cards?householdId=${detail.id}&year=${detail.year}`} target="_blank" rel="noreferrer"><PrinterIcon />印本戶安燈卡</a>
               </Button>
             </TooltipTrigger>
             <TooltipContent>這戶今年所有的燈，不管印過沒；資料改了或卡片印壞、弄丟時補印</TooltipContent>
           </Tooltip>
-          <Button asChild variant="outline"><Link to={`/households/${detail.id}/edit`}><PencilIcon />改戶資料</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link to={`/households/${detail.id}/edit`}><PencilIcon />改戶資料</Link></Button>
         </div>
       </CardContent>
     </Card>

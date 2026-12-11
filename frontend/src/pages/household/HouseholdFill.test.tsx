@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { HouseholdDetail, LightType, MemberView } from '../../api/types'
 import LanternMatrix from '../../components/LanternMatrix'
-import { buttonByText, click, mount, type Mounted } from '../../testing/dom'
+import { click, mount, type Mounted } from '../../testing/dom'
 import { useLanternEdits } from './useLanternEdits'
 
 const type = (id: number, name: string, price: number, over: Partial<LightType> = {}): LightType => ({
@@ -47,7 +47,7 @@ describe('whole-household lantern buttons', () => {
     expect(fillButtons).toEqual(['全戶安光明燈', '全戶安太歲燈', '全戶安文昌燈'])
     expect(chip('全戶安光明燈').textContent).toContain('＋2 人')
     expect(chip('全戶安文昌燈').textContent).toContain('＋3 人')
-    expect(m.container.textContent).toContain('全戶（3 人）')
+    expect(m.container.textContent).toContain('成員（3 人）')
   })
 
   it('ticks everyone who does not have it yet, without charging the one already lit, and the due updates', async () => {
@@ -89,6 +89,6 @@ describe('whole-household lantern buttons', () => {
     await click(chip('王三 光明燈'))
     expect(chip('全戶安光明燈').disabled).toBe(true)
     expect(chip('全戶安光明燈').textContent).toContain('都已安')
-    expect(buttonByText(m.container, '全戶太歲燈')!.disabled).toBe(false)
+    expect(chip('全戶安太歲燈').disabled).toBe(false)
   })
 })
