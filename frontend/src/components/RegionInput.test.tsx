@@ -101,4 +101,30 @@ describe('RegionInput', () => {
     await key(input(), 'Enter', { isComposing: true } as KeyboardEventInit)
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  // review G3：反白的那一項要捲進清單可見範圍、aria-activedescendant 要指到它；以前都慢一步（指到上一項）
+  it('keeps aria-activedescendant on the highlighted option and scrolls that one into view', async () => {
+    const scrolled: string[] = []
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this.textContent ?? '') })
+    await m.render(<Harness />)
+    await focus(input())
+    await type(input(), '區')
+    for (let i = 0; i < 9; i++) await key(input(), 'ArrowDown')
+    const selected = document.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')!
+    expect(selected.textContent).toBe(options()[9])
+    expect(input().getAttribute('aria-activedescendant')).toBe(selected.id)
+    expect(scrolled.at(-1)).toBe(selected.textContent)
+    spy.mockRestore()
+  })
+
+  // review N1：cmdk 會把清單的 aria-label 蓋成 "Suggestions"、id 換成自己的
+  it('names the list and points aria-controls at it', async () => {
+    await m.render(<Harness />)
+    await focus(input())
+    await type(input(), '長')
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!
+    expect(list.getAttribute('aria-label')).toBe('符合的縣市鄉鎮市區')
+    expect(input().getAttribute('aria-controls')).toBe(list.id)
+  })
 })
+

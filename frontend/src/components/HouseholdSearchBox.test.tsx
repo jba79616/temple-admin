@@ -51,6 +51,8 @@ describe('HouseholdSearchBox', () => {
       '戶 101 林新庄雲林縣元長鄉新吉村新庄88號3 人',
       '戶 102 陳大同雲林縣元長鄉客厝村1號｜成員 陳小妹住 臺北市大同區新庄88號3 人',
     ])
+    // review N1：cmdk 預設把清單念成 "Suggestions"
+    expect(document.querySelector('[role="listbox"]')!.getAttribute('aria-label')).toBe('符合的戶')
   })
 
   it('opens the highlighted household with Enter (the first one by default)', async () => {

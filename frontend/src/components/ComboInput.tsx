@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Command, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
@@ -42,9 +42,9 @@ interface Props<T extends ComboOption> {
 export default function ComboInput<T extends ComboOption>({
   id, value, placeholder, listLabel, options, browse, onPick, onText, nextFieldId, pickOnBlur = true, onDraft, describedBy, invalid, className,
 }: Props<T>) {
-  const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  // 清單在 Popover 的 portal 裡，比 open 晚一輪才掛上 DOM；用 state 記住，掛上後下面的 effect 會再跑
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null)
   const [draft, setDraftState] = useState<string | null>(null)
   const [browsing, setBrowsingState] = useState(false)
   // Enter 選完會馬上把焦點移到下一欄、同步觸發 blur，那時 state 還沒更新；判斷一律看 ref，才不會把剛打的字又寫回去
@@ -56,12 +56,17 @@ export default function ComboInput<T extends ComboOption>({
   const open = list.length > 0
   const current = open ? list[Math.min(active, list.length - 1)] : undefined
 
-  // 鍵盤上下移動時把反白的那一項捲進清單可見範圍，並讓輸入框的 aria-activedescendant 指到它
+  // 鍵盤上下移動時把反白的那一項捲進清單可見範圍，並讓輸入框的 aria-activedescendant 指到它。
+  // 用自己的 key 找那一項：cmdk 的 data-selected 要等它下一輪 render 才更新，這時看到的還是上一項
+  const currentKey = current?.key
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>('[data-selected=true]')
+    const items = listEl?.querySelectorAll<HTMLElement>('[data-key]') ?? []
+    const el = currentKey === undefined ? undefined : [...items].find((item) => item.dataset.key === currentKey)
     setActiveId(el?.id || undefined)
     el?.scrollIntoView?.({ block: 'nearest' })
-  }, [current?.key, open])
+  }, [currentKey, open, listEl])
+  // cmdk 的清單 id 是它自己產生的（傳 id 會被蓋掉），aria-controls 要用實際的
+  const listId = open ? listEl?.id || undefined : undefined
 
   function setDraft(next: string | null) {
     draftRef.current = next
@@ -135,7 +140,7 @@ export default function ComboInput<T extends ComboOption>({
   return (
     <Popover open={open}>
       <PopoverAnchor asChild>
-        <Input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
+        <Input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listId}
           aria-activedescendant={open ? activeId : undefined} aria-describedby={describedBy} aria-invalid={invalid || undefined}
           autoComplete="off" placeholder={placeholder} value={draft ?? value} className={className}
           onChange={(e) => { setDraft(e.target.value); setBrowsing(false); setActive(0) }}
@@ -146,9 +151,9 @@ export default function ComboInput<T extends ComboOption>({
         onInteractOutside={(e) => { if (e.target === inputRef.current) e.preventDefault() }}>
         <Command shouldFilter={false} loop value={current?.key ?? ''}
           onValueChange={(key) => { const i = list.findIndex((o) => o.key === key); if (i >= 0) setActive(i) }}>
-          <CommandList id={listId} ref={listRef} aria-label={listLabel} className="max-h-80">
+          <CommandList ref={setListEl} label={listLabel} className="max-h-80">
             {list.map((o) => (
-              <CommandItem key={o.key} value={o.key} className={cn('justify-between gap-4 py-2 [&>svg:last-child]:hidden')}
+              <CommandItem key={o.key} value={o.key} data-key={o.key} className={cn('justify-between gap-4 py-2 [&>svg:last-child]:hidden')}
                 onMouseDown={(e) => e.preventDefault()} onSelect={() => pick(o, true)}>
                 <span className="min-w-0">{o.label}</span>
                 {o.sub !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{o.sub}</span>}

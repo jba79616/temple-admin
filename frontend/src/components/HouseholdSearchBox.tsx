@@ -85,7 +85,7 @@ export default function HouseholdSearchBox({ id, label, placeholder = '姓名、
         onInteractOutside={(e) => { if (inputRef.current?.closest('[data-slot=input-group]')?.contains(e.target as Node)) e.preventDefault() }}>
         <Command shouldFilter={false} loop value={current ? String(current.id) : ''}
           onValueChange={(v) => { const i = rows.findIndex((h) => String(h.id) === v); if (i >= 0) setActive(i) }}>
-          <CommandList aria-label="符合的戶" className="max-h-96">
+          <CommandList label="符合的戶" className="max-h-96">
             {rows.map((h) => (
               <CommandItem key={h.id} value={String(h.id)} className="items-start justify-between gap-3 py-2 [&>svg:last-child]:hidden"
                 onMouseDown={(e) => e.preventDefault()} onSelect={() => go(h)}>
