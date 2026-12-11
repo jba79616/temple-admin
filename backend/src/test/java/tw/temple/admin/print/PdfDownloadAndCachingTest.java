@@ -96,6 +96,44 @@ class PdfDownloadAndCachingTest {
     void pdfStillNeedsLogin() throws Exception {
         mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("inline", "true"))
             .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("Content-Type", startsWith("application/json")));
+    }
+
+    /** review N2：手機放隔夜、登入過期後直接開 PDF 網址，整頁顯示的是回應；要看得懂、能重新登入，不是 JSON。 */
+    @Test
+    void anExpiredLoginOnAPhoneDownloadShowsAPageWithALoginLink() throws Exception {
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("token", "abc123XYZ789"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("Content-Type", startsWith("text/html")))
+            .andExpect(content().string(containsString("登入已過期")))
+            .andExpect(content().string(containsString("<a href=\"/\">重新登入</a>")));
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("inline", "true"))
+            .andExpect(header().string("Content-Type", startsWith("text/html")));
+    }
+
+    /** review G5：iPhone 在新分頁開（inline）轉檔失敗，新分頁要看到錯誤頁，原分頁靠 cookie 知道失敗、不顯示標記按鈕。 */
+    @Test
+    void aFailedIphoneDownloadShowsAPageAndTellsTheOriginalTabWithACookie() throws Exception {
+        when(pdfService.render(eq("/print/labels"), any())).thenThrow(tw.temple.admin.common.ApiException.badRequest("轉檔逾時"));
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("inline", "true").param("token", "abc123XYZ789").session(session))
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Content-Type", startsWith("text/html")))
+            .andExpect(content().string(containsString("轉檔逾時")))
+            .andExpect(header().string("Set-Cookie", startsWith("temple_pdf_failed=abc123XYZ789;")));
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("inline", "true").session(session))
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Content-Type", startsWith("text/html")))
+            .andExpect(header().doesNotExist("Set-Cookie"));
+    }
+
+    @Test
+    void aMissingPathOnAPhoneIsAPageNotJson() throws Exception {
+        mvc.perform(get("/api/print/pdf").param("token", "abc123XYZ789").session(session))
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Content-Type", startsWith("text/html")))
+            .andExpect(content().string(containsString("缺少要轉成 PDF 的列印頁")));
     }
 
     @Test

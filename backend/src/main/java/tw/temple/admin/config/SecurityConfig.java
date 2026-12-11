@@ -14,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import tw.temple.admin.print.PrintController;
 import tw.temple.admin.user.ActiveUserFilter;
 import tw.temple.admin.user.UserRepository;
 
@@ -34,8 +35,14 @@ public class SecurityConfig {
                 .anyRequest().permitAll())
             .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.setCharacterEncoding("UTF-8");
+                // 手機直接開的 PDF 網址（登入過期）：整頁會顯示回應，給一頁看得懂的訊息與重新登入連結，不是 JSON
+                if (PrintController.opensInBrowser(request)) {
+                    response.setContentType(MediaType.TEXT_HTML_VALUE);
+                    response.getOutputStream().write(PrintController.errorHtml("登入已過期，請重新登入後再下載。", true));
+                    return;
+                }
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.getWriter().write("{\"message\":\"尚未登入\"}");
             }))
             .formLogin(form -> form.disable())

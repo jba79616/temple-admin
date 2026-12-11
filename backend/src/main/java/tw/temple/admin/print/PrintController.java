@@ -92,18 +92,20 @@ public class PrintController {
         return service.wenshuBatches(scope, year);
     }
 
-    /** 手機在本頁直接下載時，前端帶一個隨機 token；PDF 好了就用同名 cookie 通知頁面收起「正在產生」。 */
+    /** 手機下載時前端帶一個隨機 token；PDF 好了就用同名 cookie 通知頁面收起「正在產生」，失敗用 FAILED_COOKIE。 */
     static final String READY_COOKIE = "temple_pdf";
+    static final String FAILED_COOKIE = "temple_pdf_failed";
     private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("[A-Za-z0-9]{8,40}");
 
     /**
      * 把前端的列印頁（/print/...）在伺服器上轉成 PDF；帶著呼叫者的 session cookie 去開，所以同樣要登入。
      * 預設 attachment（電腦用 fetch 下載、Android 點下去當下在本頁導到這個網址，Chrome 存進「下載」資料夾）；
      * iPhone 在新分頁開、帶 inline=true，用 Safari 內建的 PDF 檢視器顯示，再用分享存到檔案。
-     * 帶 token 時表示是本頁直接導過來的：成功時回 cookie 讓頁面知道好了；失敗時回一頁看得懂的錯誤（不是 JSON），可以按返回。
+     * 帶 token 時表示是手機直接開的（Android 本頁、iPhone 新分頁）：成功、失敗都回 cookie 讓原本的頁面知道結果。
+     * 直接開的（帶 token 或 inline）失敗時回一頁看得懂的錯誤，不是 JSON，可以按返回；電腦用 fetch 下載的照舊回 JSON。
      */
     @GetMapping("/pdf")
-    public ResponseEntity<byte[]> pdf(@RequestParam String path, @RequestParam(defaultValue = "false") boolean inline,
+    public ResponseEntity<byte[]> pdf(@RequestParam(required = false) String path, @RequestParam(defaultValue = "false") boolean inline,
             @RequestParam(required = false) String token, HttpServletRequest request) {
         Map<String, String> cookies = new LinkedHashMap<>();
         if (request.getCookies() != null) {
@@ -111,35 +113,50 @@ public class PrintController {
                 cookies.put(c.getName(), c.getValue());
             }
         }
-        boolean navigated = token != null && TOKEN.matcher(token).matches();
+        boolean tokenOk = token != null && TOKEN.matcher(token).matches();
+        boolean opensInBrowser = tokenOk || inline;
         PdfService.Pdf pdf;
         try {
+            if (path == null || path.isBlank()) {
+                throw ApiException.badRequest("缺少要轉成 PDF 的列印頁");
+            }
             pdf = pdfService.render(path, cookies);
         } catch (ApiException e) {
-            if (!navigated) {
+            if (!opensInBrowser) {
                 throw e;
             }
-            return errorPage(e);
+            ResponseEntity.BodyBuilder failed = ResponseEntity.status(e.status());
+            if (tokenOk) {
+                failed.header(HttpHeaders.SET_COOKIE, ResponseCookie.from(FAILED_COOKIE, token).path("/").maxAge(120).sameSite("Lax").build().toString());
+            }
+            return failed.contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8)).body(errorHtml(e.getMessage(), false));
         }
         String filename = (pdf.title().isBlank() ? "print" : pdf.title()) + ".pdf";
         ResponseEntity.BodyBuilder ok = ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,
                 (inline ? ContentDisposition.inline() : ContentDisposition.attachment()).filename(filename, StandardCharsets.UTF_8).build().toString());
-        if (navigated) {
+        if (tokenOk) {
             ok.header(HttpHeaders.SET_COOKIE, ResponseCookie.from(READY_COOKIE, token).path("/").maxAge(120).sameSite("Lax").build().toString());
         }
         return ok.body(pdf.bytes());
     }
 
-    private static ResponseEntity<byte[]> errorPage(ApiException e) {
+    /** 在瀏覽器裡直接開 PDF 網址失敗時給人看的錯誤頁；沒登入時附「重新登入」連結（SecurityConfig 用）。 */
+    public static byte[] errorHtml(String message, boolean loginLink) {
+        String link = loginLink ? "<a href=\"/\">重新登入</a>" : "<a href=\"javascript:history.back()\">返回上一頁</a>";
         String html = """
             <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <title>無法產生 PDF</title></head>
             <body style="font-family:system-ui,sans-serif;padding:24px;line-height:1.6">
-            <h1 style="font-size:20px">無法產生 PDF</h1><p>%s</p><p><a href="javascript:history.back()">返回上一頁</a></p></body></html>
-            """.formatted(HtmlUtils.htmlEscape(e.getMessage()));
-        return ResponseEntity.status(e.status()).contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
-            .body(html.getBytes(StandardCharsets.UTF_8));
+            <h1 style="font-size:20px">無法產生 PDF</h1><p>%s</p><p>%s</p></body></html>
+            """.formatted(HtmlUtils.htmlEscape(message), link);
+        return html.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** 瀏覽器直接開的 PDF 網址（手機帶 token 或 inline），失敗時要回網頁而不是 JSON。 */
+    public static boolean opensInBrowser(HttpServletRequest request) {
+        return request.getRequestURI().equals("/api/print/pdf")
+            && (request.getParameter("token") != null || "true".equals(request.getParameter("inline")));
     }
 }

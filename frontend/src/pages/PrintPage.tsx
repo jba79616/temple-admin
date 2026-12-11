@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useConfig } from '@/lib/config'
-import { usePdfDownload } from '@/lib/pdf'
+import { pdfDevice, usePdfDownload } from '@/lib/pdf'
 import { ganzhiOfYear, rocYear } from '@/lib/roc'
 import MarkPrintedButton, { printedCardsOf } from './print/MarkPrintedButton'
 import WenshuSection from './print/WenshuSection'
@@ -75,7 +75,12 @@ export default function PrintPage() {
   const hasBagua = types.some((t) => t.category === 'BAGUA')
   const lightQuery = light === 'BAGUA' ? 'category=BAGUA' : `lightTypeId=${light}`
   const selection: LightSelection = light === 'BAGUA' ? { category: 'BAGUA' } : { lightTypeId: Number(light) }
-  /** 直接下載 PDF 時看不到列印頁的標記按鈕，先抓這批卡的 id 留著；之後才進來的燈不在名單裡，下次照樣會印。 */
+  /**
+   * 直接下載 PDF 時看不到列印頁的標記按鈕，轉檔前先抓這批卡的 id 留著，PDF 好了才顯示標記按鈕。
+   * 電腦與 iPhone 等 id 抓完才開始轉檔，所以名單不會比 PDF 新，之後才進來的燈下次照樣會印。
+   * Android 要在點擊當下導到下載網址，只能同時抓：伺服器轉檔要先開 Chrome、載入列印頁才讀資料，
+   * 實務上 id 一定先回來，但不是保證；萬一中間剛好有人安燈，那一張會被標成已印而沒印到（review N4，見 REPORT）。
+   */
   const printCards = async () => {
     const path = `/print/cards?year=${year}&${lightQuery}${unprintedOnly ? '&unprinted=true' : ''}`
     if (!asPdf) {
@@ -83,14 +88,10 @@ export default function PrintPage() {
       return
     }
     setDownloadedCards(null)
-    // 先開始轉檔（手機要在點擊當下開新分頁），同時抓這批卡的 id
-    const opened = open(path)
-    try {
-      const { cards } = await printApi.cardsByYear(selection, year, unprintedOnly)
-      if (await opened) setDownloadedCards(printedCardsOf(cards))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '讀取安燈卡失敗')
-    }
+    setError('')
+    let cards: PrintedCard[] = []
+    const before = async () => { cards = printedCardsOf((await printApi.cardsByYear(selection, year, unprintedOnly)).cards) }
+    if (await pdf.download(path, before)) setDownloadedCards(cards)
   }
 
   return (
@@ -99,7 +100,7 @@ export default function PrintPage() {
       {downloadedCards && (
         <Alert variant="success">
           <AlertDescription className="flex flex-wrap items-center gap-3 text-success-foreground">
-            已下載 {downloadedCards.length} 張安燈卡的 PDF，印好後再按標記。
+            {pdfDevice() === 'ios' ? `已在新分頁開啟 ${downloadedCards.length} 張安燈卡的 PDF，確認 PDF 正常、印好後再按標記。` : `已下載 ${downloadedCards.length} 張安燈卡的 PDF，印好後再按標記。`}
             <MarkPrintedButton cards={downloadedCards} onError={setError} />
           </AlertDescription>
         </Alert>

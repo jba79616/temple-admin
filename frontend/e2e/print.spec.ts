@@ -63,8 +63,11 @@ test('on an iPhone, 下載 PDF opens the PDF in a new tab (inline) and the toolb
   ])
   expect(tab).not.toBe(page)
   const url = request.url()
-  expect(url).toContain('/api/print/pdf?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&inline=true')
-  const res = await page.request.get(url)
+  expect(url).toMatch(/\/api\/print\/pdf\?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&inline=true&token=[a-z0-9]+$/)
+  // 轉檔期間按鈕停用（不會連開兩個分頁），伺服器回 cookie 後才說已開啟
+  await expect(page.locator('[data-pdf-notice]')).toHaveText('PDF 已在新分頁開啟，按「分享」→「儲存到檔案」', { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '下載 PDF' })).toBeEnabled()
+  const res = await page.request.get(url.replace(/&token=[a-z0-9]+$/, ''))
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toBe('application/pdf')
   expect(res.headers()['content-disposition']).toMatch(/^inline;.*\.pdf/)
