@@ -67,3 +67,41 @@ export const WENSHU = {
   /** 中間生辰五格：框寬 13mm、左右各 1.5mm，格高 4.2 字 */
   birthWidth: 13, birthMarginX: 1.5, birthPadTopU: 0.8, cellHeightU: 4.2, cellPt: 14, cellLongPt: 12, cellBorder: '#bfbfbf',
 } as const
+
+/**
+ * 八卦小卡：每張 58×45mm（廟方原本的粉紅小卡大小），A4 直印、@page 邊界 0，整組置中。
+ * 擺法由 lib/baguaCard 的 cardGrid 比較橫放、直放後取張數多的：橫放 3 欄 × 6 列 = 18 張（左右 18mm、上下 13.5mm）；
+ * 直放 4 欄 × 5 列要 290mm 高、上下只剩 3.5mm，比 minMargin 小，只能 4 × 4 = 16 張。
+ * 卡片貼齊不留間隔，一刀裁開兩張；淡灰細線是裁切線，延伸到紙邊空白的短線是對刀記號。
+ */
+export const BAGUA_CARD = {
+  page: '@page { size: A4 portrait; margin: 0; }',
+  paperWidth: 210, paperHeight: 297,
+  /** 四周至少留這麼多給印表機 */
+  minMargin: 5,
+  cardWidth: 58, cardHeight: 45,
+  cutLine: { color: '#c8c8c8', width: 0.1 },
+  /** 對刀記號：離整組 1mm、長 4mm，畫在紙邊空白 */
+  cropMark: { color: '#9a9a9a', width: 0.15, gap: 1, length: 4 },
+  /** 接近原卡預印的紅字 */
+  red: '#d0121b',
+  /** 卡片內距：內容 52×39mm，裁偏 1–2mm 也不會切到字 */
+  pad: 3,
+  /** 橫書：由上往下 項目名、姓名、生辰一行、住址一到兩行 */
+  horizontal: {
+    itemPt: 13, itemLetterSpacingEm: 0.2, itemHeight: 6,
+    namePt: 22, nameMinPt: 13, nameLineHeight: 1.15, nameHeight: 13,
+    birthPt: 10.5, birthMinPt: 8, birthHeight: 5.5,
+    addrPt: 10, addrMinPt: 8, addrLines: 2, addrLineHeight: 1.3,
+  },
+  /** 直書：由右往左 項目名、姓名、生辰、住址（最多三行，地址的阿拉伯數字換成國字） */
+  vertical: {
+    itemPt: 13, itemLetterSpacingEm: 0.15,
+    /** 姓名、生辰、住址從頂端往下空的距離（mm），排版長度要扣掉 */
+    namePt: 22, nameMinPt: 13, nameLineHeight: 1.15, nameIndent: 4.5,
+    birthPt: 10, birthMinPt: 8, birthIndent: 2.5,
+    addrPt: 10, addrMinPt: 8, addrLines: 3, addrLineHeight: 1.3, addrIndent: 4.5,
+    /** 各行之間的空隙 */
+    columnGap: 2.2,
+  },
+} as const

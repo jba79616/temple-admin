@@ -26,6 +26,8 @@ import tw.temple.admin.order.OrderDtos.ItemInput;
 import tw.temple.admin.order.OrderService;
 import tw.temple.admin.order.Settlement;
 import tw.temple.admin.print.PrintService.ApplicationForm;
+import tw.temple.admin.print.PrintService.BaguaCard;
+import tw.temple.admin.print.PrintService.BaguaCards;
 import tw.temple.admin.print.PrintService.Card;
 import tw.temple.admin.print.PrintService.Cards;
 import tw.temple.admin.print.PrintService.FormHousehold;
@@ -576,6 +578,73 @@ class PrintServiceTest {
         assertThat(namesOf(print.wenshuByScope(FormScope.ALL, year, third.getHouseholdNumber(), null))).containsExactly("批三戶長");
         assertThat(print.wenshuBatches(FormScope.BAGUA, year - 50)).isEmpty();
         assertThatThrownBy(() -> print.wenshuBatches(FormScope.ALL, year, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void baguaCardsPrintOneCardPerMemberAndTypeWithBirthAndTheFormAddress() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        int year = config.currentYear();
+        Household h = households.create(new HouseholdInput("嘉義縣", "新港鄉", "福德路140巷57號", null, null, null,
+            member("陳小卡", "辛酉", 3, true, 1, "辰")), admin);
+        households.addMember(h.getId(), new MemberInput("林自己住", "F", "新北市", "土城區", "學府路一段68巷8弄2號3樓", null,
+            null, null, false, null, null, null), admin);
+        households.addMember(h.getId(), new MemberInput("李國外", "M", null, null, "308-1219 Johnson St.", null,
+            "甲子", 12, false, 30, null, null), admin);
+        households.addMember(h.getId(), member("王只點燈", "乙丑", 1, false, 1, "子"), admin);
+        var views = households.detail(h.getId(), null).members();
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        var taiyin = lightTypes.findByName("制太陰").orElseThrow();
+        var guangming = lightTypes.findByName("光明燈").orElseThrow();
+        LightOrder order = orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+            List.of(new ItemInput(views.get(0).id(), taiyin.getId(), ItemAction.ADD, null, null),
+                new ItemInput(views.get(0).id(), caiku.getId(), ItemAction.ADD, null, null),
+                new ItemInput(views.get(1).id(), caiku.getId(), ItemAction.ADD, null, null),
+                new ItemInput(views.get(2).id(), taiyin.getId(), ItemAction.ADD, null, null),
+                new ItemInput(views.get(3).id(), guangming.getId(), ItemAction.ADD, null, null))), admin);
+
+        BaguaCards ofHousehold = print.baguaCardsByHousehold(h.getId(), year);
+        assertThat(ofHousehold.householdNumber()).isEqualTo(h.getHouseholdNumber());
+        assertThat(ofHousehold.cards()).as("一人一項一張、照成員順序再照斗型順序，只點光明燈的人不印")
+            .extracting(c -> c.name() + "/" + c.typeName())
+            .containsExactly("陳小卡/補財庫", "陳小卡/制太陰", "林自己住/補財庫", "李國外/制太陰");
+        BaguaCard head = ofHousehold.cards().get(0);
+        assertThat(head.cityDistrict() + head.street()).as("成員住址空白沿用戶住址").isEqualTo("嘉義縣新港鄉福德路140巷57號");
+        assertThat(head.cityDistrict()).as("縣市鄉鎮與街路分開，前端在中間換行").isEqualTo("嘉義縣新港鄉");
+        assertThat(head.ganzhi()).isEqualTo("辛酉");
+        assertThat(head.leap()).isTrue();
+        assertThat(head.month()).isEqualTo((short) 3);
+        assertThat(head.day()).isEqualTo((short) 1);
+        assertThat(head.hour()).isEqualTo("辰");
+        BaguaCard own = ofHousehold.cards().get(2);
+        assertThat(own.cityDistrict()).isEqualTo("新北市土城區");
+        assertThat(own.street()).isEqualTo("學府路一段68巷8弄2號3樓");
+        assertThat(own.ganzhi()).as("生辰空白原樣傳，前端印「吉」").isNull();
+        assertThat(own.month()).isNull();
+        assertThat(own.hour()).isNull();
+        assertThat(ofHousehold.cards().get(3).cityDistrict()).as("成員只填街路就只印街路，跟申報單一樣").isEmpty();
+        assertThat(ofHousehold.cards().get(3).street()).isEqualTo("308-1219 Johnson St.");
+
+        assertThat(print.baguaCardsByYear(year).cards()).extracting(BaguaCard::recordId)
+            .containsSubsequence(ofHousehold.cards().stream().map(BaguaCard::recordId).toList());
+        assertThat(print.baguaCardsByYear(year).cards()).extracting(BaguaCard::name).doesNotContain("王只點燈");
+
+        BaguaCards ofOrder = print.baguaCardsByOrder(order.getId());
+        assertThat(ofOrder.cards()).hasSize(4);
+        assertThat(ofOrder.excludedCount()).as("光明燈不算在八卦小卡的未列入").isZero();
+        assertThat(ofOrder.householdNumber()).isEqualTo(h.getHouseholdNumber());
+
+        orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+            List.of(new ItemInput(views.get(2).id(), taiyin.getId(), ItemAction.REMOVE, null, null))), admin);
+        BaguaCards afterRemove = print.baguaCardsByOrder(order.getId());
+        assertThat(afterRemove.cards()).extracting(BaguaCard::name).containsExactly("陳小卡", "陳小卡", "林自己住");
+        assertThat(afterRemove.excludedCount()).isEqualTo(1);
+        assertThat(print.baguaCardsByHousehold(h.getId(), year).cards()).extracting(BaguaCard::name).doesNotContain("李國外");
+
+        LightOrder wrong = orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+            List.of(new ItemInput(views.get(3).id(), caiku.getId(), ItemAction.ADD, null, null))), admin);
+        assertThat(print.baguaCardsByOrder(wrong.getId()).cards()).extracting(BaguaCard::name).containsExactly("王只點燈");
+        orders.voidOrder(wrong.getId(), "開錯", admin);
+        assertThatThrownBy(() -> print.baguaCardsByOrder(wrong.getId())).hasMessageContaining("已作廢的單不能印八卦小卡");
     }
 
     private static List<String> namesOf(Wenshu wenshu) {

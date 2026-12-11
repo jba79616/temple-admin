@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { householdBaguaCardsPath } from '@/lib/orders'
 import type { HouseholdMailing } from './useHouseholdMailing'
 
 function Item({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
@@ -48,6 +49,14 @@ export default function HouseholdHeader({ detail, head, mailing }: { detail: Hou
               </Button>
             </TooltipTrigger>
             <TooltipContent>這戶今年所有的燈，不管印過沒；資料改了或卡片印壞、弄丟時補印</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="outline" size="sm">
+                <a href={householdBaguaCardsPath(detail.id, detail.year)} target="_blank" rel="noreferrer"><PrinterIcon />印本戶八卦小卡</a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>這戶今年安的每一項八卦斗各一張（58×45mm，A4 一頁 18 張），印名字、生辰、住址</TooltipContent>
           </Tooltip>
           <Button asChild variant="outline" size="sm"><Link to={`/households/${detail.id}/edit`}><PencilIcon />改戶資料</Link></Button>
         </div>

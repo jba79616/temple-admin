@@ -161,6 +161,7 @@ export interface ItemView {
   memberName: string
   lightTypeId: number
   lightTypeName: string
+  lightCategory: LightCategory
   action: ItemAction
   unitPrice: number
   overrideReason: string | null
@@ -314,6 +315,34 @@ export interface Cards {
   householdNumber: number | null
   cards: Card[]
   /** 本單點過、但後來被取消或改由其他單處理的燈數，只有依單據列印時才會大於 0。 */
+  excludedCount: number
+}
+
+/**
+ * 八卦小卡：一位成員安的一項八卦斗一張；生辰空值由列印頁印「吉」。
+ * 住址已照申報單的規則沿用戶住址，拆成縣市鄉鎮與街路（成員只填街路時 cityDistrict 是空字串）。
+ */
+export interface BaguaCard {
+  recordId: number
+  householdNumber: number
+  typeName: string
+  name: string
+  ganzhi: string | null
+  leap: boolean
+  month: number | null
+  day: number | null
+  hour: string | null
+  cityDistrict: string
+  street: string
+}
+
+export interface BaguaCards {
+  templeName: string
+  year: number
+  rocYear: number
+  householdNumber: number | null
+  cards: BaguaCard[]
+  /** 依單據列印時，本單點過、但現在不由它啟用的八卦斗數。 */
   excludedCount: number
 }
 

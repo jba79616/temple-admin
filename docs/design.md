@@ -375,7 +375,7 @@ CREATE TRIGGER trg_audit_logs_immutable
 
 ## 8. 列印需求
 
-### 報表總覽（5 種，從舊系統 .rtm、Word、PDF 確認）
+### 報表總覽（從舊系統 .rtm、Word、PDF 確認；第 7 種是新做的）
 
 | # | 報表 | 舊系統來源 | 用途 |
 | --- | --- | --- | --- |
@@ -385,6 +385,7 @@ CREATE TRIGGER trg_audit_logs_immutable
 | 4 | 參加安斗申報單 | ReportBuilder（people_list_report / people_total.rtm） | 一戶從新的一頁開始，印給信眾勾光明、文昌、太歲。前者選去年有安光明、文昌、太歲的戶（只安八卦斗的戶不算），印這些戶的全部在籍成員、依成員住址分區塊（單子用完要再印時用）；後者印全部的戶。2026-12-10 對照舊系統印出的 115 年 people_list_report PDF 更正：舊報表是整戶印，不是只印有點燈的人。 |
 | 5 | 八卦轉運斗 | ReportBuilder（bagua_only.rtm） | 同申報單版面，選去年有安八卦斗的戶，印這些戶的全部在籍成員，每人一個手寫框填斗型編號，頁首印 22 型對照。2026-12-10 更正：舊系統 view `light_bagua` 是選有人安斗的戶、整戶列出，不是只列安斗的人；115 年對照舊資料同為 196 戶 1150 人。 |
 | 6 | 帖子寄送標籤 | 廟方 Excel 名單（安斗_信眾地址.xlsx） | 帖子名單裡標為寄送的收件人，A4 標籤紙滿版 2×9（105×33mm，照廟方原本的 Word 合併列印範本「安斗 地址格式.doc」），每張印郵遞區號、地址、姓名（不加「收」），依郵遞區號排序。 |
+| 7 | 八卦小卡 | 廟方的粉紅小卡（5.8×4.5 公分，正面預印紅字項目名與名、年、月、日、時空格，背面手寫住址） | 一位成員安的一項八卦斗一張，同一面印項目名、姓名、生辰、住址；改用 A4 白紙連紅字一起印、印完再裁（2026-12-11，先做直書、橫書兩版樣張給主人比較）。 |
 
 ### 安燈卡
 
@@ -406,6 +407,21 @@ CREATE TRIGGER trg_audit_logs_immutable
 └──────────┘ └──────────┘ └──────────┘
             ... × 7 列 ...
 ```
+
+### 八卦小卡（2026-12-11）
+
+- 取代廟方正反兩面的粉紅小卡：一位成員安的一項八卦斗印一張，同一面印項目名（八卦斗型名，舊資料匯入、不知道分型的印「八卦轉運斗」）、姓名、生辰、住址，就這些。系統連紅字一起印在 A4 白紙上，不靠預印紙。
+- 範圍跟安燈卡一樣：整年（列印首頁選年度，預設目前年度，「全部」或輸入戶號印單戶）、戶頁「印本戶八卦小卡」（這戶該年全部有效的八卦斗）、單據頁與存檔後橫幅「列印本單八卦小卡」（只印這張單新增、現在還由它啟用的八卦斗，規則同 `cardsByOrder`，未列入的盞數提示在頁上）。不跟安燈卡共用「只印還沒印過的」與「已印好，標記這批」，八卦小卡每次照範圍全印。
+- 排序照安燈卡（`BY_HOUSEHOLD_MEMBER_LIGHT`）：戶號 → 成員順序 → 斗型順序。同一戶、同一人的卡排在一起，裁好直接按戶分；八卦轉運斗報表是依住址分區塊、整戶列出（含沒安斗的人），不適合一張一項的卡。
+- 生辰格式同申報單、八卦轉運斗：干支「年」、閏、月「月」、日「日」、時辰「時生」，空白印「吉」；資料黑字，「年」「月」「日」「時生」紅字，像原卡預印的欄位名。
+- 住址照申報單、八卦轉運斗的規則（成員沒填用戶的；成員只填街路就只印街路），API 拆成 `cityDistrict`、`street` 兩段：跟安燈卡一樣在縣市鄉鎮後面換行；同一字級這樣排不進時改成整串接著排，兩種都排不進才縮字。
+- 版面：每張 58×45mm，A4 直印 `@page` 邊界 0，卡片貼齊不留間隔（一刀裁開兩張）。擺法由 `lib/baguaCard.cardGrid` 比較：橫放（58 寬×45 高）3 欄 × 6 列 = 18 張，整組置中後左右 18mm、上下 13.5mm；直放（45 寬×58 高）4 × 5 = 20 張要 290mm 高，上下只剩 3.5mm，比印表機要留的 5mm 少，只能 4 × 4 = 16 張，所以用橫放 18 張。卡片邊上畫 0.1mm 淡灰（#c8c8c8）裁切線，整組外面 1mm 起在紙邊空白畫 4mm 長的灰色對刀短線（離紙邊都超過 5mm）。尺寸常數在 `layout.ts` 的 `BAGUA_CARD`。
+- 直書、橫書兩版，列印頁工具列切換（網址帶 `style=vertical|horizontal`，「下載 PDF」照網址轉，下載的就是畫面上那一版），列印首頁也可先選：
+  - 直書：由右往左，項目名（紅、粗 13pt）、姓名（22pt）、生辰（10pt，月日數字縱中橫 `text-combine-upright`）、住址（10pt，最多三行）。住址的阿拉伯數字逐位換成國字（`verticalCardAddress`，同制星補運文疏的 `verticalAddress`：「20巷」→「二〇巷」，「5-6號」→「五之六號」）；夾英文字母的整段（國外地址、「12E室」）照原樣側排。
+  - 橫書：由上往下，項目名（紅、粗 13pt、字距 0.2 字）、姓名（22pt）、生辰一行（10.5pt）、住址一到兩行（10pt）。
+- 放不下先縮字、再換行，跟八卦轉運斗長名字同一個原則（`fitText`）：以 0.5pt 為單位縮到剛好放得下，姓名最小 13pt（約六成），縮到最小還放不下才換行、各行盡量一樣長；住址最小 8pt，縮到最小還放不下才多折行。字寬用量過的楷體字寬估（中文 1、數字 0.6、大寫 0.66、小寫 0.53、空白標點 0.36 字），比申報單的「半形 0.5」準，長門牌才不會估短被裁掉。正式資料最長的姓名（10 字）、地址（「臺北市中正區永功里14鄰泉州街20巷25弄24號5樓」、27 字的中壢地址、42 字的國外地址）兩版都放得下。
+- 紅色 `#d0121b`，其他黑字；字型同其他列印頁的霞鶩文楷。
+- 端點：`GET /api/print/bagua-cards?year=2027`、`?householdId=1439&year=2027`、`?orderId=4025`，回 `BaguaCards`（每張 `BaguaCard`：`typeName`、姓名、生辰各欄、`cityDistrict`、`street`）。列印頁 `/print/bagua-cards` 加進 `PdfService.PRINT_ROUTES`。單據明細 `ItemView` 多帶 `lightCategory`，單據頁才知道要不要顯示「列印本單八卦小卡」。
 
 ### 燈疏文
 
@@ -444,11 +460,11 @@ CREATE TRIGGER trg_audit_logs_immutable
 
 ### 技術方案（2026-11-19 已做）
 
-- 安燈卡、疏文、申報單、帖子標籤各是獨立的 React 列印頁，`@page` 定紙張與邊界，`break-after` 分頁。三種報表字型統一用 jar 內建的霞鶩文楷 TC（`@font-face 'Temple Kai'`，放在 `src/index.css`）。列印頁跟其他畫面一樣用 Tailwind，紙張與版面的 mm、pt 數字集中在 `pages/print/layout.ts`（2026-12-11 從 print.css、form.css 改寫，伺服器轉出的 PDF 與改寫前逐頁抽字、逐像素比對相同）；`print-root`、`sheet`、`page` 這幾個 class 是 PdfService 等待用的記號，Mac 與 Windows 畫面與 PDF 一致。
+- 安燈卡、疏文、申報單、帖子標籤、八卦小卡各是獨立的 React 列印頁，`@page` 定紙張與邊界，`break-after` 分頁。三種報表字型統一用 jar 內建的霞鶩文楷 TC（`@font-face 'Temple Kai'`，放在 `src/index.css`）。列印頁跟其他畫面一樣用 Tailwind，紙張與版面的 mm、pt 數字集中在 `pages/print/layout.ts`（2026-12-11 從 print.css、form.css 改寫，伺服器轉出的 PDF 與改寫前逐頁抽字、逐像素比對相同）；`print-root`、`sheet`、`page` 這幾個 class 是 PdfService 等待用的記號，Mac 與 Windows 畫面與 PDF 一致。
 - 伺服器端 PDF：`print.PdfService` 用 Playwright Java（1.65.1）接機器上已安裝的 Chrome 或 Edge（`temple.pdf.channels`，預設 `chrome,msedge`，不下載瀏覽器），帶著呼叫者的 session cookie 開同一個列印頁，等 `.sheet` 與字型載完後 `page.pdf(preferCSSPageSize)`；`GET /api/print/pdf?path=/print/...` 回 `application/pdf` 附檔，檔名取頁面 title。Playwright 不是 thread-safe，整個轉檔排在一把鎖後面，瀏覽器第一次用到才啟動、之後重用。沒裝 Chrome/Edge 回 503，前端提示改用瀏覽器列印。沒有做歸檔目錄，PDF 直接下載。
 - 不用 Flying Saucer 自己的 CSS 2.1 引擎，避免 XHTML、字型嵌入與兩套版面。
 - 戶籍清單：`GET /api/registry/members?page=0&size=10&lit=false` 一人一列照成員 id 排序，`GET /api/registry/households?...` 一戶一列照戶號排序、每列內含同戶成員的 `members`；兩者每頁預設 10 筆；`lit=true` 只列該年狀態表有燈的，`year` 不給就是目前年度；`q` 搜尋（規則見「資料規則／搜尋規則」）：人員檢視比姓名、住址、電話（成員沒填用戶的）、戶號與成員編號，戶檢視比戶號、戶電話、戶地址與任一在籍成員的姓名、電話、住址，符合時列出整戶；戶號（或成員編號）完全相同的排最前，`q` 與 `lit`、分頁可同時用。回傳 `{items, page, size, total, totalPages}`。
-- 端點：`GET /api/print/cards?year=2027&lightTypeId=1`（或 `category=BAGUA` 印全部八卦斗）、`GET /api/print/name-list?year=2027&lightTypeId=1&all=false`（同樣可用 `category=BAGUA`）、`GET /api/print/application-form?scope=LIT|ALL|BAGUA&year=2026`。
+- 端點：`GET /api/print/cards?year=2027&lightTypeId=1`（或 `category=BAGUA` 印全部八卦斗）、`GET /api/print/name-list?year=2027&lightTypeId=1&all=false`（同樣可用 `category=BAGUA`）、`GET /api/print/application-form?scope=LIT|ALL|BAGUA&year=2026`、`GET /api/print/bagua-cards?year=2027`（或 `householdId`、`orderId`，見「八卦小卡」）。
 
 ### 帖子名單與標籤（2026-11-19 已做）
 
