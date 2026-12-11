@@ -136,7 +136,8 @@ export default function MailingPage() {
     <Page title="帖子名單" description={list ? mailingStatsText(stats) : '讀取中…'}
       actions={<>
         <Button type="button" variant="outline" onClick={() => window.open('/print/labels', '_blank', 'noopener')}><ExternalLinkIcon />標籤列印頁</Button>
-        <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => { setError(''); pdf.download('/print/labels') }}>{pdf.busy ? <Spinner /> : <DownloadIcon />}{pdf.busy ? '轉檔中…' : '下載標籤 PDF'}</Button>
+        <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => { setError(''); pdf.download('/print/labels') }}>{pdf.busy ? <Spinner /> : <DownloadIcon />}{pdf.busy ? pdf.busyLabel : '下載標籤 PDF'}</Button>
+        {pdf.notice && <span className="basis-full text-right text-xs text-muted-foreground" role="status">{pdf.notice}</span>}
         <Button type="button" onClick={() => setEditing('new')}><PlusIcon />新增收件人</Button>
       </>}>
       <ErrorAlert>{error}</ErrorAlert>

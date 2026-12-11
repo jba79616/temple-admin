@@ -110,7 +110,9 @@ export default function PrintPage() {
             <Switch id="as-pdf" checked={asPdf} onCheckedChange={setAsPdf} />
             <Label htmlFor="as-pdf">下載 PDF 檔，不開列印頁</Label>
           </div>
-          <span className="text-sm text-muted-foreground">{pdf.busy ? '伺服器轉檔中，請稍候…' : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。手機會在新分頁打開 PDF，再用分享或下載存檔。'}</span>
+          <span className="text-sm text-muted-foreground" role="status">
+            {pdf.busy ? pdf.notice ?? '伺服器轉檔中，請稍候…' : asPdf && pdf.notice ? pdf.notice : '由伺服器用 Chrome 轉檔，版面與瀏覽器列印相同；拿來存檔或傳給廟方。'}
+          </span>
         </CardContent>
       </Card>
 

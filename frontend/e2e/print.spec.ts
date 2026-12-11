@@ -27,11 +27,33 @@ test('household cards print page shows A4 sheets and the server PDF download wor
   expect(file.suggestedFilename()).toMatch(/^安燈卡 .*\.pdf$/)
 })
 
-test('on a phone, 下載 PDF opens the PDF itself in a new tab (inline) so the browser can show, share or save it @mobile @iphone', async ({ page, context, isMobile }) => {
-  test.skip(!isMobile, '手機專用')
+test('on Android, 下載 PDF really downloads the file from the tap, with the Chinese name, and says it is being made @mobile', async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== 'chromium', 'Android 專用')
   await page.goto('/print/cards?householdId=1439&year=2026')
   await expect(page.locator('.sheet').first()).toBeVisible()
-  // 是開新分頁去拿 PDF，不是在本頁背景下載
+  const button = page.getByRole('button', { name: '下載 PDF' })
+  const downloading = page.waitForEvent('download')
+  await button.click()
+  // 伺服器轉檔要幾秒：按鈕停用、顯示正在產生，避免連按
+  await expect(page.getByRole('button', { name: '正在產生 PDF…' })).toBeDisabled()
+  await expect(page.locator('[data-pdf-notice]')).toContainText('正在產生 PDF')
+  const download = await downloading
+  expect(download.suggestedFilename()).toBe('安燈卡 第 636 戶 民國115年.pdf')
+  expect(download.url()).toMatch(/\/api\/print\/pdf\?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&token=[a-z0-9]+$/)
+  const file = await download.path()
+  const { readFileSync } = await import('node:fs')
+  expect(readFileSync(file).subarray(0, 4).toString()).toBe('%PDF')
+  // 頁面還在（不是換頁），伺服器回的 cookie 讓提示改成已下載
+  await expect(page.locator('.sheet').first()).toBeVisible()
+  await expect(page.locator('[data-pdf-notice]')).toContainText('PDF 已下載', { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: '下載 PDF' })).toBeEnabled()
+})
+
+test('on an iPhone, 下載 PDF opens the PDF in a new tab (inline) and the toolbar says how to save it @iphone', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'webkit', 'iPhone 專用')
+  await page.goto('/print/cards?householdId=1439&year=2026')
+  await expect(page.locator('.sheet').first()).toBeVisible()
+  await expect(page.locator('[data-pdf-notice]')).toHaveText('PDF 會在新分頁打開，按「分享」→「儲存到檔案」')
   const [request, tab] = await Promise.all([
     context.waitForEvent('request', (r) => r.url().includes('/api/print/pdf')),
     context.waitForEvent('page'),
@@ -40,12 +62,10 @@ test('on a phone, 下載 PDF opens the PDF itself in a new tab (inline) so the b
   expect(tab).not.toBe(page)
   const url = request.url()
   expect(url).toContain('/api/print/pdf?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&inline=true')
-  // 同一個登入（cookie）抓一次，確認真的是 PDF、而且是 inline
   const res = await page.request.get(url)
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toBe('application/pdf')
   expect(res.headers()['content-disposition']).toMatch(/^inline;.*\.pdf/)
-  expect((await res.body()).subarray(0, 4).toString()).toBe('%PDF')
 })
 
 test('print pages use the cached Kai font and do not pull the UI fonts @mobile @iphone', async ({ context, isMobile }) => {

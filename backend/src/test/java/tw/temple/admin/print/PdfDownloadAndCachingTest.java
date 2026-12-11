@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,6 +59,37 @@ class PdfDownloadAndCachingTest {
             .andExpect(header().string("Content-Type", "application/pdf"))
             .andExpect(header().string("Content-Disposition", startsWith("inline;")))
             .andExpect(header().string("Content-Disposition", containsString(".pdf")));
+    }
+
+    @Test
+    void androidDownloadInPlaceGetsTheAttachmentAndAReadyCookieForTheSpinner() throws Exception {
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("token", "abc123XYZ789").session(session))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Disposition", startsWith("attachment;")))
+            .andExpect(header().string("Content-Disposition", containsString("filename*=UTF-8''%E5%B8%96%E5%AD%90%E6%A8%99%E7%B1%A4%203%20%E5%BC%B5.pdf")))
+            .andExpect(header().string("Set-Cookie", startsWith("temple_pdf=abc123XYZ789;")))
+            .andExpect(header().string("Set-Cookie", containsString("Max-Age=120")));
+    }
+
+    @Test
+    void aBadTokenIsIgnoredAndSetsNoCookie() throws Exception {
+        mvc.perform(get("/api/print/pdf").param("path", "/print/labels").param("token", "x;y=1").session(session))
+            .andExpect(status().isOk())
+            .andExpect(header().doesNotExist("Set-Cookie"));
+    }
+
+    @Test
+    void aFailedInPlaceDownloadShowsAReadablePageInsteadOfJson() throws Exception {
+        when(pdfService.render(eq("/print/cards?year=2027&lightTypeId=1"), any())).thenThrow(tw.temple.admin.common.ApiException.badRequest("沒有可印的卡片<b>"));
+        mvc.perform(get("/api/print/pdf").param("path", "/print/cards?year=2027&lightTypeId=1").param("token", "abc123XYZ789").session(session))
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Content-Type", startsWith("text/html")))
+            .andExpect(content().string(containsString("沒有可印的卡片&lt;b&gt;")))
+            .andExpect(content().string(containsString("返回上一頁")));
+        // 沒帶 token（電腦版 fetch）照舊回 JSON 錯誤給前端顯示
+        mvc.perform(get("/api/print/pdf").param("path", "/print/cards?year=2027&lightTypeId=1").session(session))
+            .andExpect(status().isBadRequest())
+            .andExpect(header().string("Content-Type", startsWith("application/json")));
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 import tw.temple.admin.common.ApiException;
 import tw.temple.admin.light.LightCategory;
 import tw.temple.admin.print.PrintService.ApplicationForm;
@@ -90,24 +92,54 @@ public class PrintController {
         return service.wenshuBatches(scope, year);
     }
 
+    /** 手機在本頁直接下載時，前端帶一個隨機 token；PDF 好了就用同名 cookie 通知頁面收起「正在產生」。 */
+    static final String READY_COOKIE = "temple_pdf";
+    private static final java.util.regex.Pattern TOKEN = java.util.regex.Pattern.compile("[A-Za-z0-9]{8,40}");
+
     /**
      * 把前端的列印頁（/print/...）在伺服器上轉成 PDF；帶著呼叫者的 session cookie 去開，所以同樣要登入。
-     * 電腦版用 attachment 直接下載；手機在新分頁開這個網址並帶 inline=true，讓 iPhone Safari 用內建的 PDF 檢視器顯示、可分享或存到檔案。
+     * 預設 attachment（電腦用 fetch 下載、Android 點下去當下在本頁導到這個網址，Chrome 存進「下載」資料夾）；
+     * iPhone 在新分頁開、帶 inline=true，用 Safari 內建的 PDF 檢視器顯示，再用分享存到檔案。
+     * 帶 token 時表示是本頁直接導過來的：成功時回 cookie 讓頁面知道好了；失敗時回一頁看得懂的錯誤（不是 JSON），可以按返回。
      */
     @GetMapping("/pdf")
-    public ResponseEntity<byte[]> pdf(@RequestParam String path, @RequestParam(defaultValue = "false") boolean inline, HttpServletRequest request) {
+    public ResponseEntity<byte[]> pdf(@RequestParam String path, @RequestParam(defaultValue = "false") boolean inline,
+            @RequestParam(required = false) String token, HttpServletRequest request) {
         Map<String, String> cookies = new LinkedHashMap<>();
         if (request.getCookies() != null) {
             for (Cookie c : request.getCookies()) {
                 cookies.put(c.getName(), c.getValue());
             }
         }
-        PdfService.Pdf pdf = pdfService.render(path, cookies);
+        boolean navigated = token != null && TOKEN.matcher(token).matches();
+        PdfService.Pdf pdf;
+        try {
+            pdf = pdfService.render(path, cookies);
+        } catch (ApiException e) {
+            if (!navigated) {
+                throw e;
+            }
+            return errorPage(e);
+        }
         String filename = (pdf.title().isBlank() ? "print" : pdf.title()) + ".pdf";
-        return ResponseEntity.ok()
+        ResponseEntity.BodyBuilder ok = ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                (inline ? ContentDisposition.inline() : ContentDisposition.attachment()).filename(filename, StandardCharsets.UTF_8).build().toString())
-            .body(pdf.bytes());
+                (inline ? ContentDisposition.inline() : ContentDisposition.attachment()).filename(filename, StandardCharsets.UTF_8).build().toString());
+        if (navigated) {
+            ok.header(HttpHeaders.SET_COOKIE, ResponseCookie.from(READY_COOKIE, token).path("/").maxAge(120).sameSite("Lax").build().toString());
+        }
+        return ok.body(pdf.bytes());
+    }
+
+    private static ResponseEntity<byte[]> errorPage(ApiException e) {
+        String html = """
+            <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>無法產生 PDF</title></head>
+            <body style="font-family:system-ui,sans-serif;padding:24px;line-height:1.6">
+            <h1 style="font-size:20px">無法產生 PDF</h1><p>%s</p><p><a href="javascript:history.back()">返回上一頁</a></p></body></html>
+            """.formatted(HtmlUtils.htmlEscape(e.getMessage()));
+        return ResponseEntity.status(e.status()).contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+            .body(html.getBytes(StandardCharsets.UTF_8));
     }
 }
