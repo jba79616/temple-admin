@@ -1,9 +1,12 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { flexRender, useReactTable, type Row, type TableOptions, type Table as TanTable } from '@tanstack/react-table'
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronsRightIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { jumpTarget, pageItems } from '@/lib/pager'
 import { DesktopOnly, MobileList } from '@/components/MobileList'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from '@/components/ui/pagination'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -99,22 +102,67 @@ export function DataTable<T>({ table, empty, loading, minWidth, rowClassName, re
   )
 }
 
-/** 上一頁／下一頁與「共 N 筆、第 x / y 頁」；給 pageSizes 就多一個每頁筆數下拉。 */
+/**
+ * 分頁列（shadcn Pagination）：「共 N 筆 · 第 x / 共 y 頁」、第一頁／上一頁／頁碼／下一頁／最後一頁，
+ * 以及直接輸入頁碼按 Enter 跳頁（超出範圍夾在 1～y，空白或不是數字不動作）。給 pageSizes 就多一個每頁筆數下拉。
+ * page 從 0 起算。
+ */
 export function Pager({ page, pages, total, onPage, pageSize, pageSizes, onPageSize, className }: {
   page: number; pages: number; total: number; onPage: (page: number) => void
   pageSize?: number; pageSizes?: number[]; onPageSize?: (size: number) => void; className?: string
 }) {
+  const [jump, setJump] = useState('')
+  const last = Math.max(1, pages) - 1
+  const go = (p: number) => { if (p !== page && p >= 0 && p <= last) onPage(p) }
   return (
     <div className={cn('flex flex-wrap items-center justify-end gap-2', className)}>
-      <span className="mr-auto text-sm text-muted-foreground tabular-nums">共 {total} 筆 · 第 {page + 1} / {Math.max(1, pages)} 頁</span>
+      <span className="mr-auto text-sm text-muted-foreground tabular-nums">共 {total} 筆 · 第 {page + 1} / 共 {Math.max(1, pages)} 頁</span>
       {pageSizes && onPageSize && (
         <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
           <SelectTrigger size="sm" aria-label="每頁筆數" className="w-32"><SelectValue /></SelectTrigger>
           <SelectContent>{pageSizes.map((n) => <SelectItem key={n} value={String(n)}>每頁 {n} 筆</SelectItem>)}</SelectContent>
         </Select>
       )}
-      <Button type="button" variant="outline" size="sm" disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeftIcon />上一頁</Button>
-      <Button type="button" variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>下一頁<ChevronRightIcon /></Button>
+      <Pagination aria-label="分頁" className="mx-0 w-auto">
+        <PaginationContent className="flex-wrap">
+          <PaginationItem>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="第一頁" disabled={page === 0} onClick={() => go(0)}><ChevronsLeftIcon /></Button>
+          </PaginationItem>
+          <PaginationItem>
+            <Button type="button" variant="ghost" size="sm" aria-label="上一頁" disabled={page === 0} onClick={() => go(page - 1)}><ChevronLeftIcon /><span className="max-sm:hidden">上一頁</span></Button>
+          </PaginationItem>
+          {pageItems(page, pages).map((p, i) => p === 'gap'
+            ? <PaginationItem key={`gap${i}`} className="max-sm:hidden"><PaginationEllipsis className="size-8" /></PaginationItem>
+            : (
+              <PaginationItem key={p} className={p === page ? undefined : 'max-sm:hidden'}>
+                <Button type="button" variant={p === page ? 'outline' : 'ghost'} size="sm" className="min-w-8 tabular-nums" aria-label={`第 ${p + 1} 頁`}
+                  aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>{p + 1}</Button>
+              </PaginationItem>
+            ))}
+          <PaginationItem>
+            <Button type="button" variant="ghost" size="sm" aria-label="下一頁" disabled={page >= last} onClick={() => go(page + 1)}><span className="max-sm:hidden">下一頁</span><ChevronRightIcon /></Button>
+          </PaginationItem>
+          <PaginationItem>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="最後一頁" disabled={page >= last} onClick={() => go(last)}><ChevronsRightIcon /></Button>
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>
+      {pages > 1 && (
+        <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          跳到
+          <Input className="h-8 w-16 text-center tabular-nums" inputMode="numeric" aria-label="跳到第幾頁" placeholder={String(page + 1)} value={jump}
+            onChange={(e) => setJump(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              e.preventDefault()
+              const target = jumpTarget(jump, pages)
+              if (target === null) return
+              setJump('')
+              go(target)
+            }} />
+          頁
+        </label>
+      )}
     </div>
   )
 }

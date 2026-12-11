@@ -2,7 +2,7 @@
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HouseholdRow, MemberRow, PageView } from '../api/types'
-import { buttonByText, click, flush, mount, type, type Mounted } from '../testing/dom'
+import { buttonByText, click, flush, key, mount, type, type Mounted } from '../testing/dom'
 import RegistryPage from './RegistryPage'
 
 const { members, households } = vi.hoisted(() => ({ members: vi.fn(), households: vi.fn() }))
@@ -67,5 +67,37 @@ describe('registry search', () => {
     members.mockResolvedValue(page([]))
     await render('/registry?q=火星')
     expect(m.container.textContent).toContain('找不到符合「火星」的人')
+  })
+})
+
+describe('registry paging', () => {
+  it('jumps to a typed page, keeps it in the URL, and a new search goes back to page 1', async () => {
+    members.mockImplementation(async (p: number) => ({ ...page([row(11 + p, `第${p + 1}頁的人`)], 4000), page: p }))
+    const router = await render('/registry?view=members&lit=false&page=0')
+    expect(m.container.textContent).toContain('共 4000 筆 · 第 1 / 共 400 頁')
+    const jump = m.container.querySelector<HTMLInputElement>('input[aria-label="跳到第幾頁"]')!
+    await type(jump, '250')
+    await key(jump, 'Enter')
+    await flush()
+    expect(members).toHaveBeenLastCalledWith(249, false, '')
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=249')
+    expect(m.container.textContent).toContain('第 250 / 共 400 頁')
+
+    await type(m.container.querySelector<HTMLInputElement>('input[aria-label="跳到第幾頁"]')!, '5000')
+    await key(m.container.querySelector<HTMLInputElement>('input[aria-label="跳到第幾頁"]')!, 'Enter')
+    await flush()
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=399')
+
+    await click(m.container.querySelector<HTMLButtonElement>('button[aria-label="第一頁"]')!)
+    await flush()
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=0')
+    await click(m.container.querySelector<HTMLButtonElement>('button[aria-label="最後一頁"]')!)
+    await flush()
+    expect(router.state.location.search).toBe('?view=members&lit=false&page=399')
+
+    await type(searchBox(), '中和街')
+    await flush(300)
+    expect(members).toHaveBeenLastCalledWith(0, false, '中和街')
+    expect(router.state.location.search).toContain('page=0')
   })
 })
