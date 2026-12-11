@@ -85,3 +85,33 @@ test('print pages use the cached Kai font and do not pull the UI fonts @mobile @
   // 同一個檔可能回報兩次（預先載入＋CSS 用到時從記憶體快取拿），只看檔名
   expect([...new Set(fonts)]).toEqual(['LXGWWenKaiTC-Regular.woff2 max-age=2592000, public'])
 })
+
+test('八卦小卡: one card per bagua on A4 sheets of 18, and the server PDF download works', async ({ page, context }) => {
+  await page.goto('/print')
+  await page.locator('#bagua-card-scope').click()
+  await page.getByRole('option', { name: '輸入戶號印單戶' }).click()
+  await page.locator('#bagua-card-household').fill('636')
+  await expect(page.getByText('第 636 戶，戶長 陳俊文')).toBeVisible()
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: '八卦小卡', exact: true }).click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toMatch(/\/print\/bagua-cards\?householdId=1439&year=\d+$/)
+  await tab.close()
+
+  await page.goto('/print/bagua-cards?householdId=1439&year=2026')
+  const sheets = page.locator('[data-bagua-sheet]')
+  await expect(sheets.first()).toBeVisible()
+  const cards = await page.locator('[data-bagua-card]').count()
+  expect(cards).toBeGreaterThan(0)
+  expect(await sheets.count()).toBe(Math.ceil(cards / 18))
+  expect(await sheets.first().locator('[data-bagua-card]').count()).toBe(Math.min(cards, 18))
+  // 每張卡 58×45mm（96dpi 下約 219×170px），不會被內容撐大
+  const box = (await page.locator('[data-bagua-card]').first().boundingBox())!
+  expect(box.width).toBeCloseTo((58 / 25.4) * 96, 0)
+  expect(box.height).toBeCloseTo((45 / 25.4) * 96, 0)
+  await expect(page.locator('[data-bagua-card]').first()).toContainText('陳俊文')
+  await expect(page.locator('[data-bagua-card]').first()).toContainText('140巷57號')
+  await expect(page.getByRole('button', { name: '直書' })).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下載 PDF' }).click()
+  expect((await download).suggestedFilename()).toBe('八卦小卡 第 636 戶 民國115年.pdf')
+})

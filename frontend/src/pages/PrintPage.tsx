@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { FileTextIcon, IdCardIcon, ScrollTextIcon, TagIcon } from 'lucide-react'
+import { FileTextIcon, IdCardIcon, ScrollTextIcon, SquareIcon, TagIcon } from 'lucide-react'
 import { lightTypes as lightTypesApi, print as printApi, type LightSelection } from '@/api'
 import type { LightType, PrintedCard } from '@/api/types'
 import { ErrorAlert, Page } from '@/components/Page'
@@ -16,6 +16,7 @@ import { useConfig } from '@/lib/config'
 import { pdfDevice, usePdfDownload } from '@/lib/pdf'
 import { ganzhiOfYear, rocYear } from '@/lib/roc'
 import MarkPrintedButton, { printedCardsOf } from './print/MarkPrintedButton'
+import BaguaCardSection from './print/BaguaCardSection'
 import WenshuSection from './print/WenshuSection'
 
 export function YearSelect({ id, years, value, onChange }: { id: string; years: number[]; value: number; onChange: (year: number) => void }) {
@@ -152,6 +153,8 @@ export default function PrintPage() {
 
       <WenshuSection icon={<ScrollTextIcon className="size-4" />} years={years} busy={pdf.busy} open={open} />
 
+      <BaguaCardSection icon={<SquareIcon className="size-4" />} years={years} busy={pdf.busy} open={open} />
+
       <Section icon={<TagIcon className="size-4" />} title="帖子寄送標籤"
         description={<><Link to="/mailing" className="text-primary underline-offset-4 hover:underline">帖子名單</Link>裡標為寄送的收件人，依郵遞區號排序；A4 標籤紙一頁 18 張（2×9，105×33mm，照廟方原本的 Word 範本），連到戶的列印戶長與戶地址。</>}>
         <div><Button type="button" disabled={pdf.busy} onClick={() => open('/print/labels')}>帖子標籤</Button></div>
@@ -159,8 +162,8 @@ export default function PrintPage() {
 
       <Card size="sm" className="text-sm text-muted-foreground">
         <CardContent className="flex flex-col gap-2">
-          <p>安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張。</p>
-          <p>列印對話框請關閉「頁首和頁尾」、邊界選「預設」、縮放 100%。單戶安燈卡從戶頁「印本戶安燈卡」或存檔後綠色橫幅的「列印本單安燈卡」列印。</p>
+          <p>安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張；八卦小卡 A4 直印一頁 18 張，裁成 5.8×4.5 公分。</p>
+          <p>列印對話框請關閉「頁首和頁尾」、邊界選「預設」、縮放 100%。單戶安燈卡從戶頁「印本戶安燈卡」或存檔後綠色橫幅的「列印本單安燈卡」列印，八卦小卡也一樣（「印本戶八卦小卡」「列印本單八卦小卡」）。</p>
         </CardContent>
       </Card>
     </Page>

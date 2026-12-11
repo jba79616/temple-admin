@@ -92,12 +92,28 @@ public class PrintService {
                          String prayerMonth, List<WenshuPerson> people) {
     }
 
+    /**
+     * 八卦小卡：一位成員安的一項八卦斗印一張。生辰原樣傳（空值由前端印「吉」）。
+     * 住址是申報單、八卦轉運斗同一套列印住址（成員沒填用戶的；成員只填街路就只印街路），
+     * 拆成縣市鄉鎮與街路兩段，跟安燈卡一樣讓前端在縣市鄉鎮後面換行；兩段接起來就是申報單的住址。
+     */
+    public record BaguaCard(Long recordId, Integer householdNumber, String typeName, String name, String ganzhi, boolean leap,
+                            Short month, Short day, String hour, String cityDistrict, String street) {
+    }
+
+    /** 跟安燈卡一樣：整年、單戶或單張單據；依單據時 excludedCount 是本單點過、但現在不由它啟用的八卦斗。 */
+    public record BaguaCards(String templeName, int year, int rocYear, Integer householdNumber, List<BaguaCard> cards,
+                             int excludedCount) {
+    }
+
     /** 戶號區間含頭尾；households 是這批的戶數，people 是張數。 */
     public record WenshuBatch(int fromNumber, int toNumber, int households, int people) {
     }
 
     private static final int WENSHU_BATCH_HOUSEHOLDS = 200;
     private static final String BAGUA_LABEL = "八卦轉運斗";
+    /** 舊系統匯入、不知道分型的八卦斗（V4），小卡上只印「八卦轉運斗」。 */
+    private static final String LEGACY_BAGUA_CODE = "bagua";
     /** 申報單標題的廟所在縣市鄉鎮；系統設定的寺廟地址是空的（選填），所以照舊系統報表寫死。 */
     static final String FORM_TEMPLE_REGION = "雲林縣元長鄉";
     private static final Comparator<AnnualLightRecord> BY_HOUSEHOLD_MEMBER_LIGHT =
@@ -174,22 +190,74 @@ public class PrintService {
     }
 
     public Cards cardsByOrder(Long orderId) {
+        OrderCards o = orderCards(orderId, "安燈卡", "印本戶安燈卡", i -> true);
+        return new Cards(config.get(ConfigService.TEMPLE_NAME), o.order().getYear(), Ganzhi.roc(o.order().getYear()), null,
+            householdNumberOf(o.printable(), o.order()), o.printable().stream().map(this::toCard).toList(), o.excludedCount());
+    }
+
+    /** 單據新增、現在還由它啟用的燈；excludedCount 是本單點過但後來被取消、改由其他單處理或成員已刪除的盞數。 */
+    private record OrderCards(LightOrder order, List<AnnualLightRecord> printable, int excludedCount) {
+    }
+
+    private OrderCards orderCards(Long orderId, String report, String reprint, Predicate<LightOrderItem> filter) {
         LightOrder order = orders.findById(orderId).orElseThrow(() -> ApiException.notFound("找不到單據"));
         if (!order.isActive()) {
-            throw ApiException.badRequest("已作廢的單不能印安燈卡");
+            throw ApiException.badRequest("已作廢的單不能印" + report);
         }
         if (order.getKind() == OrderKind.IMPORT) {
-            throw ApiException.badRequest("匯入單是舊系統的年度，卡片早已印過；要補印請到戶頁印本戶安燈卡");
+            throw ApiException.badRequest("匯入單是舊系統的年度，卡片早已印過；要補印請到戶頁" + reprint);
         }
         List<LightOrderItem> added = items.findByOrderIdOrderByIdAsc(orderId).stream()
             .filter(i -> i.getAction() == ItemAction.ADD && !i.isReversal())
+            .filter(filter)
             .toList();
         List<AnnualLightRecord> printable = added.stream()
             .flatMap(i -> recordActivatedBy(i, order.getYear()).stream())
             .filter(r -> !r.getMember().isDeleted())
             .toList();
-        return new Cards(config.get(ConfigService.TEMPLE_NAME), order.getYear(), Ganzhi.roc(order.getYear()), null,
-            householdNumberOf(printable, order), printable.stream().map(this::toCard).toList(), added.size() - printable.size());
+        return new OrderCards(order, printable, added.size() - printable.size());
+    }
+
+    /** 八卦小卡整年印：該年有效的八卦斗，排序跟安燈卡一樣（戶號、成員順序、斗型順序），同一戶、同一人的卡排在一起。 */
+    public BaguaCards baguaCardsByYear(Integer yearParam) {
+        int year = yearOrCurrent(yearParam);
+        return baguaCardsOf(year, null, sortedRecords(year, PrintService::isBagua), 0);
+    }
+
+    /** 單戶：這戶該年所有有效的八卦斗，不管安燈卡印過沒。 */
+    public BaguaCards baguaCardsByHousehold(Long householdId, Integer yearParam) {
+        int year = yearOrCurrent(yearParam);
+        Household household = households.findById(householdId).orElseThrow(() -> ApiException.notFound("找不到戶"));
+        List<AnnualLightRecord> bagua = records.findByHouseholdIdAndYearAndActiveTrue(householdId, year).stream()
+            .filter(r -> !r.getMember().isDeleted() && isBagua(r))
+            .sorted(BY_HOUSEHOLD_MEMBER_LIGHT)
+            .toList();
+        return baguaCardsOf(year, household.getHouseholdNumber(), bagua, 0);
+    }
+
+    /** 依單據：只印這張單新增、現在還由它啟用的八卦斗，規則同安燈卡。 */
+    public BaguaCards baguaCardsByOrder(Long orderId) {
+        OrderCards o = orderCards(orderId, "八卦小卡", "印本戶八卦小卡", i -> i.getLightType().getCategory() == LightCategory.BAGUA);
+        return baguaCardsOf(o.order().getYear(), householdNumberOf(o.printable(), o.order()), o.printable(), o.excludedCount());
+    }
+
+    private BaguaCards baguaCardsOf(int year, Integer householdNumber, List<AnnualLightRecord> bagua, int excludedCount) {
+        return new BaguaCards(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), householdNumber,
+            bagua.stream().map(this::toBaguaCard).toList(), excludedCount);
+    }
+
+    private static boolean isBagua(AnnualLightRecord r) {
+        return r.getLightType().getCategory() == LightCategory.BAGUA;
+    }
+
+    private BaguaCard toBaguaCard(AnnualLightRecord r) {
+        LightType type = r.getLightType();
+        Member m = r.getMember();
+        String typeName = LEGACY_BAGUA_CODE.equals(type.getLegacyCode()) ? BAGUA_LABEL : type.getName();
+        boolean streetOnly = m.getCity() == null && m.getDistrict() == null && m.getAddress() != null;
+        return new BaguaCard(r.getId(), r.getHousehold().getHouseholdNumber(), typeName, m.getName(), m.getBirthGanzhi(),
+            m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(),
+            streetOnly ? "" : m.printCityDistrict(), streetOnly ? m.getAddress() : m.printAddress());
     }
 
     /** 跨戶更正或成員搬戶後，卡片所屬的戶可能不是單據的戶，頁首要寫卡片實際的戶。 */

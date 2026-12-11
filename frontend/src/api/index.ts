@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { ApplicationForm, AuditView, Cards, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AuditView, BaguaCards, Cards, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -92,6 +92,19 @@ export function wenshuQuery(target: WenshuTarget) {
   return query.toString()
 }
 
+/** 八卦小卡的範圍：整年、單戶或單張單據；列印頁網址與 API 用同一組參數。 */
+export type BaguaCardTarget = { orderId: number } | { householdId: number; year?: number } | { year?: number }
+
+export function baguaCardQuery(target: BaguaCardTarget): string {
+  const query = new URLSearchParams()
+  if ('orderId' in target) query.set('orderId', String(target.orderId))
+  else {
+    if ('householdId' in target) query.set('householdId', String(target.householdId))
+    if (target.year !== undefined) query.set('year', String(target.year))
+  }
+  return query.toString()
+}
+
 export const print = {
   nameList: (sel: LightSelection, year?: number) =>
     api<NameList>(`/api/print/name-list?${lightQuery(sel)}${year ? `&year=${year}` : ''}`),
@@ -104,6 +117,7 @@ export const print = {
     api<{ marked: number }>('/api/print/cards/printed', { method: 'POST', json: { cards } }),
   wenshu: (target: WenshuTarget) => api<Wenshu>(`/api/print/wenshu?${wenshuQuery(target)}`),
   wenshuBatches: (scope: FormScope, year: number) => api<WenshuBatch[]>(`/api/print/wenshu/batches?scope=${scope}&year=${year}`),
+  baguaCards: (target: BaguaCardTarget) => api<BaguaCards>(`/api/print/bagua-cards?${baguaCardQuery(target)}`),
   applicationForm: (scope: FormScope, year?: number) =>
     api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}`),
 }

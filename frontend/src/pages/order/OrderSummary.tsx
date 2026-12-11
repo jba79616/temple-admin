@@ -4,7 +4,7 @@ import { PrinterIcon } from 'lucide-react'
 import type { OrderView } from '@/api/types'
 import { orderStatusText } from '@/lib/correction'
 import { ORDER_KIND } from '@/lib/labels'
-import { hasCardsToPrint, orderCardsPath } from '@/lib/orders'
+import { hasBaguaCardsToPrint, hasCardsToPrint, orderBaguaCardsPath, orderCardsPath } from '@/lib/orders'
 import { rocDate, rocYear } from '@/lib/roc'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,11 @@ export default function OrderSummary({ order }: { order: OrderView }) {
         {hasCardsToPrint(order) && (
           <Button asChild variant="outline" title="只印這張單新增、現在還有效的燈；後來取消或改由其他單點的不印，頁面上會提示未列入幾盞">
             <a href={orderCardsPath(order.id)} target="_blank" rel="noreferrer"><PrinterIcon />列印本單安燈卡</a>
+          </Button>
+        )}
+        {hasBaguaCardsToPrint(order) && (
+          <Button asChild variant="outline" title="只印這張單新增、現在還有效的八卦斗，一項一張">
+            <a href={orderBaguaCardsPath(order.id)} target="_blank" rel="noreferrer"><PrinterIcon />列印本單八卦小卡</a>
           </Button>
         )}
       </CardContent>

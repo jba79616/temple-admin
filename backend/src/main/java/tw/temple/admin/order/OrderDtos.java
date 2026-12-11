@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import tw.temple.admin.common.Amounts;
+import tw.temple.admin.light.LightCategory;
 
 public final class OrderDtos {
 
@@ -34,8 +35,9 @@ public final class OrderDtos {
     public record VoidRequest(@NotBlank @Size(max = 200) String reason) {
     }
 
-    public record ItemView(Long id, Long memberId, String memberName, Long lightTypeId, String lightTypeName, ItemAction action,
-                           int unitPrice, String overrideReason, boolean reversal, OffsetDateTime createdAt) {
+    /** lightCategory 讓單據頁知道這張單有沒有八卦斗（要不要顯示「列印本單八卦小卡」）。 */
+    public record ItemView(Long id, Long memberId, String memberName, Long lightTypeId, String lightTypeName, LightCategory lightCategory,
+                           ItemAction action, int unitPrice, String overrideReason, boolean reversal, OffsetDateTime createdAt) {
     }
 
     public record PaymentView(Long id, PaymentKind kind, int amount, LocalDate receivedOn, LocalDate postedOn, String receivedBy,

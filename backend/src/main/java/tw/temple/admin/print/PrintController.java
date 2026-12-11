@@ -21,6 +21,7 @@ import org.springframework.web.util.HtmlUtils;
 import tw.temple.admin.common.ApiException;
 import tw.temple.admin.light.LightCategory;
 import tw.temple.admin.print.PrintService.ApplicationForm;
+import tw.temple.admin.print.PrintService.BaguaCards;
 import tw.temple.admin.print.PrintService.Cards;
 import tw.temple.admin.print.PrintService.FormScope;
 import tw.temple.admin.print.PrintService.NameList;
@@ -60,6 +61,19 @@ public class PrintController {
             return service.cardsByHousehold(householdId, year);
         }
         return service.cardsByYear(year, lightTypeId, category, unprinted);
+    }
+
+    /** 八卦小卡：整年、單戶（householdId）或單張單據（orderId），一位成員安的一項八卦斗一張。 */
+    @GetMapping("/bagua-cards")
+    public BaguaCards baguaCards(@RequestParam(required = false) Integer year, @RequestParam(required = false) Long orderId,
+                                 @RequestParam(required = false) Long householdId) {
+        if (orderId != null) {
+            return service.baguaCardsByOrder(orderId);
+        }
+        if (householdId != null) {
+            return service.baguaCardsByHousehold(householdId, year);
+        }
+        return service.baguaCardsByYear(year);
     }
 
     @PostMapping("/cards/printed")
