@@ -31,13 +31,14 @@ test('on a phone, 下載 PDF opens the PDF itself in a new tab (inline) so the b
   test.skip(!isMobile, '手機專用')
   await page.goto('/print/cards?householdId=1439&year=2026')
   await expect(page.locator('.sheet').first()).toBeVisible()
-  const [request] = await Promise.all([
+  // 是開新分頁去拿 PDF，不是在本頁背景下載
+  const [request, tab] = await Promise.all([
     context.waitForEvent('request', (r) => r.url().includes('/api/print/pdf')),
+    context.waitForEvent('page'),
     page.getByRole('button', { name: '下載 PDF' }).click(),
   ])
+  expect(tab).not.toBe(page)
   const url = request.url()
-  // 是新分頁去開，不是本頁在背景下載
-  expect(request.frame().page()).not.toBe(page)
   expect(url).toContain('/api/print/pdf?path=%2Fprint%2Fcards%3FhouseholdId%3D1439%26year%3D2026&inline=true')
   // 同一個登入（cookie）抓一次，確認真的是 PDF、而且是 inline
   const res = await page.request.get(url)
@@ -47,8 +48,10 @@ test('on a phone, 下載 PDF opens the PDF itself in a new tab (inline) so the b
   expect((await res.body()).subarray(0, 4).toString()).toBe('%PDF')
 })
 
-test('print pages use the cached Kai font and do not pull the UI fonts @mobile @iphone', async ({ page, isMobile }) => {
+test('print pages use the cached Kai font and do not pull the UI fonts @mobile @iphone', async ({ context, isMobile }) => {
   test.skip(!isMobile, '手機專用')
+  // 列印頁都是新分頁開的
+  const page = await context.newPage()
   const fonts: string[] = []
   page.on('response', (r) => { if (/\.woff2/.test(r.url())) fonts.push(`${r.url().replace(/^.*\//, '')} ${r.headers()['cache-control']}`) })
   await page.goto('/print/cards?householdId=1439&year=2026')
