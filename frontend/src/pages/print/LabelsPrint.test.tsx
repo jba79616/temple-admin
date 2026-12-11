@@ -1,0 +1,276 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConfigView, MailingView } from '../../api/types'
+import { SAVE_DELAY_MS } from './LabelOffsetControls'
+import LabelsPrint from './LabelsPrint'
+
+const { list, update, reload } = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), reload: vi.fn() }))
+vi.mock('@/api', () => ({ mailing: { list }, configs: { update } }))
+const state = vi.hoisted(() => ({ role: 'ADMIN', configs: [] as ConfigView[], loaded: true, loadError: '' }))
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ me: { role: state.role } }) }))
+vi.mock('@/lib/config', () => ({ useConfig: () => ({ configs: state.configs, loaded: state.loaded, loadError: state.loadError, reload }) }))
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const cfg = (key: string, value: string): ConfigView => ({ key, value, description: null })
+const offsets = (y: string, x: string) => [cfg('label_offset_x', x), cfg('label_offset_y', y)]
+const recipient = (id: number): MailingView => ({
+  id, householdId: null, householdNumber: null, headName: null, recipientName: null, name: `收件人${id}`, zip: '100', city: null, district: null,
+  address: `臺北市中正區某路${id}號`, active: true, overseas: false, version: 0, source: null, note: null,
+})
+
+let container: HTMLDivElement
+let root: Root
+let search = ''
+
+function Search() {
+  search = useLocation().search
+  return null
+}
+
+beforeEach(() => {
+  Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() }, configurable: true })
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  state.role = 'ADMIN'
+  state.configs = offsets('0', '0')
+  state.loaded = true
+  state.loadError = ''
+  list.mockResolvedValue(Array.from({ length: 20 }, (_, i) => recipient(i + 1)))
+  reload.mockResolvedValue(undefined)
+  // 跟真的後端一樣：存了之後重讀設定會拿到新值
+  update.mockImplementation((key: string, value: string) => {
+    state.configs = state.configs.map((c) => (c.key === key ? cfg(key, value) : c))
+    return Promise.resolve(cfg(key, value))
+  })
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.resetAllMocks()
+  vi.useRealTimers()
+})
+
+async function renderAt(url: string) {
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes><Route path="/print/labels" element={<><LabelsPrint /><Search /></>} /></Routes>
+      </MemoryRouter>,
+    )
+  })
+}
+
+const sheets = () => [...container.querySelectorAll<HTMLElement>('.sheet')]
+const grid = (sheet: HTMLElement) => sheet.querySelector<HTMLElement>('.grid')!
+const input = (axis: 'y' | 'x') => container.querySelector<HTMLInputElement>(`#label-offset-${axis}`)!
+const status = () => container.querySelector('[data-label-offset-status]')!.textContent
+const button = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)
+
+async function type(el: HTMLInputElement, text: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+async function press(el: HTMLElement, key: string) {
+  await act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+}
+
+describe('帖子標籤的位移', () => {
+  it('位移 0：格子容器只有原本的樣式，沒有 transform、紙張不裁切', async () => {
+    await renderAt('/print/labels')
+    expect(sheets()).toHaveLength(2)
+    const g = grid(sheets()[0])
+    expect(g.getAttribute('style')).toBe('grid-template-columns: repeat(2, 105mm); grid-auto-rows: 33mm;')
+    expect(sheets()[0].className).not.toContain('overflow-hidden')
+    expect(input('y').value).toBe('0')
+    expect(input('x').value).toBe('0')
+  })
+
+  it('後端存的位移套在每一頁：整個格子平移、每格大小不變、固定 9 排，超出紙張的部分裁掉', async () => {
+    state.configs = offsets('3', '-2')
+    await renderAt('/print/labels')
+    for (const sheet of sheets()) {
+      const g = grid(sheet)
+      expect(g.style.transform).toBe('translate(-2mm, 3mm)')
+      expect(g.style.gridTemplateColumns).toBe('repeat(2, 105mm)')
+      expect(g.style.gridAutoRows).toBe('33mm')
+      expect(g.style.gridTemplateRows).toBe('repeat(9, 33mm)')
+      expect(sheet.className).toContain('overflow-hidden')
+    }
+    expect(input('y').value).toBe('3')
+    expect(input('x').value).toBe('-2')
+  })
+
+  it('設定還沒讀到前不畫紙張（伺服器轉 PDF 才不會抓到沒套位移的版面）；讀失敗就報錯', async () => {
+    state.loaded = false
+    await renderAt('/print/labels')
+    expect(sheets()).toHaveLength(0)
+    expect(container.textContent).toContain('載入中')
+    state.loadError = '連不上伺服器'
+    await renderAt('/print/labels')
+    expect(container.querySelector('.page.error')!.textContent).toContain('連不上伺服器')
+  })
+
+  it('工具列上下鍵一次 0.5，畫面馬上移，停手後自動存到後端', async () => {
+    vi.useFakeTimers()
+    await renderAt('/print/labels')
+    await press(input('y'), 'ArrowUp')
+    await press(input('y'), 'ArrowUp')
+    await press(input('x'), 'ArrowDown')
+    expect(input('y').value).toBe('1')
+    expect(input('x').value).toBe('-0.5')
+    expect(grid(sheets()[0]).style.transform).toBe('translate(-0.5mm, 1mm)')
+    expect(update).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS + 10) })
+    expect(update).toHaveBeenCalledWith('label_offset_y', '1')
+    expect(update).toHaveBeenCalledWith('label_offset_x', '-0.5')
+    expect(reload).toHaveBeenCalled()
+    expect(status()).toContain('已儲存')
+  })
+
+  it('離開欄位馬上存，之後的自動存不會重送；另一欄還沒存好前不說已儲存', async () => {
+    vi.useFakeTimers()
+    await renderAt('/print/labels')
+    await press(input('y'), 'ArrowUp')
+    await act(async () => { input('y').dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('label_offset_y', '0.5')
+    await press(input('x'), 'ArrowUp')
+    expect(status()).toBe('儲存中…')
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS + 10) })
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(update).toHaveBeenLastCalledWith('label_offset_x', '0.5')
+  })
+
+  it('直接打數字也可以；超過範圍框變紅、不存，畫面用原本存的值', async () => {
+    vi.useFakeTimers()
+    state.configs = offsets('2', '0')
+    await renderAt('/print/labels')
+    await type(input('y'), '12')
+    expect(input('y').getAttribute('aria-invalid')).toBe('true')
+    expect(status()).toContain('-10 到 10')
+    expect(grid(sheets()[0]).style.transform).toBe('translate(0mm, 2mm)')
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS * 2) })
+    expect(update).not.toHaveBeenCalled()
+    // 打錯時按上下鍵，從存的值開始加減
+    await press(input('y'), 'ArrowDown')
+    expect(input('y').value).toBe('1.5')
+    await type(input('y'), '-1.5')
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS + 10) })
+    expect(update).toHaveBeenCalledWith('label_offset_y', '-1.5')
+  })
+
+  it('上下鍵停在 ±10', async () => {
+    state.configs = offsets('9.8', '-10')
+    await renderAt('/print/labels')
+    await press(input('y'), 'ArrowUp')
+    expect(input('y').value).toBe('10')
+    await press(input('y'), 'ArrowUp')
+    expect(input('y').value).toBe('10')
+    await press(input('x'), 'ArrowDown')
+    expect(input('x').value).toBe('-10')
+  })
+
+  it('非管理員看得到位移、照樣套用，但欄位停用、不能改', async () => {
+    state.role = 'STAFF'
+    state.configs = offsets('1.5', '0')
+    await renderAt('/print/labels')
+    expect(input('y').disabled).toBe(true)
+    expect(input('x').disabled).toBe(true)
+    expect(input('y').value).toBe('1.5')
+    expect(status()).toBe('只有管理員能改位移')
+    expect(grid(sheets()[0]).style.transform).toBe('translate(0mm, 1.5mm)')
+  })
+})
+
+describe('校正頁', () => {
+  const calibration = () => container.querySelector<HTMLElement>('[data-calibration]')!
+  const rulers = (kind: string) => [...calibration().querySelectorAll<SVGGElement>(`[data-ruler="${kind}"]`)]
+  const tick = (ruler: Element, value: number) => ruler.querySelector<SVGLineElement>(`[data-tick="${value}"]`)!
+  const label = (ruler: Element, value: number) => ruler.querySelector<SVGTextElement>(`[data-label="${value}"]`)!
+  const num = (el: Element, attr: string) => Number(el.getAttribute(attr))
+
+  it('?calibration=1 畫一張 A4 校正頁，不讀名單；標題、說明、目前位移都在', async () => {
+    await renderAt('/print/labels?calibration=1')
+    expect(list).not.toHaveBeenCalled()
+    expect(sheets()).toHaveLength(1)
+    expect(document.title).toBe('帖子標籤校正頁')
+    const note = calibration().querySelector('[data-calibration-note]')!.textContent!
+    expect(note).toContain('用白紙印這張，疊在標籤紙上對著光看。')
+    expect(note).toContain('填好再印一張校正頁，撕線都對到 0 就對了。')
+    expect(calibration().querySelector('[data-calibration-current]')!.textContent).toBe('目前：上下 +0.0mm、左右 +0.0mm')
+    // 位移 0 時整張不平移
+    expect(calibration().querySelector<HTMLElement>('.absolute.inset-0')!.getAttribute('style')).toBeNull()
+  })
+
+  it('16 把直尺的 0 對在 8 條橫撕線、左右兩欄中間；往下是正數', async () => {
+    await renderAt('/print/labels?calibration=1')
+    const vertical = rulers('vertical')
+    expect(vertical).toHaveLength(16)
+    expect(vertical.map((r) => num(r, 'data-tear'))).toEqual([33, 33, 66, 66, 99, 99, 132, 132, 165, 165, 198, 198, 231, 231, 264, 264])
+    for (const r of vertical) {
+      const tear = num(r, 'data-tear')
+      expect(num(tick(r, 0), 'y1')).toBe(tear)
+      expect(num(tick(r, 0), 'y2')).toBe(tear)
+      expect([52.5, 157.5]).toContain((num(tick(r, 0), 'x1') + num(tick(r, 0), 'x2')) / 2)
+      for (let v = -6; v <= 6; v++) {
+        expect(num(tick(r, v), 'y1')).toBe(tear + v)
+        expect(label(r, v).textContent).toBe(v === 0 ? '0' : v > 0 ? `+${v}` : `${v}`)
+        expect(num(label(r, v), 'y')).toBe(tear + v)
+      }
+      expect(r.querySelectorAll('[data-tick]')).toHaveLength(13)
+      expect(label(r, 0).getAttribute('font-weight')).toBe('700')
+      expect(label(r, 3).getAttribute('font-weight')).toBe('400')
+    }
+  })
+
+  it('3 把橫尺的 0 對在中間直撕線 105mm，在第 2、5、8 排中間；往右是正數', async () => {
+    await renderAt('/print/labels?calibration=1')
+    const horizontal = rulers('horizontal')
+    expect(horizontal.map((r) => num(r, 'data-row'))).toEqual([2, 5, 8])
+    for (const r of horizontal) {
+      expect(num(tick(r, 0), 'x1')).toBe(105)
+      for (let v = -6; v <= 6; v++) {
+        expect(num(tick(r, v), 'x1')).toBe(105 + v)
+        expect(num(label(r, v), 'x')).toBe(105 + v)
+      }
+      expect(label(r, 4).textContent).toBe('+4')
+      expect(label(r, -4).textContent).toBe('-4')
+    }
+    expect(horizontal.map((r) => (num(tick(r, 0), 'y1') + num(tick(r, 0), 'y2')) / 2)).toEqual([49.5, 148.5, 247.5])
+  })
+
+  it('套用目前位移：整張一起平移，標出目前的值', async () => {
+    state.configs = offsets('3', '-2')
+    await renderAt('/print/labels?calibration=1')
+    expect(calibration().querySelector<HTMLElement>('.absolute.inset-0')!.style.transform).toBe('translate(-2mm, 3mm)')
+    expect(calibration().querySelector('[data-calibration-current]')!.textContent).toBe('目前：上下 +3.0mm、左右 -2.0mm')
+    expect(calibration().className).toContain('overflow-hidden')
+  })
+
+  it('標籤頁按「印校正頁」：同一個點擊裡換成校正頁再叫出列印，網址加上 ?calibration=1；可以回到標籤', async () => {
+    await renderAt('/print/labels')
+    let printed: Element | null = null
+    const print = vi.spyOn(window, 'print').mockImplementation(() => { printed = container.querySelector('[data-calibration]') })
+    await act(async () => button('印校正頁')!.click())
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(printed).not.toBeNull()
+    expect(search).toBe('?calibration=1')
+    expect(button('下載校正頁 PDF')).toBeDefined()
+    await act(async () => button('回到標籤')!.click())
+    expect(search).toBe('')
+    expect(container.querySelector('[data-calibration]')).toBeNull()
+    expect(sheets()).toHaveLength(2)
+  })
+})
