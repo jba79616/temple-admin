@@ -21,7 +21,10 @@ interface Props {
   onClose: () => void
 }
 
-/** 日結：輸入實點現金，即時算長短款；「完成日結」先跳確認框，差額太大再多問一次。 */
+/**
+ * 日結：輸入實點現金，即時算長短款；「完成日結」先跳確認框，差額太大再多問一次。
+ * 日結後當天不能再開單收款，所以跟舊版一樣要按按鈕：實點欄按 Enter 不會日結，確認框的焦點預設在「取消」，Enter、Enter 不會誤觸。
+ */
 export default function CloseForm({ summary, confirmNote, counted, onCounted, note, onNote, closing, onClose }: Props) {
   const confirm = useConfirm()
   const countedNum = parseCash(counted)
@@ -36,9 +39,10 @@ export default function CloseForm({ summary, confirmNote, counted, onCounted, no
       title: `確認日結 ${rocDate(summary.date)}？`,
       description: `實點 ${money(countedNum)}，系統合計 ${money(summary.systemCash)}，${differenceText(diff)}。\n${confirmNote}日結後今天的單不能再作廢，補登也只能入帳在明天以後。`,
       confirmText: '確認日結',
+      destructive: true,
     })
     if (!ok) return
-    if (!(await confirmLargeDifference(countedNum, summary.systemCash, (message) => confirm({ title: '差額很大，再確認一次', description: message })))) {
+    if (!(await confirmLargeDifference(countedNum, summary.systemCash, (message) => confirm({ title: '差額很大，再確認一次', description: message, destructive: true })))) {
       countedInput.current?.focus()
       return
     }
@@ -52,8 +56,7 @@ export default function CloseForm({ summary, confirmNote, counted, onCounted, no
         <Field data-invalid={!!countedError || undefined}>
           <FieldLabel htmlFor="cc">實點現金</FieldLabel>
           <Input id="cc" ref={countedInput} className="h-12 text-right text-xl tabular-nums md:text-xl" inputMode="numeric" value={counted} disabled={summary.closed}
-            placeholder="數完抽屜後輸入" aria-invalid={!!countedError} onChange={(e) => onCounted(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); start() } }} />
+            placeholder="數完抽屜後輸入" aria-invalid={!!countedError} onChange={(e) => onCounted(e.target.value)} />
         </Field>
         <div className="divide-y text-sm">
           <div className="flex justify-between py-2"><span>系統合計</span><span className="tabular-nums">{money(summary.systemCash)}</span></div>
