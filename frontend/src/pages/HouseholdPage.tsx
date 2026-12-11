@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { CrownIcon, UserPenIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -48,7 +48,6 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   const [saved, setSaved] = useState<OrderView | null>(null)
   const [error, setError] = useState('')
   const [todayClosed, setTodayClosed] = useState(false)
-  const chargeRef = useRef<HTMLDivElement>(null)
   const edits = useLanternEdits(detail, types)
   const backfill = useBackfill()
   const mailing = useHouseholdMailing(detail, setError)
@@ -141,7 +140,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   useUnsavedGuard(!noChanges && !saving)
 
   function startConfirm() {
-    if (cannotSave) return
+    if (cannotSave || saving) return
     setConfirming(true)
   }
 
@@ -197,8 +196,8 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
           </Card>
 
           <div className="xl:sticky xl:top-18">
-            <ChargePanel ref={chargeRef} changes={changes} canOverride={isAdmin} onOverride={edits.setOverride} backfill={backfill}
-              onConfirm={startConfirm} cannotSave={cannotSave} year={detail.year} />
+            <ChargePanel changes={changes} canOverride={isAdmin} onOverride={edits.setOverride} backfill={backfill}
+              onConfirm={startConfirm} cannotSave={cannotSave} saving={saving} year={detail.year} />
           </div>
         </div>
 
@@ -214,7 +213,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
           <strong className="text-lg tabular-nums">{money(changes.due)}</strong>
         </div>
         <span className="text-xs text-muted-foreground">新增 {changes.adds.length} · 取消 {changes.removes.length}</span>
-        <Button type="button" className="ml-auto h-11" disabled={cannotSave} onClick={startConfirm}>存檔並收款</Button>
+        <Button type="button" className="ml-auto h-11" disabled={cannotSave || saving} onClick={startConfirm}>存檔並收款</Button>
       </div>
 
       <ConfirmSaveDialog open={confirming} onOpenChange={setConfirming} changes={changes} backfill={backfill} receiver={me?.displayName} saving={saving} onSave={save} />

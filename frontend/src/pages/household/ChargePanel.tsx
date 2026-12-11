@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PencilIcon, XIcon } from 'lucide-react'
 import RocDateInput from '@/components/RocDateInput'
 import type { AddChange, PriceOverride, RegistrationChanges } from '@/lib/registration'
@@ -16,15 +16,17 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { Backfill } from './useBackfill'
+import { isCtrlEnter } from './useCtrlEnter'
 
 interface Props {
-  ref: Ref<HTMLDivElement>
   changes: RegistrationChanges
   canOverride: boolean
   onOverride: (key: string, override: PriceOverride | null) => void
   backfill: Backfill
   onConfirm: () => void
   cannotSave: boolean
+  /** 存檔中（含存好後重新載入）：按鈕先停用，免得開出上一張單內容的確認框 */
+  saving: boolean
   year: number
 }
 
@@ -42,7 +44,9 @@ function OverrideDialog({ add, onClose, onSave }: { add: AddChange | null; onClo
           <DialogTitle>改單價</DialogTitle>
           <DialogDescription>{add ? `${add.member.name} · ${add.type.name}，原價 ${money(add.price)}` : ''}</DialogDescription>
         </DialogHeader>
-        <form id="override-form" onSubmit={(e) => { e.preventDefault(); if (override) onSave(override) }}>
+        {/* 戶頁的 Ctrl+Enter 是「存檔並收款」；在改價框裡按改成套用改價，不能跳去收款而把改價丟掉 */}
+        <form id="override-form" onSubmit={(e) => { e.preventDefault(); if (override) onSave(override) }}
+          onKeyDown={(e) => { if (isCtrlEnter(e)) { e.preventDefault(); e.stopPropagation(); e.currentTarget.requestSubmit() } }}>
           <FieldGroup className="gap-4">
             <Field data-invalid={!!reasonError || undefined}>
               <FieldLabel htmlFor="ov-reason">改價原因（必填）</FieldLabel>
@@ -74,10 +78,10 @@ function Line({ label, amount, strong, indent }: { label: ReactNode; amount: Rea
 }
 
 /** 戶頁右側「本次應收」：逐項列出新增、取消、應收，補登日期，「存檔並收款」打開確認框。 */
-export default function ChargePanel({ ref, changes, canOverride, onOverride, backfill: b, onConfirm, cannotSave, year }: Props) {
+export default function ChargePanel({ changes, canOverride, onOverride, backfill: b, onConfirm, cannotSave, saving, year }: Props) {
   const [overriding, setOverriding] = useState<AddChange | null>(null)
   return (
-    <Card ref={ref} className="scroll-mt-20">
+    <Card>
       <CardHeader>
         <CardTitle className="text-base">本次應收</CardTitle>
         <CardDescription>民國 {rocYear(year)} 年</CardDescription>
@@ -127,7 +131,7 @@ export default function ChargePanel({ ref, changes, canOverride, onOverride, bac
         )}
       </CardContent>
       <CardFooter className="flex-col items-stretch gap-2">
-        <Button type="button" size="lg" className="h-12 text-base" disabled={cannotSave} onClick={onConfirm}>存檔並收款</Button>
+        <Button type="button" size="lg" className="h-12 text-base" disabled={cannotSave || saving} onClick={onConfirm}>存檔並收款</Button>
         <p className="text-xs text-muted-foreground">
           <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> 也可以。存檔會在同一筆交易寫入單據、明細、狀態表與收款。
         </p>
