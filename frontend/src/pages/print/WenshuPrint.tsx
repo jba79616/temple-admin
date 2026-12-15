@@ -114,9 +114,13 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       </Col>
       <Col><At depth={0}>南無消災延壽藥師如來</At><EndAt depth={33}>{birth.month}</EndAt><At depth={33}>月</At></Col>
       <Col><At depth={0}>南無極樂世界無量壽佛</At></Col>
-      <Col><At depth={0}>南無無極老祖　祖太　南北斗星君</At><EndAt depth={33}>{birth.day}</EndAt><At depth={33}>日</At></Col>
+      {/* 神明名號與位置照廟方貼出的文疏量（2026-12-15）：同一欄，玉皇祖太、南斗星君、北斗星君各自往下錯開 */}
+      <Col>
+        <At depth={0}>南無無極老祖</At><At depth={7.1}>玉皇祖太</At><At depth={12.8}>南斗星君</At><At depth={18.3}>北斗星君</At>
+        <EndAt depth={33}>{birth.day}</EndAt><At depth={33}>日</At>
+      </Col>
       <Col><At depth={0}>玄穹高上帝玉皇大天尊</At></Col>
-      <Col><At depth={0}>玄天上帝真武大天尊</At><EndAt depth={33}>{birth.hour}</EndAt><At depth={33}>時</At></Col>
+      <Col><At depth={0}>玄天上帝</At><At depth={5.2}>北極真武大天尊</At><EndAt depth={33}>{birth.hour}</EndAt><At depth={33}>時</At></Col>
       <Col><At depth={0}>南無經筵會上諸佛菩薩列位尊神</At><At depth={16.5}>各寶金蓮座下</At></Col>
       {/* 照廟方的文疏：制運／紅字斗名／全消，全消跟下方「年 月 日 時」同一排；舊資料沒有分型，中間留白手寫 */}
       <Col>
@@ -133,7 +137,8 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       <Col>{believer === '信士信女' && <At depth={9.4} className="font-bold">信女</At>}</Col>
       <Col><At depth={0}>上蒼之蔭護叨感</At></Col>
       <Col><At depth={0}>聖真之提拔日在</At></Col>
-      <Col><At depth={0}>三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年</At></Col>
+      {/* 照廟方的文疏，這行比旁邊低一個字 */}
+      <Col><At depth={1}>三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年</At></Col>
       <Col><At depth={1.9}>坎坷累歲迍遭獨犯</At></Col>
       <Flow>
         諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt` }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼垂青恩准驅凶降吉散禍臻祥元辰振作運限開通民康物阜國泰家寧男添百福女納千祥閤家感德百叩

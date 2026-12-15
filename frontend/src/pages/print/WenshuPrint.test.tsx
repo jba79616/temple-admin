@@ -98,6 +98,16 @@ describe('Sheet', () => {
     expect(text).not.toMatch(/廷|峩|巨測|一四天下|筳|恐曜|坎柯|重青|恩準|水官　|比斗|合家/)
   })
 
+  it('prints the deity names and spacing measured from the shrine\'s own sheet', () => {
+    const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={date} />)
+    const at = (text: string) => markup.match(new RegExp(`top:calc\\(var\\(--u\\) \\* ([\\d.]+)\\)"[^>]*>${text}<`))?.[1]
+    expect([at('南無無極老祖'), at('玉皇祖太'), at('南斗星君'), at('北斗星君')]).toEqual(['0', '7.1', '12.8', '18.3'])
+    expect([at('玄天上帝'), at('北極真武大天尊')]).toEqual(['0', '5.2'])
+    expect(at('三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年')).toBe('1')
+    expect(at('坎坷累歲迍遭獨犯')).toBe('1.9')
+    expect(sheetText(person)).not.toMatch(/南北斗星君|帝真武|祖太　南/)
+  })
+
   it('shrinks a long 天運 part so it ends before the fixed 年', () => {
     const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={{ ...date, year: '中華民國一百一十五' }} />)
     const pt = Number(markup.match(/font-size:([\d.]+)pt[^>]*>中華民國一百一十五</)?.[1])
