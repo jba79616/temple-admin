@@ -5,7 +5,7 @@ import type { Wenshu, WenshuSheet } from '@/api/types'
 import { inlineName, printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
-import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, wenshuDateText, type BirthText, type LunarDate, type WenshuDates } from '@/lib/wenshu'
+import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, wenshuDateText, type LunarDate, type WenshuDates } from '@/lib/wenshu'
 import { mm, WENSHU } from './layout'
 import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 import WenshuDateFields from './WenshuDateFields'
@@ -59,31 +59,16 @@ function orBlank(text: string) {
   return text || BLANK
 }
 
-function cellPt(text: string) {
-  return Array.from(text).length > 3 ? WENSHU.cellLongPt : WENSHU.cellPt
-}
+/**
+ * 紅字斗名照廟方的文疏接在「制運」下面、「全消」上面（制運／制劍鋒／全消）：
+ * 空檔從 28.3 到 32.5 字，斗名三字以內 14pt、更長 12pt，最多佔空檔九成，六字的「剪刀板鐵掃帚」縮字放進去。
+ */
+const BAGUA_FROM = 28.3
 
-/** 紅字的斗名最長六個字（剪刀板鐵掃帚），格子放不下就縮字。 */
 function baguaPt(text: string) {
-  return Math.min(cellPt(text), (WENSHU.cellHeightU * BODY_PT * WENSHU.baguaFill) / Math.max(Array.from(text).length, 1))
-}
-
-/** 生辰四格加最後一格紅字的八卦斗名（廟方的文疏在這格寫「制劍鋒」這類斗名）；舊資料不知道分型就留白手寫。 */
-function BirthCells({ birth, baguaName }: { birth: BirthText; baguaName: string | null }) {
-  const cells = [birth.year + '年', birth.month + '月', birth.day + '日', birth.hour + '時']
-  const cellClass = cn(VERTICAL, '-mt-px flex items-center justify-center border font-bold leading-none')
-  return (
-    // 範本中間五格的框寬 13mm、淺灰框色照 Word 範本；格子由上往下疊才放得進版心
-    <div className="flex flex-col [writing-mode:horizontal-tb]"
-      style={{ width: mm(WENSHU.birthWidth), margin: `0 ${mm(WENSHU.birthMarginX)}`, paddingTop: u(WENSHU.birthPadTopU) }}>
-      {cells.map((text, i) => (
-        <div key={i} className={cellClass}
-          style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, fontSize: `${cellPt(text)}pt` }}>{text}</div>
-      ))}
-      <div data-bagua="" className={cellClass}
-        style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, color: WENSHU.baguaRed, fontSize: `${baguaPt(baguaName ?? '')}pt` }}>{baguaName}</div>
-    </div>
-  )
+  const length = Math.max(Array.from(text).length, 1)
+  const maxPt = length > 3 ? WENSHU.baguaLongPt : WENSHU.baguaPt
+  return Math.min(maxPt, (WENSHU.baguaSlotU * BODY_PT * WENSHU.baguaFill) / length)
 }
 
 function fitPt(text: string, slot: number, maxPt: number) {
@@ -119,7 +104,6 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       </Flow>
       <Col><At depth={1.85}>一泗天下</At><At depth={6.35}>南贍部洲</At></Col>
       <Flow>中華民國<b>{person.cityDistrict}{verticalAddress(person.address)}</b></Flow>
-      <BirthCells birth={birth} baguaName={person.baguaName} />
       <Col><At depth={0}>地方人民奉佛植福延禧誦經消災厄</At></Col>
       <Col><At depth={18.9}>虔誠焚香禮拜</At><EndAt depth={33}>{birth.year}</EndAt><At depth={33}>年</At></Col>
       <Col>
@@ -134,7 +118,13 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       <Col><At depth={0}>玄穹高上帝玉皇大天尊</At></Col>
       <Col><At depth={0}>玄天上帝真武大天尊</At><EndAt depth={33}>{birth.hour}</EndAt><At depth={33}>時</At></Col>
       <Col><At depth={0}>南無經筵會上諸佛菩薩列位尊神</At><At depth={16.5}>各寶金蓮座下</At></Col>
-      <Col><At depth={26}>制運</At><At depth={29.2}>全消</At></Col>
+      {/* 照廟方的文疏：制運／紅字斗名／全消，全消跟下方「年 月 日 時」同一排；舊資料沒有分型，中間留白手寫 */}
+      <Col>
+        <At depth={26}>制運</At>
+        <At depth={BAGUA_FROM} data-bagua="" className="text-center font-bold"
+          style={{ height: u(WENSHU.baguaSlotU), color: WENSHU.baguaRed, fontSize: `${baguaPt(person.baguaName ?? '')}pt` }}>{person.baguaName ?? ''}</At>
+        <At depth={33} data-quanxiao="">全消</At>
+      </Col>
       <Col>
         <At depth={9.4} className="font-bold">{believer === '信女' ? '信女' : '信士'}</At>
         <At depth={18.6 - NAME_SLOT} className="text-center font-bold" style={{ fontSize: `${namePt}pt`, height: u(NAME_SLOT) }}>{name}</At>

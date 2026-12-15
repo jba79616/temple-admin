@@ -147,14 +147,32 @@ test('制星補運文疏: one sheet per bagua lamp with its name in red, one bel
   await expect(tab.locator('[data-print-toolbar]')).toContainText('4 張')
   expect(await tab.locator('[data-bagua]').allTextContents()).toEqual(['制太陰', '補財庫', '制劍鋒', '剪刀板鐵掃帚'])
   await expect(tab.locator('[data-bagua]').first()).toHaveCSS('color', 'rgb(208, 18, 27)')
-  // 斗名最長六個字也放得進格子
-  const cell = (await tab.locator('[data-bagua]').last().boundingBox())!
-  const text = await tab.locator('[data-bagua]').last().evaluate((el) => {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    return range.getBoundingClientRect().height
-  })
-  expect(text).toBeLessThanOrEqual(cell.height)
+  // 紅字斗名接在「制運」下面、「全消」上面，六個字的「剪刀板鐵掃帚」也不壓到前後的字和左右欄；地址旁不再有生辰框
+  for (let i = 0; i < 4; i++) {
+    const place = await sheets.nth(i).evaluate((sheet) => {
+      const textBox = (el: Element) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect()
+      }
+      const red = sheet.querySelector('[data-bagua]')!
+      const column = red.parentElement!
+      const r = textBox(red), col = column.getBoundingClientRect()
+      const neighbours = [column.previousElementSibling, column.nextElementSibling].map((c) => [...c!.children].map(textBox))
+      return {
+        afterZhiyun: r.top - textBox(red.previousElementSibling!).bottom,
+        beforeQuanxiao: textBox(sheet.querySelector('[data-quanxiao]')!).top - r.bottom,
+        insideColumn: r.left >= col.left - 0.5 && r.right <= col.right + 0.5,
+        overlapsNeighbour: neighbours.flat().some((b) => b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom),
+        borderedBoxes: [...sheet.querySelectorAll('*')].filter((el) => getComputedStyle(el).borderTopWidth !== '0px').length,
+      }
+    })
+    expect(place.afterZhiyun).toBeGreaterThan(0)
+    expect(place.beforeQuanxiao).toBeGreaterThan(0)
+    expect(place.insideColumn).toBe(true)
+    expect(place.overlapsNeighbour).toBe(false)
+    expect(place.borderedBoxes).toBe(0)
+  }
   for (let i = 1; i < 4; i++) {
     const woman = await sheets.nth(i).textContent()
     expect(woman).toContain('信女八卦制星移運轉運行')

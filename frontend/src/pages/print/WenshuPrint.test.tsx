@@ -15,20 +15,28 @@ function sheetText(p: WenshuSheet, t = temple) {
 }
 
 describe('Sheet', () => {
-  it('prints the lamp name in red in the last birth cell instead of the zodiac', () => {
+  it('prints the lamp name in red between 制運 and 全消, and no separate birth boxes beside the address', () => {
     const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={date} />)
-    const cell = markup.match(/<div data-bagua=""[^>]*>([^<]*)</)
+    const cell = markup.match(/<span data-bagua=""[^>]*>([^<]*)</)
     expect(cell?.[1]).toBe('制劍鋒')
     expect(cell?.[0]).toContain('color:#d0121b')
+    expect(cell?.[0]).toContain('top:calc(var(--u) * 28.3)')
+    expect(sheetText(person)).toContain('制運制劍鋒全消')
+    expect(markup).toMatch(/top:calc\(var\(--u\) \* 33\)"[^>]*>全消</)
+    expect(sheetText(person)).not.toMatch(/壬辰年十二月初九日子時壬辰/)
     expect(markup).not.toContain('屬龍')
+    expect(markup).not.toContain('border-color:#bfbfbf')
     const empty = renderToStaticMarkup(<Sheet person={{ ...person, baguaName: null }} temple={temple} ritual={date} petition={date} />)
-    expect(empty.match(/<div data-bagua=""[^>]*>([^<]*)</)?.[1]).toBe('')
+    expect(empty.match(/<span data-bagua=""[^>]*>([^<]*)</)?.[1]).toBe('')
+    expect(empty.replace(/<[^>]+>/g, '')).toContain('制運全消')
   })
 
-  it('shrinks a six-character lamp name to fit its cell', () => {
-    const markup = renderToStaticMarkup(<Sheet person={{ ...person, baguaName: '剪刀板鐵掃帚' }} temple={temple} ritual={date} petition={date} />)
-    const pt = Number(markup.match(/<div data-bagua=""[^>]*font-size:([\d.]+)pt/)?.[1])
-    expect(pt * 6).toBeLessThanOrEqual(4.2 * 13 * 0.9 + 0.001)
+  it.each([['制劍鋒', 14], ['制喪門吊客', (4.2 * 13 * 0.9) / 5], ['補財庫', 14], ['制白虎', 14], ['剪刀板鐵掃帚', (4.2 * 13 * 0.9) / 6]])('sizes the lamp name %s to fit the gap before 全消', (name, pt) => {
+    const markup = renderToStaticMarkup(<Sheet person={{ ...person, baguaName: name as string }} temple={temple} ritual={date} petition={date} />)
+    const size = Number(markup.match(/<span data-bagua=""[^>]*font-size:([\d.]+)pt/)?.[1])
+    expect(size).toBeCloseTo(pt as number, 5)
+    expect(size * Array.from(name as string).length).toBeLessThanOrEqual(4.2 * 13 * 0.9 + 0.001)
+    expect(28.3 + 4.2).toBeLessThanOrEqual(33)
   })
 
   it('prints the name again under 南無本師釋迦牟尼文佛, right before the 信士 line, in bold a little smaller than the body', () => {
