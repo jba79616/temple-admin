@@ -25,10 +25,13 @@ export const LABELS = {
   page: '@page { size: A4 portrait; margin: 0; }',
   sheetWidth: 210, sheetMinHeight: 297,
   columns: 2, perPage: 18, cellWidth: 105, cellHeight: 33,
-  /** 格子內距：上 6pt、右 5.4mm */
-  cellPaddingTopPt: 6, cellPaddingRight: 5.4,
+  /**
+   * 郵遞區號＋地址＋姓名整組在 33mm 格子裡上下置中（地址一行、兩行都置中，上緣下緣都不會太靠近撕線）；右內距 5.4mm。
+   * 文楷的字框上面比墨跡高、下面比較貼，照字框置中時墨跡會偏上約 0.6mm，所以上面多留 1.2mm，墨跡的上下留白才一樣。
+   */
+  cellPaddingTop: 1.2, cellPaddingRight: 5.4,
   /** 第一行郵遞區號接地址 15pt、字距 -1pt；地址折行時懸掛縮排對齊在郵遞區號後 */
-  addrPt: 15, addrLetterSpacingPt: -1, addrLineHeight: 1.25, addrMinHeightEm: 2.5, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
+  addrPt: 15, addrLetterSpacingPt: -1, addrLineHeight: 1.25, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
   /** 空一行後姓名 22pt 置中 */
   nameMarginTopPt: 10, namePt: 22, nameLineHeight: 1.3,
 } as const

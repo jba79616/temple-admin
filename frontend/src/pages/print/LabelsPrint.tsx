@@ -97,10 +97,10 @@ export default function LabelsPrint() {
           style={{ '--w': mm(L.sheetWidth), '--h': mm(L.sheetMinHeight) } as CSSProperties}>
           <div className="grid" style={{ gridTemplateColumns: `repeat(${L.columns}, ${mm(L.cellWidth)})`, gridAutoRows: mm(L.cellHeight), ...(shift && { gridTemplateRows: `repeat(${ROWS}, ${mm(L.cellHeight)})`, ...shift }) }}>
             {page.map((r) => (
-              // 畫面上虛線框對位，列印時不印
-              <div key={r.id} className="overflow-hidden border border-dashed border-[#ccc] print:border-transparent"
-                style={{ padding: `${pt(L.cellPaddingTopPt)} ${mm(L.cellPaddingRight)} 0 0` }}>
-                <div style={{ fontSize: pt(L.addrPt), letterSpacing: pt(L.addrLetterSpacingPt), lineHeight: L.addrLineHeight, minHeight: `${L.addrMinHeightEm}em`, paddingLeft: mm(L.addrIndent), textIndent: mm(-L.zipWidth) }}>
+              // 整組（郵遞區號＋地址＋姓名）上下置中，地址一行或兩行上下留白都一樣；畫面上虛線框對位，列印時不印
+              <div key={r.id} data-label-cell="" className="flex flex-col justify-center overflow-hidden border border-dashed border-[#ccc] print:border-transparent"
+                style={{ padding: `${mm(L.cellPaddingTop)} ${mm(L.cellPaddingRight)} 0 0` }}>
+                <div style={{ fontSize: pt(L.addrPt), letterSpacing: pt(L.addrLetterSpacingPt), lineHeight: L.addrLineHeight, paddingLeft: mm(L.addrIndent), textIndent: mm(-L.zipWidth) }}>
                   <span className="inline-block" style={{ minWidth: mm(L.zipWidth), paddingRight: mm(L.zipPaddingRight), textIndent: 0, letterSpacing: 0 }}>{zipOf(r)}</span>{r.address}
                 </div>
                 <div className="text-center whitespace-nowrap" style={{ marginTop: pt(L.nameMarginTopPt), fontSize: pt(L.namePt), lineHeight: L.nameLineHeight }}>{printName(r.name)}</div>

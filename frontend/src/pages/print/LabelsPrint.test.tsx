@@ -274,3 +274,21 @@ describe('校正頁', () => {
     expect(sheets()).toHaveLength(2)
   })
 })
+
+describe('帖子標籤的版面', () => {
+  it('每格整組（郵遞區號＋地址＋姓名）上下置中：不留固定上內距、地址不預留兩行高，上面多 1.2mm 補文楷字框偏上', async () => {
+    await renderAt('/print/labels')
+    const cells = [...container.querySelectorAll<HTMLElement>('[data-label-cell]')]
+    expect(cells).toHaveLength(20)
+    const cell = cells[0]
+    expect(cell.className).toContain('flex-col')
+    expect(cell.className).toContain('justify-center')
+    expect(cell.style.padding).toBe('1.2mm 5.4mm 0px 0px')
+    const [addr, name] = [...cell.children] as HTMLElement[]
+    expect(addr.style.minHeight).toBe('')
+    expect(addr.textContent).toMatch(/^100臺北市中正區某路\d+號$/)
+    expect(addr.style.paddingLeft).toBe('19.1mm')
+    expect(name.textContent).toMatch(/^收件人\d+$/)
+    expect(name.style.marginTop).toBe('10pt')
+  })
+})
