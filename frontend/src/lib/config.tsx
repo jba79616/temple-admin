@@ -9,9 +9,18 @@ interface ConfigState {
   loaded: boolean
   loadError: string
   currentYear: number
+  /** 宮名；沒設定是空字串，畫面自己改顯示系統名稱 */
   templeName: string
   yearLabel: string
   reload: () => Promise<void>
+}
+
+/** 系統名稱。宮名另外存在設定 temple_name，沒設定時只顯示系統名稱。 */
+export const APP_NAME = '祈安錄'
+
+/** 瀏覽器分頁標題：有宮名是「祈安錄｜○○宮」，沒有就只寫「祈安錄」。列印頁另外用報表名稱當標題。 */
+export function appTitle(templeName: string): string {
+  return templeName ? `${APP_NAME}｜${templeName}` : APP_NAME
 }
 
 const ConfigContext = createContext<ConfigState | null>(null)
@@ -44,7 +53,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       loaded,
       loadError,
       currentYear,
-      templeName: get('temple_name') || '安燈系統',
+      templeName: get('temple_name').trim(),
       yearLabel: `民國 ${rocYear(currentYear)} 年 ${ganzhiOfYear(currentYear)}`,
       reload,
     }

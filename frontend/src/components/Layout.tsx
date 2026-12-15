@@ -5,7 +5,7 @@ import {
   UsersIcon, WalletIcon,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
-import { useConfig } from '@/lib/config'
+import { APP_NAME, appTitle, useConfig } from '@/lib/config'
 import { ROLE } from '@/lib/labels'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -99,17 +99,19 @@ function AppSidebar() {
   const isAdmin = me?.role === 'ADMIN'
   // 手機上側邊欄是抽屜，點了選項換頁後自動收起
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
+  useEffect(() => { document.title = appTitle(templeName) }, [templeName])
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip={`${templeName} 安燈系統`}>
+            <SidebarMenuButton size="lg" asChild tooltip={appTitle(templeName)}>
               <Link to="/">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"><FlameIcon className="size-4" /></div>
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-semibold">{templeName}</span>
-                  <span className="truncate text-xs text-muted-foreground">安燈系統 · {yearLabel}</span>
+                  {/* 沒設定宮名時大字就是系統名稱，小字只留年份，免得「祈安錄 / 祈安錄 · 116 年」重複 */}
+                  <span className="truncate font-semibold">{templeName || APP_NAME}</span>
+                  <span className="truncate text-xs text-muted-foreground">{templeName ? `${APP_NAME} · ${yearLabel}` : yearLabel}</span>
                 </div>
               </Link>
             </SidebarMenuButton>

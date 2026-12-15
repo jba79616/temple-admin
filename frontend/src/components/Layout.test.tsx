@@ -7,10 +7,13 @@ import { ConfirmProvider } from './confirm'
 import { TooltipProvider } from './ui/tooltip'
 import Layout from './Layout'
 
-const { search } = vi.hoisted(() => ({ search: vi.fn() }))
+const { search, config } = vi.hoisted(() => ({ search: vi.fn(), config: { templeName: '某某宮' } }))
 vi.mock('../api', () => ({ households: { search } }))
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ me: { displayName: '櫃台', role: 'STAFF' }, logout: vi.fn() }) }))
-vi.mock('../lib/config', () => ({ useConfig: () => ({ templeName: '某某宮', yearLabel: '民國 116 年', loadError: '', reload: vi.fn() }) }))
+vi.mock('../lib/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/config')>()),
+  useConfig: () => ({ templeName: config.templeName, yearLabel: '民國 116 年', loadError: '', reload: vi.fn() }),
+}))
 
 function DirtyHousehold() {
   useUnsavedGuard(true)
@@ -22,7 +25,7 @@ beforeEach(() => {
   m = mount()
   search.mockResolvedValue([{ id: 3, householdNumber: 103, headName: '王三', cityDistrict: '雲林縣元長鄉', address: '新庄3號', memberCount: 1, lanternCount: 0, phone: null, matchNote: null }])
 })
-afterEach(() => { m.unmount(); vi.restoreAllMocks() })
+afterEach(() => { m.unmount(); vi.restoreAllMocks(); config.templeName = '某某宮' })
 
 async function render(path: string) {
   const router = createMemoryRouter([{
@@ -85,5 +88,23 @@ describe('header household search', () => {
     await answer('離開')
     await flush()
     expect(router.state.location.pathname).toBe('/households/3')
+  })
+})
+
+describe('system name', () => {
+  const header = () => m.container.querySelector('[data-sidebar="header"]')!.textContent
+
+  it('shows the temple name with 祈安錄 under it, and puts both in the tab title', async () => {
+    await render('/registry')
+    expect(header()).toContain('某某宮')
+    expect(header()).toContain('祈安錄 · 民國 116 年')
+    expect(document.title).toBe('祈安錄｜某某宮')
+  })
+
+  it('without a temple name shows 祈安錄 once instead of 祈安錄 / 祈安錄 · 年份', async () => {
+    config.templeName = ''
+    await render('/registry')
+    expect(header()).toBe('祈安錄民國 116 年')
+    expect(document.title).toBe('祈安錄')
   })
 })
