@@ -274,3 +274,48 @@ describe('校正頁', () => {
     expect(sheets()).toHaveLength(2)
   })
 })
+
+describe('帖子標籤的版面', () => {
+  it('每格位置固定：上內距、地址框固定兩行高、姓名空 5pt；郵遞區號和地址 15pt、字距 −2pt', async () => {
+    await renderAt('/print/labels')
+    const cells = [...container.querySelectorAll<HTMLElement>('[data-label-cell]')]
+    expect(cells).toHaveLength(20)
+    const cell = cells[0]
+    expect(cell.className).not.toContain('justify-center')
+    expect(cell.style.padding).toBe('4.6mm 5.4mm 0px 0px')
+    const [addr, name] = [...cell.children] as HTMLElement[]
+    expect(addr.style.height).toBe('36pt')
+    expect(addr.style.lineHeight).toBe('1.2')
+    expect(addr.textContent).toMatch(/^100臺北市中正區某路\d+號$/)
+    expect(addr.style.paddingLeft).toBe('19.1mm')
+    expect(addr.style.fontSize).toBe('15pt')
+    expect(addr.style.letterSpacing).toBe('-2pt')
+    expect(addr.dataset.addressLines).toBe('1')
+    expect(addr.querySelector('span')!.style.fontSize).toBe('15pt')
+    expect(name.textContent).toMatch(/^收件人\d+$/)
+    expect(name.style.marginTop).toBe('5pt')
+  })
+})
+
+describe('帖子標籤的長地址', () => {
+  it('兩行地址照樣 15pt、姓名位置不變；15pt 要三行以上才縮字（字距照比例），郵遞區號不縮', async () => {
+    list.mockResolvedValue([
+      { ...recipient(1), address: '臺北市中正區中華路2段313巷1之18號' },
+      { ...recipient(2), address: '臺北市信義區永春里忠孝東路五段790巷62弄6號4樓' },
+      { ...recipient(3), address: '臺北市信義區永春里忠孝東路五段790巷62弄6號4樓之1再加上很多很多很多很多很多很多很多很多很多字' },
+    ])
+    await renderAt('/print/labels')
+    const addrs = [...container.querySelectorAll<HTMLElement>('[data-address-pt]')]
+    const byText = (t: string) => addrs.find((a) => a.textContent!.includes(t))!
+    expect(byText('313巷').dataset).toMatchObject({ addressPt: '15', addressLines: '1' })
+    expect(byText('4樓').dataset).toMatchObject({ addressPt: '15', addressLines: '2' })
+    const longest = byText('很多很多')
+    const pt = Number(longest.dataset.addressPt)
+    expect(pt).toBeLessThan(15)
+    expect(longest.dataset.addressLines).toBe('2')
+    expect(longest.style.letterSpacing).toBe(`${-2 * pt / 15}pt`)
+    expect(longest.querySelector('span')!.style.fontSize).toBe('15pt')
+    // 地址框高度不跟著字級變，姓名的位置每張一樣
+    expect(new Set(addrs.map((a) => a.style.height))).toEqual(new Set(['36pt']))
+  })
+})

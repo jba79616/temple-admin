@@ -5,6 +5,7 @@ import { RulerIcon, Undo2Icon } from 'lucide-react'
 import { mailing as mailingApi } from '@/api'
 import type { MailingView } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { addressLetterSpacingPt, browserMeasure, fitLabelAddress, type AddressFit } from '@/lib/labelFit'
 import { shiftStyle } from '@/lib/labelOffset'
 import { compareForMail, mailable, zipOf } from '@/lib/mailing'
 import { printName } from '@/lib/names'
@@ -29,6 +30,8 @@ export default function LabelsPrint() {
   const [calibration, setCalibration] = useState(params.get('calibration') === '1')
   const editor = useLabelOffsetEditor()
   const [rows, setRows] = useState<MailingView[] | null>(null)
+  /** 每張的地址字級與行數；等字型載入、量完才畫紙張，伺服器轉 PDF 才不會抓到還沒排好的版面 */
+  const [fits, setFits] = useState<Map<number, AddressFit> | null>(null)
   const [overseas, setOverseas] = useState(0)
   const [error, setError] = useState('')
 
@@ -43,6 +46,15 @@ export default function LabelsPrint() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : '讀取名單失敗'))
   }, [needRows])
+
+  useEffect(() => {
+    if (!rows) return
+    let cancelled = false
+    browserMeasure().then((measure) => {
+      if (!cancelled) setFits(new Map(rows.map((r) => [r.id, fitLabelAddress(r.address ?? '', measure)])))
+    })
+    return () => { cancelled = true }
+  }, [rows])
 
   useEffect(() => {
     document.title = calibration ? '帖子標籤校正頁' : rows ? `帖子標籤 ${rows.length} 張` : '帖子標籤'
@@ -77,7 +89,7 @@ export default function LabelsPrint() {
   }
 
   if (error) return <PrintMessage error>{error}</PrintMessage>
-  if (!rows) return <PrintMessage>載入中…</PrintMessage>
+  if (!rows || !fits) return <PrintMessage>載入中…</PrintMessage>
   const pages: MailingView[][] = []
   for (let i = 0; i < rows.length; i += L.perPage) pages.push(rows.slice(i, i + L.perPage))
   const noZip = rows.filter((r) => zipOf(r) === '').length
@@ -96,16 +108,22 @@ export default function LabelsPrint() {
         <div key={pi} className={sheetClass(pi === pages.length - 1, cn('w-(--w) min-h-(--h) print:w-auto print:min-h-0', shift && 'overflow-hidden'))}
           style={{ '--w': mm(L.sheetWidth), '--h': mm(L.sheetMinHeight) } as CSSProperties}>
           <div className="grid" style={{ gridTemplateColumns: `repeat(${L.columns}, ${mm(L.cellWidth)})`, gridAutoRows: mm(L.cellHeight), ...(shift && { gridTemplateRows: `repeat(${ROWS}, ${mm(L.cellHeight)})`, ...shift }) }}>
-            {page.map((r) => (
-              // 畫面上虛線框對位，列印時不印
-              <div key={r.id} className="overflow-hidden border border-dashed border-[#ccc] print:border-transparent"
-                style={{ padding: `${pt(L.cellPaddingTopPt)} ${mm(L.cellPaddingRight)} 0 0` }}>
-                <div style={{ fontSize: pt(L.addrPt), letterSpacing: pt(L.addrLetterSpacingPt), lineHeight: L.addrLineHeight, minHeight: `${L.addrMinHeightEm}em`, paddingLeft: mm(L.addrIndent), textIndent: mm(-L.zipWidth) }}>
-                  <span className="inline-block" style={{ minWidth: mm(L.zipWidth), paddingRight: mm(L.zipPaddingRight), textIndent: 0, letterSpacing: 0 }}>{zipOf(r)}</span>{r.address}
+            {page.map((r) => {
+              const fit = fits.get(r.id) ?? { pt: L.addrPt, lines: 1 }
+              return (
+              // 位置固定：郵遞區號＋地址第一行、地址第二行、姓名各一條基線；畫面上虛線框對位，列印時不印
+              <div key={r.id} data-label-cell="" className="overflow-hidden border border-dashed border-[#ccc] print:border-transparent"
+                style={{ padding: `${mm(L.cellPaddingTop)} ${mm(L.cellPaddingRight)} 0 0` }}>
+                {/* 地址框固定兩行高（15pt 行距算），一行時第二行空著；三行以上才縮字，再多的裁掉，不壓到姓名 */}
+                <div data-address-pt={fit.pt} data-address-lines={fit.lines} className="overflow-hidden"
+                  style={{ height: pt(L.addrLines * L.addrLineHeight * L.addrPt), fontSize: pt(fit.pt), letterSpacing: pt(addressLetterSpacingPt(fit.pt)), lineHeight: L.addrLineHeight, paddingLeft: mm(L.addrIndent), textIndent: mm(-L.zipWidth) }}>
+                  {/* 郵遞區號固定 15pt，第一行的基線不跟著地址字級變 */}
+                  <span className="inline-block" style={{ minWidth: mm(L.zipWidth), paddingRight: mm(L.zipPaddingRight), textIndent: 0, letterSpacing: 0, fontSize: pt(L.addrPt) }}>{zipOf(r)}</span>{r.address}
                 </div>
                 <div className="text-center whitespace-nowrap" style={{ marginTop: pt(L.nameMarginTopPt), fontSize: pt(L.namePt), lineHeight: L.nameLineHeight }}>{printName(r.name)}</div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       ))}
