@@ -288,7 +288,35 @@ describe('帖子標籤的版面', () => {
     expect(addr.style.minHeight).toBe('')
     expect(addr.textContent).toMatch(/^100臺北市中正區某路\d+號$/)
     expect(addr.style.paddingLeft).toBe('19.1mm')
+    expect(addr.style.fontSize).toBe('15pt')
+    expect(addr.style.letterSpacing).toBe('-2pt')
+    expect(addr.className).toContain('whitespace-nowrap')
+    expect(addr.querySelector('span')!.style.fontSize).toBe('15pt')
     expect(name.textContent).toMatch(/^收件人\d+$/)
     expect(name.style.marginTop).toBe('10pt')
+  })
+})
+
+describe('帖子標籤的長地址', () => {
+  it('放不下一行的地址縮字（字距照比例），郵遞區號不縮；12pt 還放不下才換行', async () => {
+    list.mockResolvedValue([
+      { ...recipient(1), address: '臺北市中正區中華路2段313巷1之18號' },
+      { ...recipient(2), address: '臺北市中正區汀洲路1段140巷58號2樓之1' },
+      { ...recipient(3), address: '臺北市信義區永春里忠孝東路五段790巷62弄6號4樓之1再加上很多很多很多字' },
+    ])
+    await renderAt('/print/labels')
+    const addrs = [...container.querySelectorAll<HTMLElement>('[data-address-pt]')]
+    const byText = (t: string) => addrs.find((a) => a.textContent!.includes(t))!
+    expect(byText('313巷').dataset.addressPt).toBe('15')
+    const long = byText('汀洲路')
+    const pt = Number(long.dataset.addressPt)
+    expect(pt).toBeLessThan(15)
+    expect(pt).toBeGreaterThanOrEqual(12)
+    expect(long.style.letterSpacing).toBe(`${-2 * pt / 15}pt`)
+    expect(long.className).toContain('whitespace-nowrap')
+    expect(long.querySelector('span')!.style.fontSize).toBe('15pt')
+    const longest = byText('很多很多')
+    expect(longest.dataset.addressPt).toBe('12')
+    expect(longest.className).not.toContain('whitespace-nowrap')
   })
 })

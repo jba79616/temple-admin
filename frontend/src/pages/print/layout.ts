@@ -30,8 +30,13 @@ export const LABELS = {
    * 文楷的字框上面比墨跡高、下面比較貼，照字框置中時墨跡會偏上約 0.6mm，所以上面多留 1.2mm，墨跡的上下留白才一樣。
    */
   cellPaddingTop: 1.2, cellPaddingRight: 5.4,
-  /** 第一行郵遞區號接地址 15pt、字距 -1pt；地址折行時懸掛縮排對齊在郵遞區號後 */
-  addrPt: 15, addrLetterSpacingPt: -1, addrLineHeight: 1.25, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
+  /**
+   * 郵遞區號 15pt 接地址 15pt、字距 -2pt（跟舊 Word 的中文字距一樣，每字約 13pt 寬）。
+   * 地址一行放不下就以 0.5pt 為單位縮小（字距照比例），最小 12pt；12pt 還放不下才換行，懸掛縮排對齊在郵遞區號後。
+   * 郵遞區號不跟著縮。addrFitSlack 是量字寬時扣掉的格子邊框與保險。
+   */
+  addrPt: 15, addrLetterSpacingPt: -2, addrLineHeight: 1.25, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
+  addrMinPt: 12, addrFitStep: 0.5, addrFitSlack: 0.6,
   /** 空一行後姓名 22pt 置中 */
   nameMarginTopPt: 10, namePt: 22, nameLineHeight: 1.3,
 } as const
