@@ -18,6 +18,13 @@ const BLANK = '　　'
 /** 「信士 ○○ 等生居塵世」中間的空檔：11.4 到 18.6 字，15pt 只放得下 6 個字，長名縮字。 */
 const NAME_SLOT = 7.2
 const NAME_PT = 15
+/**
+ * 「南無本師釋迦牟尼文佛」下方、「信士八卦制星移運轉運行」上方再印一次姓名（照廟方貼出的文疏，比本文小一點的粗體）。
+ * 空檔從 10.6 到 17.1 字（文佛之後、信士之前各留半字以上），12pt 放得下 7 個字，長名縮字。
+ */
+const BUDDHA_NAME_FROM = 10.6
+const BUDDHA_NAME_SLOT = 6.5
+const BUDDHA_NAME_PT = 12
 /** 落款廟名與廟址從欄頂排到 33 字，留一字空檔接「全體主任委員敬上」；太長就縮字。 */
 const SIGNATURE_SLOT = 33
 const BODY_PT = WENSHU.bodyPt
@@ -25,9 +32,12 @@ const BODY_PT = WENSHU.bodyPt
 const u = (depth: number) => `calc(var(--u) * ${depth})`
 
 /** 直書一欄裡的一段字：從欄頂往下 depth 個字的位置開始。 */
-function At({ depth, className, style, children }: { depth: number; className?: string; style?: CSSProperties; children: ReactNode }) {
-  return <span className={cn('absolute right-0 whitespace-nowrap', className)} style={{ top: u(depth), ...style }}>{children}</span>
+function At({ depth, className, style, children, ...rest }: { depth: number; className?: string; style?: CSSProperties; children: ReactNode } & DataAttributes) {
+  return <span {...rest} className={cn('absolute right-0 whitespace-nowrap', className)} style={{ top: u(depth), ...style }}>{children}</span>
 }
+
+/** 給測試量位置用的 data-* 標記 */
+type DataAttributes = { [key: `data-${string}`]: string }
 
 /** 字的結尾對齊在欄頂往下 depth 個字的位置（例如出生年月日接在固定的「年」「月」之前）。 */
 function EndAt({ depth, children }: { depth: number; children: ReactNode }) {
@@ -93,6 +103,7 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
   const birth = birthTextOf(person)
   const name = printName(person.name)
   const namePt = fitPt(name, NAME_SLOT, NAME_PT)
+  const buddhaNamePt = fitPt(name, BUDDHA_NAME_SLOT, BUDDHA_NAME_PT)
   const templeAddress = verticalAddress(temple.address)
   const signatureGap = temple.name && templeAddress ? '　' : ''
   const signaturePt = fitPt(temple.name + signatureGap + templeAddress, SIGNATURE_SLOT, BODY_PT)
@@ -111,7 +122,12 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       <BirthCells birth={birth} baguaName={person.baguaName} />
       <Col><At depth={0}>地方人民奉佛植福延禧誦經消災厄</At></Col>
       <Col><At depth={18.9}>虔誠焚香禮拜</At><EndAt depth={33}>{birth.year}</EndAt><At depth={33}>年</At></Col>
-      <Col><At depth={0}>南無本師釋迦牟尼文佛</At><At depth={17.7}><b>{believer}</b>八卦制星移運轉運行</At></Col>
+      <Col>
+        <At depth={0}>南無本師釋迦牟尼文佛</At>
+        <At depth={BUDDHA_NAME_FROM} className="text-center font-bold" data-buddha-name=""
+          style={{ fontSize: `${buddhaNamePt}pt`, height: u(BUDDHA_NAME_SLOT) }}>{name}</At>
+        <At depth={17.7} data-believer-line=""><b>{believer}</b>八卦制星移運轉運行</At>
+      </Col>
       <Col><At depth={0}>南無消災延壽藥師如來</At><EndAt depth={33}>{birth.month}</EndAt><At depth={33}>月</At></Col>
       <Col><At depth={0}>南無極樂世界無量壽佛</At></Col>
       <Col><At depth={0}>南無無極老祖　祖太　南北斗星君</At><EndAt depth={33}>{birth.day}</EndAt><At depth={33}>日</At></Col>

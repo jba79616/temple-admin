@@ -31,6 +31,29 @@ describe('Sheet', () => {
     expect(pt * 6).toBeLessThanOrEqual(4.2 * 13 * 0.9 + 0.001)
   })
 
+  it('prints the name again under 南無本師釋迦牟尼文佛, right before the 信士 line, in bold a little smaller than the body', () => {
+    const text = sheetText(person)
+    expect(text).toContain('南無本師釋迦牟尼文佛林戶長信士八卦制星移運轉運行')
+    const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={date} />)
+    const name = markup.match(/<span data-buddha-name=""[^>]*>/)?.[0] ?? ''
+    expect(name).toContain('font-bold')
+    expect(name).toContain('font-size:12pt')
+    expect(sheetText({ ...person, name: '王明', gender: 'F' })).toContain('文佛王　明信女八卦')
+  })
+
+  it.each([['歐陽美玲', 12], ['張簡阿嬌好', 12], ['潮震瑞好股份有限公司', (6.5 * 13) / 10]])(
+    'fits the name %s under 文佛 between depth 10.6 and 17.1, shrinking long names',
+    (name, pt) => {
+      const markup = renderToStaticMarkup(<Sheet person={{ ...person, name }} temple={temple} ritual={date} petition={date} />)
+      const span = markup.match(/<span data-buddha-name=""[^>]*style="([^"]*)"/)?.[1] ?? ''
+      const size = Number(span.match(/font-size:([\d.]+)pt/)?.[1])
+      expect(size).toBeCloseTo(pt as number, 5)
+      expect(size * Array.from(name as string).length).toBeLessThanOrEqual(6.5 * 13 + 0.001)
+      expect(span).toContain('top:calc(var(--u) * 10.6)')
+      expect(span).toContain('height:calc(var(--u) * 6.5)')
+    },
+  )
+
   it('prints only 信士 for a man and only 信女 for a woman', () => {
     const man = sheetText(person)
     expect(man).toContain('植福延生信士林戶長流庚')

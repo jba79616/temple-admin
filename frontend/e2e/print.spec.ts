@@ -167,6 +167,28 @@ test('制星補運文疏: one sheet per bagua lamp with its name in red, one bel
   const ritualYear = man!.match(/今涓 (\S+) 年/)![1]
   expect(man).toContain(`天運${ritualYear}年`)
   await expect(tab.locator('[data-print-notice]')).toHaveCount(0)
+  // 文佛下方的姓名（「文疏」加 13 位數字，15 個字）縮字後夾在「文佛」與「信士…」之間，不壓字、不出紙
+  for (let i = 0; i < 4; i++) {
+    const gap = await sheets.nth(i).evaluate((sheet) => {
+      const textBox = (el: Element) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect()
+      }
+      const name = sheet.querySelector('[data-buddha-name]')!
+      const buddha = name.previousElementSibling!
+      const believer = sheet.querySelector('[data-believer-line]')!
+      const n = textBox(name), sheetBox = sheet.getBoundingClientRect()
+      return {
+        afterBuddha: n.top - textBox(buddha).bottom, beforeBelieverLine: textBox(believer).top - n.bottom,
+        inside: n.left >= sheetBox.left && n.right <= sheetBox.right && n.bottom <= sheetBox.bottom, text: name.textContent,
+      }
+    })
+    expect(gap.text).toMatch(/^文疏\d+(妻)?$/)
+    expect(gap.afterBuddha).toBeGreaterThan(0)
+    expect(gap.beforeBelieverLine).toBeGreaterThan(0)
+    expect(gap.inside).toBe(true)
+  }
   const download = tab.waitForEvent('download')
   await tab.getByRole('button', { name: '下載 PDF' }).click()
   expect((await download).suggestedFilename()).toBe(`制星補運文疏 第 ${householdNumber} 戶.pdf`)
