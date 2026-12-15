@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login } from './helpers'
+import { createHousehold, login } from './helpers'
 
 test.beforeEach(async ({ page }) => { await login(page) })
 
@@ -114,4 +114,60 @@ test('八卦小卡: one card per bagua on A4 sheets of 18, and the server PDF do
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: '下載 PDF' }).click()
   expect((await download).suggestedFilename()).toBe('八卦小卡 第 636 戶 民國115年.pdf')
+})
+
+test('制星補運文疏: one sheet per bagua lamp with its name in red, one believer title by gender, and dates in Chinese numerals', async ({ page, context }) => {
+  const year = 2027
+  const { id, householdNumber } = await createHousehold(page, `文疏${Date.now()}`)
+  await page.evaluate(async ({ id, year }) => {
+    const types: { id: number; name: string }[] = await (await fetch('/api/light-types')).json()
+    const type = (name: string) => types.find((t) => t.name === name)!.id
+    const members: { id: number; gender: string }[] = (await (await fetch(`/api/households/${id}?year=${year}`)).json()).members
+    const man = members.find((m) => m.gender === 'M')!.id
+    const woman = members.find((m) => m.gender === 'F')!.id
+    const items = [[woman, '制劍鋒'], [woman, '補財庫'], [woman, '剪刀板鐵掃帚'], [man, '制太陰'], [man, '光明燈']]
+      .map(([memberId, name]) => ({ memberId, lightTypeId: type(name as string), action: 'ADD' }))
+    const res = await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, householdId: id, items }) })
+    if (!res.ok) throw new Error(await res.text())
+  }, { id, year })
+
+  await page.goto('/print')
+  await page.locator('#wenshu-scope').click()
+  await page.getByRole('option', { name: '輸入戶號印單戶' }).click()
+  await page.locator('#wenshu-household').fill(String(householdNumber))
+  await expect(page.getByText(`第 ${householdNumber} 戶，戶長`)).toBeVisible()
+  await page.getByLabel('今涓月').fill('12')
+  await page.getByLabel('今涓日').fill('7')
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: '印文疏' }).click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toContain(`/print/wenshu?householdId=${id}&year=${year}`)
+
+  const sheets = tab.locator('.wenshu-sheet')
+  await expect(sheets).toHaveCount(4)
+  await expect(tab.locator('[data-print-toolbar]')).toContainText('4 張')
+  expect(await tab.locator('[data-bagua]').allTextContents()).toEqual(['制太陰', '補財庫', '制劍鋒', '剪刀板鐵掃帚'])
+  await expect(tab.locator('[data-bagua]').first()).toHaveCSS('color', 'rgb(208, 18, 27)')
+  // 斗名最長六個字也放得進格子
+  const cell = (await tab.locator('[data-bagua]').last().boundingBox())!
+  const text = await tab.locator('[data-bagua]').last().evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return range.getBoundingClientRect().height
+  })
+  expect(text).toBeLessThanOrEqual(cell.height)
+  for (let i = 1; i < 4; i++) {
+    const woman = await sheets.nth(i).textContent()
+    expect(woman).toContain('信女八卦制星移運轉運行')
+    expect(woman).not.toContain('信士')
+  }
+  const man = await sheets.first().textContent()
+  expect(man).toContain('信士八卦制星移運轉運行')
+  expect(man).not.toContain('信女')
+  expect(man).toMatch(/今涓 \S+ 年 十二 月 初七 日/)
+  const ritualYear = man!.match(/今涓 (\S+) 年/)![1]
+  expect(man).toContain(`天運${ritualYear}年`)
+  await expect(tab.locator('[data-print-notice]')).toHaveCount(0)
+  const download = tab.waitForEvent('download')
+  await tab.getByRole('button', { name: '下載 PDF' }).click()
+  expect((await download).suggestedFilename()).toBe(`制星補運文疏 第 ${householdNumber} 戶.pdf`)
 })

@@ -1,8 +1,7 @@
-import type { WenshuPerson } from '../api/types'
-import { BRANCHES, ganzhiOfYear, isValidGanzhi } from './roc'
+import type { WenshuSheet } from '../api/types'
+import { ganzhiOfYear } from './roc'
 
 const DIGITS = '〇一二三四五六七八九'
-const ZODIAC = '鼠牛虎兔龍蛇馬羊猴雞狗豬'
 /** 系統的生庚空值一律印「吉」，與戶頁、疏文名單一致。 */
 const UNKNOWN = '吉'
 
@@ -28,17 +27,14 @@ export interface BirthText {
   month: string
   day: string
   hour: string
-  zodiac: string
 }
 
-export function birthTextOf(p: Pick<WenshuPerson, 'ganzhi' | 'leap' | 'month' | 'day' | 'hour'>): BirthText {
-  const branch = p.ganzhi && isValidGanzhi(p.ganzhi) ? BRANCHES.indexOf(p.ganzhi[1]) : -1
+export function birthTextOf(p: Pick<WenshuSheet, 'ganzhi' | 'leap' | 'month' | 'day' | 'hour'>): BirthText {
   return {
     year: p.ganzhi ?? UNKNOWN,
     month: p.month ? lunarMonthText(p.month, p.leap) : UNKNOWN,
     day: p.day ? lunarDayText(p.day) : UNKNOWN,
     hour: p.hour ?? UNKNOWN,
-    zodiac: branch < 0 ? '' : ZODIAC[branch],
   }
 }
 
@@ -80,6 +76,27 @@ export function lunarDateOf(date: Date): LunarDate {
 }
 
 export type WenshuDates = { ritual: LunarDate; petition: LunarDate }
+
+/** 「12」「１２」這種只有數字的欄位才換；中間夾字（閏5、廿3）照打的印。 */
+function wholeNumber(text: string): number | null {
+  const ascii = text.trim().normalize('NFKC')
+  return /^[0-9]+$/.test(ascii) ? Number(ascii) : null
+}
+
+/**
+ * 直書疏文的今涓、天運一律印國字：欄位可以打數字，印的時候月換成「十二」「正」、日換成「初七」「廿三」；
+ * 年打數字（115 或 2026）當民國或西元年換成干支。超出範圍或夾雜文字的照打的印，讓人看得出來要改。
+ */
+export function wenshuDateText(date: LunarDate): LunarDate {
+  const year = wholeNumber(date.year)
+  const month = wholeNumber(date.month)
+  const day = wholeNumber(date.day)
+  return {
+    year: year && year > 0 ? ganzhiOfYear(year < 1000 ? year + 1911 : year) : date.year,
+    month: month && month <= 12 ? lunarMonthText(month) : date.month,
+    day: day && day <= 30 ? lunarDayText(day) : date.day,
+  }
+}
 
 export const DATE_PARTS = ['year', 'month', 'day'] as const
 

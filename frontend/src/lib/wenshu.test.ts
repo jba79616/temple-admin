@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { believerOf, birthTextOf, chineseNumber, lunarDateOf, lunarDayText, lunarMonthText, verticalAddress } from './wenshu'
+import { believerOf, birthTextOf, chineseNumber, lunarDateOf, lunarDayText, lunarMonthText, verticalAddress, wenshuDateText } from './wenshu'
 
 describe('chinese numerals', () => {
   it('writes numbers up to ninety-nine', () => {
@@ -15,18 +15,32 @@ describe('chinese numerals', () => {
 })
 
 describe('birthTextOf', () => {
-  it('turns stored birth fields into printed text with the zodiac', () => {
+  it('turns stored birth fields into printed text', () => {
     expect(birthTextOf({ ganzhi: '壬辰', leap: false, month: 12, day: 9, hour: '子' }))
-      .toEqual({ year: '壬辰', month: '十二', day: '初九', hour: '子', zodiac: '龍' })
+      .toEqual({ year: '壬辰', month: '十二', day: '初九', hour: '子' })
   })
 
-  it('prints 吉 for unknown parts and leaves the zodiac blank without a year', () => {
+  it('prints 吉 for unknown parts', () => {
     expect(birthTextOf({ ganzhi: null, leap: true, month: 4, day: null, hour: null }))
-      .toEqual({ year: '吉', month: '閏四', day: '吉', hour: '吉', zodiac: '' })
+      .toEqual({ year: '吉', month: '閏四', day: '吉', hour: '吉' })
+  })
+})
+
+describe('wenshuDateText', () => {
+  it('prints typed digits as Chinese numerals the way the lunar date is written', () => {
+    expect(wenshuDateText({ year: '乙巳', month: '12', day: '7' })).toEqual({ year: '乙巳', month: '十二', day: '初七' })
+    expect(wenshuDateText({ year: '丙午', month: '１', day: '23' })).toEqual({ year: '丙午', month: '正', day: '廿三' })
+    expect(wenshuDateText({ year: '丙午', month: '十二', day: '' })).toEqual({ year: '丙午', month: '十二', day: '' })
   })
 
-  it('leaves the zodiac blank when the stored ganzhi is not a real stem-branch pair', () => {
-    expect(birthTextOf({ ganzhi: '甲丑', leap: false, month: 1, day: 1, hour: null }).zodiac).toBe('')
+  it('turns a typed ROC or western year into its stem-branch year', () => {
+    expect(wenshuDateText({ year: '114', month: '', day: '' }).year).toBe('乙巳')
+    expect(wenshuDateText({ year: '2026', month: '', day: '' }).year).toBe('丙午')
+  })
+
+  it('leaves out-of-range numbers and mixed text as typed so the mistake shows', () => {
+    expect(wenshuDateText({ year: '0', month: '13', day: '31' })).toEqual({ year: '0', month: '13', day: '31' })
+    expect(wenshuDateText({ year: '丙午', month: '閏5', day: '廿3' })).toEqual({ year: '丙午', month: '閏5', day: '廿3' })
   })
 })
 

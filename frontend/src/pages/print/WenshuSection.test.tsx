@@ -23,10 +23,10 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const batch = (fromNumber: number, toNumber: number, households: number, people: number): WenshuBatch => ({ fromNumber, toNumber, households, people })
-const ALL_BATCHES = [batch(1, 215, 200, 1150), batch(216, 430, 200, 1180), batch(431, 512, 75, 410)]
+const batch = (fromNumber: number, toNumber: number, households: number, sheets: number): WenshuBatch => ({ fromNumber, toNumber, households, sheets })
+const BATCHES_2027 = [batch(1, 215, 200, 1150), batch(216, 430, 200, 1180), batch(431, 512, 75, 410)]
 const YEARS = [2027, 2026]
-const SCOPE_TEXT: Record<string, string> = { ALL: '全部的戶', LIT: '該年有安光明／文昌／太歲的戶', BAGUA: '該年有安斗的戶', HOUSEHOLD: '輸入戶號印單戶' }
+const SCOPE_TEXT: Record<string, string> = { BAGUA: '該年有安斗的戶', HOUSEHOLD: '輸入戶號印單戶' }
 const YEAR_TEXT: Record<string, string> = { 2027: '民國 116 年 丁未', 2026: '民國 115 年 丙午' }
 
 let container: HTMLDivElement
@@ -38,7 +38,7 @@ beforeEach(() => {
   document.body.appendChild(container)
   root = createRoot(container)
   open = vi.fn()
-  wenshuBatches.mockImplementation((scope: string) => Promise.resolve(scope === 'ALL' ? ALL_BATCHES : [batch(3, 980, 196, 1150)]))
+  wenshuBatches.mockImplementation((_scope: string, year: number) => Promise.resolve(year === 2027 ? BATCHES_2027 : [batch(3, 980, 196, 870)]))
 })
 
 afterEach(() => {
@@ -93,12 +93,14 @@ function openedQuery() {
 }
 
 describe('WenshuSection', () => {
-  it('defaults to the lantern year, its ganzhi and the prayer month, and carries the dates into the page URL', async () => {
+  it('dates 天運 in the same lunar year as 今涓 (today), not the lantern year, and carries the dates into the page URL', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 15, 10, 0), toFake: ['Date'] })
     await render()
 
     expect(field<HTMLElement>('年度').textContent).toBe(YEAR_TEXT[2027])
     expect(wenshuBatches).toHaveBeenCalledWith('BAGUA', 2027)
-    expect(input('天運年').value).toBe('丁未')
+    expect(input('今涓年').value).toBe('丙午')
+    expect(input('天運年').value).toBe('丙午')
     expect(input('天運月').value).toBe('十')
     await type(input('天運日'), '初八')
     await act(async () => printButton().click())
@@ -106,17 +108,22 @@ describe('WenshuSection', () => {
     const query = openedQuery()
     const today = lunarDateOf(new Date())
     expect(Object.fromEntries(query)).toEqual({
-      scope: 'BAGUA', year: '2027', from: '3', to: '980',
-      ritualYear: today.year, ritualMonth: today.month, ritualDay: today.day,
-      petitionYear: '丁未', petitionMonth: '十', petitionDay: '初八',
+      scope: 'BAGUA', year: '2027', from: '1', to: '215',
+      ritualYear: '丙午', ritualMonth: today.month, ritualDay: today.day,
+      petitionYear: '丙午', petitionMonth: '十', petitionDay: '初八',
     })
   })
 
-  it('splits all households into batches labeled by household number and prints only the chosen one', async () => {
+  it('offers only the bagua households or one household, since every sheet is one bagua lamp', async () => {
     await render()
-    await choose(field('範圍'), 'ALL')
 
-    expect(wenshuBatches).toHaveBeenLastCalledWith('ALL', 2027)
+    expect(await selectOptions(field<HTMLElement>('範圍'))).toEqual(['該年有安斗的戶', '輸入戶號印單戶'])
+  })
+
+  it('splits the bagua households into batches labeled by household number and prints only the chosen one', async () => {
+    await render()
+
+    expect(wenshuBatches).toHaveBeenLastCalledWith('BAGUA', 2027)
     const batchSelect = field<HTMLElement>('批次')
     expect(await selectOptions(batchSelect)).toEqual([
       '第 1–215 戶（200 戶、1150 張）', '第 216–430 戶（200 戶、1180 張）', '第 431–512 戶（75 戶、410 張）',
@@ -154,7 +161,7 @@ describe('WenshuSection', () => {
     const query = openedQuery()
     expect(query.get('householdId')).toBe('34')
     expect(query.get('year')).toBe('2026')
-    expect(query.get('petitionYear')).toBe('丙午')
+    expect(query.get('petitionYear')).toBe(query.get('ritualYear'))
     expect(query.has('scope')).toBe(false)
 
     await type(field('戶號'), '99')
@@ -209,13 +216,12 @@ describe('WenshuSection', () => {
     expect(openedQuery().get('householdId')).toBe('35')
   })
 
-  it('ignores the batches of a scope that was already changed', async () => {
+  it('ignores the batches of a year that was already changed', async () => {
     const late = deferred<WenshuBatch[]>()
-    wenshuBatches.mockImplementation((scope: string) => scope === 'ALL' ? late.promise : Promise.resolve([batch(5, 90, 40, 120)]))
+    wenshuBatches.mockImplementation((_scope: string, year: number) => year === 2027 ? late.promise : Promise.resolve([batch(5, 90, 40, 120)]))
     await render()
-    await choose(field('範圍'), 'ALL')
-    await choose(field('範圍'), 'LIT')
-    await act(async () => late.resolve(ALL_BATCHES))
+    await choose(field('年度'), '2026')
+    await act(async () => late.resolve(BATCHES_2027))
 
     expect(await selectOptions(field<HTMLElement>('批次'))).toEqual(['第 5–90 戶（40 戶、120 張）'])
   })
@@ -247,26 +253,30 @@ describe('WenshuSection', () => {
     expect(input('今涓日').value).toBe(today.day)
   })
 
-  it('follows the lantern year once the config loads and drops a 天運 year typed before it', async () => {
+  it('follows the lantern year once the config loads', async () => {
     config.currentYear = 2026
     await render()
-    await type(input('天運年'), '戊申')
     config.currentYear = 2027
     await render()
 
     expect(field<HTMLElement>('年度').textContent).toBe(YEAR_TEXT[2027])
-    expect(input('天運年').value).toBe('丁未')
     expect(wenshuBatches).toHaveBeenLastCalledWith('BAGUA', 2027)
   })
 
-  it('resets an edited 天運 year to the new year\'s ganzhi but keeps the other edited dates', async () => {
+  it('moves the default 天運 year with an edited 今涓 year and leaves both alone when the lantern year changes', async () => {
     await render()
-    await type(input('天運年'), '戊申')
+    await type(input('今涓年'), '乙巳')
+    expect(input('天運年').value).toBe('乙巳')
+
     await type(input('今涓日'), '十五')
     await choose(field('年度'), '2026')
-
-    expect(input('天運年').value).toBe('丙午')
+    expect(input('今涓年').value).toBe('乙巳')
+    expect(input('天運年').value).toBe('乙巳')
     expect(input('今涓日').value).toBe('十五')
+
+    await type(input('天運年'), '丙午')
+    await act(async () => printButton().click())
+    expect(openedQuery().get('petitionYear')).toBe('丙午')
   })
 
   it('waits while the server is converting a PDF', async () => {

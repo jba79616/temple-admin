@@ -3,6 +3,7 @@ package tw.temple.admin.print;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -16,8 +17,13 @@ import tw.temple.admin.household.Household;
 import tw.temple.admin.household.HouseholdDtos.HouseholdInput;
 import tw.temple.admin.household.HouseholdDtos.MemberInput;
 import tw.temple.admin.household.HouseholdService;
+import tw.temple.admin.household.HouseholdDtos.MemberView;
+import tw.temple.admin.household.Member;
+import tw.temple.admin.household.MemberRepository;
 import tw.temple.admin.light.LightCategory;
 import tw.temple.admin.light.LightTypeRepository;
+import tw.temple.admin.order.AnnualLightRecord;
+import tw.temple.admin.order.AnnualLightRecordRepository;
 import tw.temple.admin.order.ItemAction;
 import tw.temple.admin.order.LightOrder;
 import tw.temple.admin.order.OrderDtos.CreateCorrectionRequest;
@@ -37,7 +43,7 @@ import tw.temple.admin.print.PrintService.NameList;
 import tw.temple.admin.print.PrintService.PrintedCard;
 import tw.temple.admin.print.PrintService.Wenshu;
 import tw.temple.admin.print.PrintService.WenshuBatch;
-import tw.temple.admin.print.PrintService.WenshuPerson;
+import tw.temple.admin.print.PrintService.WenshuSheet;
 import tw.temple.admin.systemconfig.ConfigService;
 import tw.temple.admin.user.User;
 import tw.temple.admin.user.UserRepository;
@@ -52,6 +58,8 @@ class PrintServiceTest {
     @Autowired LightTypeRepository lightTypes;
     @Autowired UserRepository users;
     @Autowired ConfigService config;
+    @Autowired AnnualLightRecordRepository annualRecords;
+    @Autowired MemberRepository memberRepository;
 
     private static MemberInput member(String name, String ganzhi, Integer month, boolean leap, Integer day, String hour) {
         return new MemberInput(name, "M", null, null, null, null, ganzhi, month, leap, day, hour, null);
@@ -453,19 +461,30 @@ class PrintServiceTest {
     }
 
     @Test
-    void wenshuPrintsEveryActiveMemberOfAHouseholdWithTheHeadFirst() {
+    void wenshuPrintsOneSheetPerBaguaLampOfAHousehold() {
         User admin = users.findByUsername("admin").orElseThrow();
         Household h = households.create(new HouseholdInput("雲林縣", "元長鄉", "內寮村好收路5-6號", null, null, null,
             member("林戶長", "壬辰", 12, false, 9, "子")), admin);
         households.addMember(h.getId(), new MemberInput("林女兒", "F", "臺北市", "大安區", "復興南路一段1號", null, "乙亥", 6, true, 30,
             null, null), admin);
+        households.addMember(h.getId(), member("林沒安斗", null, null, false, null, null), admin);
         households.addMember(h.getId(), member("林已刪", null, null, false, null, null), admin);
         var views = households.detail(h.getId(), null).members();
-        Long daughterId = views.stream().filter(m -> m.name().equals("林女兒")).findFirst().orElseThrow().id();
-        Long goneId = views.stream().filter(m -> m.name().equals("林已刪")).findFirst().orElseThrow().id();
+        Long headId = idOf(views, "林戶長");
+        Long daughterId = idOf(views, "林女兒");
+        Long goneId = idOf(views, "林已刪");
+        var jianfeng = lightTypes.findByName("制劍鋒").orElseThrow();
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        var taiyin = lightTypes.findByName("制太陰").orElseThrow();
+        var guangming = lightTypes.findByName("光明燈").orElseThrow();
+        orders.createCounter(new CreateOrderRequest(2026, h.getId(), null, null, null,
+            List.of(new ItemInput(daughterId, taiyin.getId(), ItemAction.ADD, null, null),
+                new ItemInput(daughterId, caiku.getId(), ItemAction.ADD, null, null),
+                new ItemInput(daughterId, jianfeng.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, jianfeng.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(goneId, caiku.getId(), ItemAction.ADD, null, null))), admin);
         households.deleteMember(goneId, "重複建檔", null, admin);
-        households.updateMember(daughterId, new MemberInput("林女兒", "F", "臺北市", "大安區", "復興南路一段1號", null, "乙亥", 6, true, 30,
-            null, 0), admin);
 
         String lanternYear = config.get(ConfigService.CURRENT_YEAR);
         config.update(ConfigService.CURRENT_YEAR, "2026", admin);
@@ -481,31 +500,36 @@ class PrintServiceTest {
         assertThat(all.prayerMonth()).isEqualTo(config.get(ConfigService.PRAYER_MONTH));
         assertThat(all.templeName()).isEqualTo(config.get(ConfigService.TEMPLE_NAME));
         assertThat(all.templeAddress()).isEqualTo(config.get(ConfigService.TEMPLE_ADDRESS));
-        assertThat(all.people()).extracting(WenshuPerson::name).containsExactly("林戶長", "林女兒");
-        WenshuPerson head = all.people().get(0);
+        assertThat(all.sheets()).as("一盞八卦斗一張，照成員順序再照斗型順序；光明燈、沒安斗的人、已刪除成員都不印")
+            .extracting(s -> s.name() + "/" + s.baguaName())
+            .containsExactly("林戶長/制劍鋒", "林女兒/補財庫", "林女兒/制劍鋒", "林女兒/制太陰");
+        assertThat(all.sheets()).extracting(WenshuSheet::recordId).doesNotHaveDuplicates();
+        WenshuSheet head = all.sheets().get(0);
+        assertThat(head.memberId()).isEqualTo(headId);
+        assertThat(head.gender()).isEqualTo("M");
         assertThat(head.cityDistrict()).isEqualTo("雲林縣元長鄉");
         assertThat(head.address()).isEqualTo("內寮村好收路5-6號");
         assertThat(head.ganzhi()).isEqualTo("壬辰");
         assertThat(head.month()).isEqualTo((short) 12);
         assertThat(head.day()).isEqualTo((short) 9);
         assertThat(head.hour()).isEqualTo("子");
-        WenshuPerson daughter = all.people().get(1);
+        WenshuSheet daughter = all.sheets().get(1);
         assertThat(daughter.memberId()).isEqualTo(daughterId);
         assertThat(daughter.gender()).isEqualTo("F");
         assertThat(daughter.cityDistrict()).isEqualTo("臺北市大安區");
         assertThat(daughter.leap()).isTrue();
         assertThat(daughter.hour()).isNull();
+        assertThat(all.sheets()).extracting(WenshuSheet::householdNumber).containsOnly(h.getHouseholdNumber());
 
-        assertThat(all.people()).extracting(WenshuPerson::householdNumber).containsOnly(h.getHouseholdNumber());
-
-        Wenshu chosenYear = print.wenshu(h.getId(), 2027);
-        assertThat(chosenYear.year()).isEqualTo(2027);
-        assertThat(chosenYear.ganzhiYear()).as("天運預設干支跟著選的年度").isEqualTo("丁未");
+        Wenshu otherYear = print.wenshu(h.getId(), 2027);
+        assertThat(otherYear.year()).isEqualTo(2027);
+        assertThat(otherYear.ganzhiYear()).isEqualTo("丁未");
+        assertThat(otherYear.sheets()).as("別年沒安斗就沒有文疏").isEmpty();
         assertThatThrownBy(() -> print.wenshu(-1L, null)).isInstanceOf(ApiException.class).hasMessageContaining("找不到戶");
     }
 
     @Test
-    void wenshuByScopePrintsWholeHouseholdsChosenByTheYearsLights() {
+    void wenshuByScopePrintsEveryBaguaLampOfTheYearAndLegacyLampsWithoutAName() {
         User admin = users.findByUsername("admin").orElseThrow();
         int year = config.currentYear();
         Household bagua = households.create(new HouseholdInput(null, null, null, null, null, null,
@@ -513,71 +537,83 @@ class PrintServiceTest {
         households.addMember(bagua.getId(), member("郭沒安", null, null, false, null, null), admin);
         Household lit = households.create(new HouseholdInput(null, null, null, null, null, null,
             member("黃光明", null, null, false, null, null)), admin);
-        Household dark = households.create(new HouseholdInput(null, null, null, null, null, null,
-            member("許沒點", null, null, false, null, null)), admin);
+        Household old = households.create(new HouseholdInput(null, null, null, null, null, null,
+            member("許舊斗", null, null, false, null, null)), admin);
         var guangming = lightTypes.findByName("光明燈").orElseThrow();
         var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        var legacy = lightTypes.findAll().stream().filter(t -> "bagua".equals(t.getLegacyCode())).findFirst().orElseThrow();
         Long baguaHeadId = households.detail(bagua.getId(), null).members().get(0).id();
         Long litHeadId = households.detail(lit.getId(), null).members().get(0).id();
+        Long oldHeadId = households.detail(old.getId(), null).members().get(0).id();
         orders.createCounter(new CreateOrderRequest(year, bagua.getId(), null, null, null,
             List.of(new ItemInput(baguaHeadId, caiku.getId(), ItemAction.ADD, null, null))), admin);
         orders.createCounter(new CreateOrderRequest(year, lit.getId(), null, null, null,
             List.of(new ItemInput(litHeadId, guangming.getId(), ItemAction.ADD, null, null))), admin);
+        // 舊系統匯入的斗放在沒人用的年度，免得沒有單據明細的紀錄混進別的測試的整年安燈卡
+        int legacyYear = 1990;
+        Member oldHead = memberRepository.findById(oldHeadId).orElseThrow();
+        annualRecords.save(new AnnualLightRecord(legacyYear, oldHead, legacy, old, 500, null));
 
-        Wenshu baguaOnly = print.wenshuByScope(FormScope.BAGUA, year, null, null);
-        assertThat(baguaOnly.householdNumber()).isNull();
-        assertThat(baguaOnly.year()).isEqualTo(year);
-        assertThat(baguaOnly.ganzhiYear()).isEqualTo(Ganzhi.ofYear(year));
-        assertThat(namesOf(baguaOnly)).as("安斗的戶整戶都印，沒安斗的成員也印").containsSubsequence("郭安斗", "郭沒安")
-            .doesNotContain("黃光明", "許沒點");
-        assertThat(baguaOnly.people()).filteredOn(p -> p.name().equals("郭沒安")).singleElement()
-            .satisfies(p -> assertThat(p.householdNumber()).isEqualTo(bagua.getHouseholdNumber()));
+        Wenshu all = print.wenshuByScope(FormScope.BAGUA, year, null, null);
+        assertThat(all.householdNumber()).isNull();
+        assertThat(all.year()).isEqualTo(year);
+        assertThat(all.ganzhiYear()).isEqualTo(Ganzhi.ofYear(year));
+        assertThat(namesOf(all)).as("只印安斗的那位，同戶沒安斗的不印").contains("郭安斗").doesNotContain("郭沒安", "黃光明", "許舊斗");
+        assertThat(all.sheets()).filteredOn(p -> p.name().equals("郭安斗")).singleElement()
+            .satisfies(p -> assertThat(p.baguaName()).isEqualTo("補財庫"));
+        assertThat(print.wenshuByScope(FormScope.BAGUA, legacyYear, null, null).sheets()).singleElement()
+            .satisfies(p -> assertThat(p.name()).isEqualTo("許舊斗"))
+            .satisfies(p -> assertThat(p.baguaName()).as("舊資料不知道分型，紅字留白手寫").isNull());
+        assertThat(print.wenshuBatches(FormScope.BAGUA, year).stream().mapToInt(WenshuBatch::sheets).sum()).as("批次和整批印同一個範圍")
+            .isEqualTo(all.sheets().size());
+        assertThat(namesOf(print.wenshuByScope(FormScope.BAGUA, year - 50, null, null))).doesNotContain("郭安斗");
+        assertThat(namesOf(print.wenshuByScope(FormScope.BAGUA, year, bagua.getHouseholdNumber(), lit.getHouseholdNumber())))
+            .as("戶號區間只縮小範圍").containsExactly("郭安斗");
 
-        assertThat(namesOf(print.wenshuByScope(FormScope.LIT, year, null, null))).as("有安光明文昌太歲的戶，只安八卦斗的戶不算")
-            .contains("黃光明").doesNotContain("郭安斗", "郭沒安", "許沒點");
-        assertThat(print.wenshuBatches(FormScope.LIT, year).stream().mapToInt(WenshuBatch::people).sum()).as("批次和整批印同一個範圍")
-            .isEqualTo(print.wenshuByScope(FormScope.LIT, year, null, null).people().size());
-        assertThat(namesOf(print.wenshuByScope(FormScope.ALL, year, null, null))).contains("郭安斗", "郭沒安", "黃光明", "許沒點");
-        assertThat(namesOf(print.wenshuByScope(FormScope.BAGUA, year - 5, null, null))).doesNotContain("郭安斗", "郭沒安");
-
-        assertThat(namesOf(print.wenshuByScope(FormScope.LIT, year, lit.getHouseholdNumber(), dark.getHouseholdNumber())))
-            .as("戶號區間只縮小範圍，區間內沒點燈的戶照樣不印").containsExactly("黃光明");
-        assertThat(namesOf(print.wenshuByScope(FormScope.ALL, year, null, bagua.getHouseholdNumber())))
-            .contains("郭安斗", "郭沒安").doesNotContain("黃光明", "許沒點");
+        for (FormScope scope : List.of(FormScope.LIT, FormScope.ALL)) {
+            assertThatThrownBy(() -> print.wenshuByScope(scope, year, null, null)).isInstanceOf(ApiException.class)
+                .hasMessageContaining("一盞八卦斗印一張");
+            assertThatThrownBy(() -> print.wenshuBatches(scope, year)).isInstanceOf(ApiException.class);
+        }
     }
 
     @Test
-    void wenshuSplitsTheChosenHouseholdsIntoBatchesByHouseholdNumber() {
+    void wenshuSplitsTheBaguaHouseholdsIntoBatchesByHouseholdNumber() {
         User admin = users.findByUsername("admin").orElseThrow();
         int year = config.currentYear();
-        Household first = households.create(new HouseholdInput(null, null, null, null, null, null,
-            member("批一戶長", null, null, false, null, null)), admin);
-        households.addMember(first.getId(), member("批一成員", null, null, false, null, null), admin);
-        Household second = households.create(new HouseholdInput(null, null, null, null, null, null,
-            member("批二戶長", null, null, false, null, null)), admin);
-        Household third = households.create(new HouseholdInput(null, null, null, null, null, null,
-            member("批三戶長", null, null, false, null, null)), admin);
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        var taiyin = lightTypes.findByName("制太陰").orElseThrow();
+        List<Household> made = new ArrayList<>();
+        for (String name : List.of("批一戶長", "批二戶長", "批三戶長")) {
+            Household h = households.create(new HouseholdInput(null, null, null, null, null, null,
+                member(name, null, null, false, null, null)), admin);
+            Long id = households.detail(h.getId(), null).members().get(0).id();
+            orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
+                List.of(new ItemInput(id, caiku.getId(), ItemAction.ADD, null, null),
+                    new ItemInput(id, taiyin.getId(), ItemAction.ADD, null, null))), admin);
+            made.add(h);
+        }
 
-        List<WenshuBatch> batches = print.wenshuBatches(FormScope.ALL, year, 2);
-        int everyHousehold = print.wenshuByScope(FormScope.ALL, year, null, null).people().stream()
-            .map(WenshuPerson::householdNumber).collect(Collectors.toSet()).size();
+        Wenshu all = print.wenshuByScope(FormScope.BAGUA, year, null, null);
+        int everyHousehold = all.sheets().stream().map(WenshuSheet::householdNumber).collect(Collectors.toSet()).size();
+        List<WenshuBatch> batches = print.wenshuBatches(FormScope.BAGUA, year, 2);
         assertThat(batches).hasSize((everyHousehold + 1) / 2);
         assertThat(batches.subList(0, batches.size() - 1)).extracting(WenshuBatch::households).containsOnly(2);
-        assertThat(batches.getLast().households()).isBetween(1, 2);
         assertThat(batches.stream().mapToInt(WenshuBatch::households).sum()).isEqualTo(everyHousehold);
-        assertThat(batches.stream().mapToInt(WenshuBatch::people).sum())
-            .isEqualTo(print.wenshuByScope(FormScope.ALL, year, null, null).people().size());
+        assertThat(batches.stream().mapToInt(WenshuBatch::sheets).sum()).as("張數是盞數").isEqualTo(all.sheets().size());
         for (int i = 1; i < batches.size(); i++) {
             assertThat(batches.get(i).fromNumber()).as("批次依戶號排、不重疊").isGreaterThan(batches.get(i - 1).toNumber());
         }
-        WenshuBatch last = batches.getLast();
-        assertThat(last.toNumber()).isEqualTo(third.getHouseholdNumber());
+        assertThat(batches.getLast().toNumber()).isEqualTo(made.get(2).getHouseholdNumber());
 
-        Wenshu firstTwo = print.wenshuByScope(FormScope.ALL, year, first.getHouseholdNumber(), second.getHouseholdNumber());
-        assertThat(namesOf(firstTwo)).containsExactly("批一戶長", "批一成員", "批二戶長");
-        assertThat(namesOf(print.wenshuByScope(FormScope.ALL, year, third.getHouseholdNumber(), null))).containsExactly("批三戶長");
+        Wenshu firstTwo = print.wenshuByScope(FormScope.BAGUA, year, made.get(0).getHouseholdNumber(), made.get(1).getHouseholdNumber());
+        assertThat(namesOf(firstTwo)).containsExactly("批一戶長", "批一戶長", "批二戶長", "批二戶長");
         assertThat(print.wenshuBatches(FormScope.BAGUA, year - 50)).isEmpty();
-        assertThatThrownBy(() -> print.wenshuBatches(FormScope.ALL, year, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> print.wenshuBatches(FormScope.BAGUA, year, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static Long idOf(List<MemberView> views, String name) {
+        return views.stream().filter(m -> m.name().equals(name)).findFirst().orElseThrow().id();
     }
 
     @Test
@@ -648,6 +684,6 @@ class PrintServiceTest {
     }
 
     private static List<String> namesOf(Wenshu wenshu) {
-        return wenshu.people().stream().map(WenshuPerson::name).toList();
+        return wenshu.sheets().stream().map(WenshuSheet::name).toList();
     }
 }

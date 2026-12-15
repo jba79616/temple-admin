@@ -1,20 +1,47 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { WenshuPerson } from '../../api/types'
+import type { WenshuSheet } from '../../api/types'
 import { Sheet } from './WenshuPrint'
 
-const person: WenshuPerson = {
-  memberId: 1, householdNumber: 3, name: '林戶長', gender: 'M', ganzhi: '壬辰', leap: false, month: 12, day: 9, hour: '子',
-  cityDistrict: '臺北市大安區', address: '復興南路一段120巷3號2樓',
+const person: WenshuSheet = {
+  recordId: 11, memberId: 1, householdNumber: 3, baguaName: '制劍鋒', name: '林戶長', gender: 'M', ganzhi: '壬辰', leap: false, month: 12,
+  day: 9, hour: '子', cityDistrict: '臺北市大安區', address: '復興南路一段120巷3號2樓',
 }
 const temple = { name: '無極聖殿', address: '雲林縣元長鄉內寮村好收路5-6號' }
 const date = { year: '丙午', month: '十', day: '十九' }
 
-function sheetText(p: WenshuPerson, t = temple) {
+function sheetText(p: WenshuSheet, t = temple) {
   return renderToStaticMarkup(<Sheet person={p} temple={t} ritual={date} petition={date} />).replace(/<[^>]+>/g, '')
 }
 
 describe('Sheet', () => {
+  it('prints the lamp name in red in the last birth cell instead of the zodiac', () => {
+    const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={date} />)
+    const cell = markup.match(/<div data-bagua=""[^>]*>([^<]*)</)
+    expect(cell?.[1]).toBe('制劍鋒')
+    expect(cell?.[0]).toContain('color:#d0121b')
+    expect(markup).not.toContain('屬龍')
+    const empty = renderToStaticMarkup(<Sheet person={{ ...person, baguaName: null }} temple={temple} ritual={date} petition={date} />)
+    expect(empty.match(/<div data-bagua=""[^>]*>([^<]*)</)?.[1]).toBe('')
+  })
+
+  it('shrinks a six-character lamp name to fit its cell', () => {
+    const markup = renderToStaticMarkup(<Sheet person={{ ...person, baguaName: '剪刀板鐵掃帚' }} temple={temple} ritual={date} petition={date} />)
+    const pt = Number(markup.match(/<div data-bagua=""[^>]*font-size:([\d.]+)pt/)?.[1])
+    expect(pt * 6).toBeLessThanOrEqual(4.2 * 13 * 0.9 + 0.001)
+  })
+
+  it('prints only 信士 for a man and only 信女 for a woman', () => {
+    const man = sheetText(person)
+    expect(man).toContain('植福延生信士林戶長流庚')
+    expect(man).toContain('信士八卦制星移運轉運行')
+    expect(man).not.toContain('信女')
+    const woman = sheetText({ ...person, gender: 'F' })
+    expect(woman).toContain('植福延生信女林戶長流庚')
+    expect(woman).toContain('信女八卦制星移運轉運行')
+    expect(woman).not.toContain('信士')
+  })
+
   it('prints the address after 中華民國 without the province', () => {
     const text = sheetText(person)
     expect(text).toContain('中華民國臺北市大安區復興南路一段一二〇巷三號二樓')

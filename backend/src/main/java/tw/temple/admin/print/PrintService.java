@@ -83,13 +83,17 @@ public class PrintService {
                                   List<BaguaType> baguaTypes, List<FormHousehold> households) {
     }
 
-    public record WenshuPerson(Long memberId, Integer householdNumber, String name, String gender, String ganzhi, boolean leap, Short month, Short day,
-                               String hour, String cityDistrict, String address) {
+    /** 文疏的一張：一盞八卦斗。baguaName 是印在生辰格最後一格的紅字；舊系統匯入、不知道分型的是 null，留白手寫。 */
+    public record WenshuSheet(Long recordId, Long memberId, Integer householdNumber, String baguaName, String name, String gender,
+                              String ganzhi, boolean leap, Short month, Short day, String hour, String cityDistrict, String address) {
     }
 
-    /** 制星補運文疏一人一張；天運預設用選的年度干支與祈福文月份。整批印跨很多戶時 householdNumber 是 null。 */
+    /**
+     * 制星補運文疏一盞八卦斗一張（2026-12-15 照廟方用法改，原本一人一張）。
+     * ganzhiYear 是所選安燈年度的干支，只給畫面標題參考；天運年預設跟今涓同一年，由前端決定。整批印跨很多戶時 householdNumber 是 null。
+     */
     public record Wenshu(String templeName, String templeAddress, Integer householdNumber, int year, String ganzhiYear,
-                         String prayerMonth, List<WenshuPerson> people) {
+                         String prayerMonth, List<WenshuSheet> sheets) {
     }
 
     /**
@@ -106,8 +110,8 @@ public class PrintService {
                              int excludedCount) {
     }
 
-    /** 戶號區間含頭尾；households 是這批的戶數，people 是張數。 */
-    public record WenshuBatch(int fromNumber, int toNumber, int households, int people) {
+    /** 戶號區間含頭尾；households 是這批的戶數，sheets 是張數（八卦斗盞數）。 */
+    public record WenshuBatch(int fromNumber, int toNumber, int households, int sheets) {
     }
 
     private static final int WENSHU_BATCH_HOUSEHOLDS = 200;
@@ -228,11 +232,14 @@ public class PrintService {
     public BaguaCards baguaCardsByHousehold(Long householdId, Integer yearParam) {
         int year = yearOrCurrent(yearParam);
         Household household = households.findById(householdId).orElseThrow(() -> ApiException.notFound("找不到戶"));
-        List<AnnualLightRecord> bagua = records.findByHouseholdIdAndYearAndActiveTrue(householdId, year).stream()
+        return baguaCardsOf(year, household.getHouseholdNumber(), householdBagua(householdId, year), 0);
+    }
+
+    private List<AnnualLightRecord> householdBagua(Long householdId, int year) {
+        return records.findByHouseholdIdAndYearAndActiveTrue(householdId, year).stream()
             .filter(r -> !r.getMember().isDeleted() && isBagua(r))
             .sorted(BY_HOUSEHOLD_MEMBER_LIGHT)
             .toList();
-        return baguaCardsOf(year, household.getHouseholdNumber(), bagua, 0);
     }
 
     /** 依單據：只印這張單新增、現在還由它啟用的八卦斗，規則同安燈卡。 */
@@ -253,7 +260,7 @@ public class PrintService {
     private BaguaCard toBaguaCard(AnnualLightRecord r) {
         LightType type = r.getLightType();
         Member m = r.getMember();
-        String typeName = LEGACY_BAGUA_CODE.equals(type.getLegacyCode()) ? BAGUA_LABEL : type.getName();
+        String typeName = isLegacyBagua(type) ? BAGUA_LABEL : type.getName();
         boolean streetOnly = m.getCity() == null && m.getDistrict() == null && m.getAddress() != null;
         return new BaguaCard(r.getId(), r.getHousehold().getHouseholdNumber(), typeName, m.getName(), m.getBirthGanzhi(),
             m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(),
@@ -302,79 +309,76 @@ public class PrintService {
             baguaTypes, households);
     }
 
+    /** 單戶：這戶該年有效的八卦斗，一盞一張；沒安斗的成員不印。 */
     public Wenshu wenshu(Long householdId, Integer yearParam) {
         Household household = households.findById(householdId).orElseThrow(() -> ApiException.notFound("找不到戶"));
-        return wenshuOf(household.getHouseholdNumber(), yearOrCurrent(yearParam),
-            headFirst(members.findByHouseholdIdAndDeletedAtIsNullOrderBySortOrderAscIdAsc(householdId)));
+        int year = yearOrCurrent(yearParam);
+        return wenshuOf(household.getHouseholdNumber(), year, householdBagua(householdId, year));
     }
 
     /**
-     * 列印頁整批印：範圍只決定印哪些戶，選到的戶全戶在籍成員都印，不只該年點燈的人。
-     * LIT 是該年有安光明、文昌、太歲的戶，只安八卦斗的戶不算（要印請選 BAGUA）。
-     * fromNumber、toNumber 是戶號區間（含頭尾，null 表示不設限），讓全部的戶可以一批一批印。
+     * 列印頁整批印：該年有效的八卦斗一盞一張，排序跟八卦小卡一樣（戶號、成員順序、斗型順序）。
+     * 範圍只有 BAGUA：文疏是給八卦斗的，其他範圍（LIT、ALL）會印出沒安斗的人，所以不收。
+     * fromNumber、toNumber 是戶號區間（含頭尾，null 表示不設限），讓全部的斗可以一批一批印。
      */
     public Wenshu wenshuByScope(FormScope scope, Integer yearParam, Integer fromNumber, Integer toNumber) {
         int year = yearOrCurrent(yearParam);
-        List<Member> people = chosenHouseholds(scope, year).stream()
-            .filter(h -> inRange(h.getFirst().getHousehold().getHouseholdNumber(), fromNumber, toNumber))
-            .flatMap(List::stream)
+        List<AnnualLightRecord> sheets = wenshuRecords(scope, year).stream()
+            .filter(r -> inRange(r.getHousehold().getHouseholdNumber(), fromNumber, toNumber))
             .toList();
-        return wenshuOf(null, year, people);
+        return wenshuOf(null, year, sheets);
     }
 
-    /** 一批 WENSHU_BATCH_HOUSEHOLDS 戶，依戶號切；全部的戶有近四千張，一次轉 PDF 要好幾分鐘還佔住轉檔鎖。 */
+    /** 一批 WENSHU_BATCH_HOUSEHOLDS 戶，依戶號切，一戶的斗不會拆到兩批。 */
     public List<WenshuBatch> wenshuBatches(FormScope scope, Integer yearParam) {
         return wenshuBatches(scope, yearParam, WENSHU_BATCH_HOUSEHOLDS);
     }
 
     List<WenshuBatch> wenshuBatches(FormScope scope, Integer yearParam, int batchSize) {
         if (batchSize <= 0) throw new IllegalArgumentException("batchSize must be positive: " + batchSize);
-        List<List<Member>> chosen = chosenHouseholds(scope, yearOrCurrent(yearParam));
+        Map<Integer, Integer> perHousehold = new LinkedHashMap<>();
+        for (AnnualLightRecord r : wenshuRecords(scope, yearOrCurrent(yearParam))) {
+            perHousehold.merge(r.getHousehold().getHouseholdNumber(), 1, Integer::sum);
+        }
+        List<Integer> numbers = new ArrayList<>(perHousehold.keySet());
         List<WenshuBatch> batches = new ArrayList<>();
-        for (int i = 0; i < chosen.size(); i += batchSize) {
-            List<List<Member>> batch = chosen.subList(i, Math.min(i + batchSize, chosen.size()));
-            batches.add(new WenshuBatch(householdNumberOf(batch.getFirst()), householdNumberOf(batch.getLast()), batch.size(),
-                batch.stream().mapToInt(List::size).sum()));
+        for (int i = 0; i < numbers.size(); i += batchSize) {
+            List<Integer> batch = numbers.subList(i, Math.min(i + batchSize, numbers.size()));
+            batches.add(new WenshuBatch(batch.getFirst(), batch.getLast(), batch.size(), batch.stream().mapToInt(perHousehold::get).sum()));
         }
         return batches;
+    }
+
+    private List<AnnualLightRecord> wenshuRecords(FormScope scope, int year) {
+        if (scope != FormScope.BAGUA) {
+            throw ApiException.badRequest("制星補運文疏一盞八卦斗印一張，範圍請選「該年有安斗的戶」");
+        }
+        return sortedRecords(year, PrintService::isBagua);
     }
 
     private int yearOrCurrent(Integer yearParam) {
         return yearParam == null ? config.currentYear() : yearParam;
     }
 
-    /** 依戶號排序，每戶是全戶在籍成員、戶長排第一。 */
-    private List<List<Member>> chosenHouseholds(FormScope scope, int year) {
-        Map<Household, Collection<Member>> everyone = allByHousehold();
-        Set<Long> chosen = scope == FormScope.ALL
-            ? everyone.keySet().stream().map(Household::getId).collect(Collectors.toSet())
-            : householdIds(sortedRecords(year, r -> inScope(scope, r)));
-        return everyone.entrySet().stream()
-            .filter(e -> chosen.contains(e.getKey().getId()))
-            .map(e -> headFirst(e.getValue()))
-            .toList();
-    }
-
     private boolean inRange(Integer householdNumber, Integer fromNumber, Integer toNumber) {
         return (fromNumber == null || householdNumber >= fromNumber) && (toNumber == null || householdNumber <= toNumber);
     }
 
-    private int householdNumberOf(List<Member> household) {
-        return household.getFirst().getHousehold().getHouseholdNumber();
-    }
-
-    private Wenshu wenshuOf(Integer householdNumber, int year, List<Member> people) {
+    private Wenshu wenshuOf(Integer householdNumber, int year, List<AnnualLightRecord> bagua) {
         return new Wenshu(config.get(ConfigService.TEMPLE_NAME), config.get(ConfigService.TEMPLE_ADDRESS), householdNumber,
-            year, Ganzhi.ofYear(year), config.get(ConfigService.PRAYER_MONTH), people.stream().map(this::toWenshuPerson).toList());
+            year, Ganzhi.ofYear(year), config.get(ConfigService.PRAYER_MONTH), bagua.stream().map(this::toWenshuSheet).toList());
     }
 
-    private List<Member> headFirst(Collection<Member> household) {
-        return household.stream().sorted(Comparator.comparing((Member m) -> !m.isHead())).toList();
+    private WenshuSheet toWenshuSheet(AnnualLightRecord r) {
+        Member m = r.getMember();
+        String baguaName = isLegacyBagua(r.getLightType()) ? null : r.getLightType().getName();
+        return new WenshuSheet(r.getId(), m.getId(), r.getHousehold().getHouseholdNumber(), baguaName, m.getName(), m.getGender(),
+            m.getBirthGanzhi(), m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(), m.printCityDistrict(),
+            m.printAddress());
     }
 
-    private WenshuPerson toWenshuPerson(Member m) {
-        return new WenshuPerson(m.getId(), m.getHousehold().getHouseholdNumber(), m.getName(), m.getGender(), m.getBirthGanzhi(),
-            m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(), m.printCityDistrict(), m.printAddress());
+    private static boolean isLegacyBagua(LightType type) {
+        return LEGACY_BAGUA_CODE.equals(type.getLegacyCode());
     }
 
     private PersonRow toRow(Member m) {
@@ -410,7 +414,7 @@ public class PrintService {
         return new Selection(null, category);
     }
 
-    /** 申報單與文疏共用的範圍：LIT 只算光明、文昌、太歲（GENERAL），只安八卦斗的不算；BAGUA 只算八卦斗。ALL 不經過這裡。 */
+    /** 申報單的範圍：LIT 只算光明、文昌、太歲（GENERAL），只安八卦斗的不算；BAGUA 只算八卦斗。ALL 不經過這裡。 */
     private static boolean inScope(FormScope scope, AnnualLightRecord r) {
         LightCategory category = r.getLightType().getCategory();
         return scope == FormScope.BAGUA ? category == LightCategory.BAGUA : category == LightCategory.GENERAL;

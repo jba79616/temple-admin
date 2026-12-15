@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { print as printApi, type WenshuTarget } from '@/api'
-import type { FormScope, Wenshu, WenshuPerson } from '@/api/types'
+import type { Wenshu, WenshuSheet } from '@/api/types'
 import { inlineName, printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
-import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, type BirthText, type LunarDate, type WenshuDates } from '@/lib/wenshu'
+import { believerOf, birthTextOf, dateParamKey, DATE_PARTS, householdRangeText, lunarDateOf, verticalAddress, wenshuDateText, type BirthText, type LunarDate, type WenshuDates } from '@/lib/wenshu'
 import { mm, WENSHU } from './layout'
 import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 import WenshuDateFields from './WenshuDateFields'
 
 /**
- * 照廟方 Word 範本（制星補運文疏 A4.doc）：A4 橫印直書、由右往左，一人一張。
+ * 照廟方 Word 範本（制星補運文疏 A4.doc）：A4 橫印直書、由右往左，一盞八卦斗一張（2026-12-15 照廟方貼出的文疏改，原本一人一張）。
  * 每段是一欄；depth 是字從欄頂往下的位置，單位是 13pt 本文的一個字（CSS 變數 --u），量自範本的定位點。
  */
 const BLANK = '　　'
@@ -49,16 +49,29 @@ function orBlank(text: string) {
   return text || BLANK
 }
 
-function BirthCells({ birth }: { birth: BirthText }) {
-  const cells = [birth.year + '年', birth.month + '月', birth.day + '日', birth.hour + '時', birth.zodiac && '屬' + birth.zodiac]
+function cellPt(text: string) {
+  return Array.from(text).length > 3 ? WENSHU.cellLongPt : WENSHU.cellPt
+}
+
+/** 紅字的斗名最長六個字（剪刀板鐵掃帚），格子放不下就縮字。 */
+function baguaPt(text: string) {
+  return Math.min(cellPt(text), (WENSHU.cellHeightU * BODY_PT * WENSHU.baguaFill) / Math.max(Array.from(text).length, 1))
+}
+
+/** 生辰四格加最後一格紅字的八卦斗名（廟方的文疏在這格寫「制劍鋒」這類斗名）；舊資料不知道分型就留白手寫。 */
+function BirthCells({ birth, baguaName }: { birth: BirthText; baguaName: string | null }) {
+  const cells = [birth.year + '年', birth.month + '月', birth.day + '日', birth.hour + '時']
+  const cellClass = cn(VERTICAL, '-mt-px flex items-center justify-center border font-bold leading-none')
   return (
     // 範本中間五格的框寬 13mm、淺灰框色照 Word 範本；格子由上往下疊才放得進版心
     <div className="flex flex-col [writing-mode:horizontal-tb]"
       style={{ width: mm(WENSHU.birthWidth), margin: `0 ${mm(WENSHU.birthMarginX)}`, paddingTop: u(WENSHU.birthPadTopU) }}>
       {cells.map((text, i) => (
-        <div key={i} className={cn(VERTICAL, '-mt-px flex items-center justify-center border font-bold leading-none')}
-          style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, fontSize: `${Array.from(text).length > 3 ? WENSHU.cellLongPt : WENSHU.cellPt}pt` }}>{text}</div>
+        <div key={i} className={cellClass}
+          style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, fontSize: `${cellPt(text)}pt` }}>{text}</div>
       ))}
+      <div data-bagua="" className={cellClass}
+        style={{ height: u(WENSHU.cellHeightU), borderColor: WENSHU.cellBorder, color: WENSHU.baguaRed, fontSize: `${baguaPt(baguaName ?? '')}pt` }}>{baguaName}</div>
     </div>
   )
 }
@@ -74,7 +87,8 @@ function SlotAt({ depth, end, maxPt, children }: { depth: number; end: number; m
 
 type Temple = { name: string; address: string }
 
-export function Sheet({ person, temple, ritual, petition }: { person: WenshuPerson; temple: Temple; ritual: LunarDate; petition: LunarDate }) {
+/** ritual、petition 要先經過 wenshuDateText，印出來才是國字。 */
+export function Sheet({ person, temple, ritual, petition }: { person: WenshuSheet; temple: Temple; ritual: LunarDate; petition: LunarDate }) {
   const believer = believerOf(person.gender)
   const birth = birthTextOf(person)
   const name = printName(person.name)
@@ -94,7 +108,7 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuPers
       </Flow>
       <Col><At depth={1.85}>一四天下</At><At depth={6.35}>南贍部洲</At></Col>
       <Flow>中華民國<b>{person.cityDistrict}{verticalAddress(person.address)}</b></Flow>
-      <BirthCells birth={birth} />
+      <BirthCells birth={birth} baguaName={person.baguaName} />
       <Col><At depth={0}>地方人民奉佛植福延禧誦經消災厄</At></Col>
       <Col><At depth={18.9}>虔誠焚香禮拜</At><EndAt depth={33}>{birth.year}</EndAt><At depth={33}>年</At></Col>
       <Col><At depth={0}>南無本師釋迦牟尼文佛</At><At depth={17.7}><b>{believer}</b>八卦制星移運轉運行</At></Col>
@@ -157,9 +171,11 @@ function positiveInt(params: URLSearchParams, key: string): number | null {
   return Number.isInteger(n) && n > 0 ? n : null
 }
 
-const SCOPES: readonly FormScope[] = ['BAGUA', 'LIT', 'ALL']
+/** 文疏一盞八卦斗一張，整批只有「安斗的戶」；舊網址的 LIT、ALL 會印出沒安斗的人，當成網址不對。 */
+const SCOPES = ['BAGUA'] as const
+type WenshuScope = (typeof SCOPES)[number]
 
-type Batch = { scope: FormScope; year: number; range: { from: number; to: number } | null }
+type Batch = { scope: WenshuScope; year: number; range: { from: number; to: number } | null }
 
 /** 列印頁產生的網址 from、to 一定成對；手改成不合法時報錯，不默默印出整個範圍。 */
 function batchFrom(params: URLSearchParams): Batch | null {
@@ -172,7 +188,7 @@ function batchFrom(params: URLSearchParams): Batch | null {
   return from !== null && to !== null && from <= to ? { scope, year, range: { from, to } } : null
 }
 
-const SCOPE_HEADINGS: Record<FormScope, string> = { BAGUA: '安斗的戶', LIT: '有安光明／文昌／太歲的戶', ALL: '全部的戶' }
+const SCOPE_HEADINGS: Record<WenshuScope, string> = { BAGUA: '安斗的戶' }
 
 function batchHeading({ scope, year, range }: Batch) {
   const who = `民國 ${rocYear(year)} 年${SCOPE_HEADINGS[scope]}`
@@ -187,8 +203,9 @@ function overflowSummary(labels: string[]) {
   return `${labels.slice(0, NOTICE_NAMES).join('、')} 等 ${labels.length} 張`
 }
 
-function sheetLabel(person: WenshuPerson, batch: boolean) {
-  return batch && person.householdNumber !== null ? `第 ${person.householdNumber} 戶${person.name}` : person.name
+function sheetLabel(sheet: WenshuSheet, batch: boolean) {
+  const who = batch && sheet.householdNumber !== null ? `第 ${sheet.householdNumber} 戶${sheet.name}` : sheet.name
+  return sheet.baguaName ? `${who}（${sheet.baguaName}）` : who
 }
 
 export default function WenshuPrint() {
@@ -230,8 +247,13 @@ export default function WenshuPrint() {
     DATE_PARTS.forEach((part) => next.set(dateParamKey('ritual', part), today[part]))
     setParams(next, { replace: true })
   }, [params, setParams, today])
-  const ritual = dateFrom(params, 'ritual', today)
-  const petition = dateFrom(params, 'petition', { year: data?.ganzhiYear ?? '', month: data?.prayerMonth ?? '', day: '' })
+  /** 欄位顯示打的字（打「12」不會被換掉一半），印在文疏上的才換成國字。 */
+  const typedRitual = dateFrom(params, 'ritual', today)
+  /** 天運是上疏的日子，跟今涓同一天辦，年預設跟今涓同一年；不用安燈年度的干支，免得年底印隔年的斗時兩個年份對不起來。 */
+  const typedPetition = dateFrom(params, 'petition', { year: typedRitual.year, month: data?.prayerMonth ?? '', day: '' })
+  const ritual = wenshuDateText(typedRitual)
+  const petition = wenshuDateText(typedPetition)
+  const yearsDiffer = !!ritual.year && !!petition.year && ritual.year !== petition.year
   const temple = { name: data?.templeName ?? '', address: data?.templeAddress ?? '' }
 
   const heading = !data ? '' : batch ? batchHeading(batch) : data.householdNumber === null ? '' : `第 ${data.householdNumber} 戶`
@@ -269,21 +291,24 @@ export default function WenshuPrint() {
     // 日期欄位多、工具列會折成好幾行，sticky 蓋在紙上太大塊；改成上下兩塊，預覽自己捲動
     <PrintRoot page={WENSHU.page} className="flex h-dvh flex-col print:block print:h-auto">
       <div data-wenshu-controls="" className="relative z-10 max-h-[50vh] flex-none overflow-auto border-b bg-muted shadow-sm print:hidden">
-        <PrintToolbar title="制星補運文疏" info={`${heading} · ${data.people.length} 張`} className="static border-b-0">
-          <WenshuDateFields dates={{ ritual, petition }} inputClassName="h-7 bg-background" onChange={setDate} />
+        <PrintToolbar title="制星補運文疏" info={`${heading} · ${data.sheets.length} 張`} className="static border-b-0">
+          <WenshuDateFields dates={{ ritual: typedRitual, petition: typedPetition }} inputClassName="h-7 bg-background" onChange={setDate} />
         </PrintToolbar>
+        {yearsDiffer && (
+          <PrintNotice>今涓是{ritual.year}年、天運是{petition.year}年，兩個年份不一樣。文疏當天辦當天上，請改成同一年再印。</PrintNotice>
+        )}
         {overflowed.length > 0 && (
           <PrintNotice>{overflowSummary(overflowed)} 的文疏太長，最左邊的欄位會被裁掉。請縮短今涓、天運的文字，或檢查地址、姓名後再印。</PrintNotice>
         )}
       </div>
       <div data-wenshu-preview="" className="min-h-0 flex-1 overflow-auto bg-[#E5E7EB] px-4 py-px print:overflow-visible print:bg-transparent print:p-0">
-        {data.people.map((p, i) => (
-          <div key={p.memberId} data-label={sheetLabel(p, !!batch)} className={sheetClass(i === data.people.length - 1, 'wenshu-sheet overflow-hidden')}
+        {data.sheets.map((p, i) => (
+          <div key={p.recordId} data-label={sheetLabel(p, !!batch)} className={sheetClass(i === data.sheets.length - 1, 'wenshu-sheet overflow-hidden')}
             style={{ width: mm(WENSHU.sheetWidth), height: mm(WENSHU.sheetHeight), padding: `${mm(WENSHU.padY)} ${mm(WENSHU.padX)}` }}>
             <Sheet person={p} temple={temple} ritual={ritual} petition={petition} />
           </div>
         ))}
-        {data.people.length === 0 && <PrintMessage>{batch ? '這個範圍沒有要印的人' : '這戶沒有在籍成員'}</PrintMessage>}
+        {data.sheets.length === 0 && <PrintMessage>{batch ? '這個範圍沒有安八卦斗' : '這戶這年沒有安八卦斗'}</PrintMessage>}
       </div>
     </PrintRoot>
   )

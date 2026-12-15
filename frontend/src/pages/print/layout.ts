@@ -96,6 +96,8 @@ export const WENSHU = {
   bodyPt: 13, lineHeight: 1.45, titlePt: 22, titleLineHeight: 1.3, ritualPt: 18,
   /** 中間生辰五格：框寬 13mm、左右各 1.5mm，格高 4.2 字 */
   birthWidth: 13, birthMarginX: 1.5, birthPadTopU: 0.8, cellHeightU: 4.2, cellPt: 14, cellLongPt: 12, cellBorder: '#bfbfbf',
+  /** 最後一格的八卦斗名用紅字（同八卦小卡的紅），斗名長時縮字，字最多佔格高的九成 */
+  baguaRed: '#d0121b', baguaFill: 0.9,
 } as const
 
 /**

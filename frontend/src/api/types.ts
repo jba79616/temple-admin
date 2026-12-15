@@ -536,9 +536,12 @@ export interface ApplicationForm {
   households: FormHousehold[]
 }
 
-export interface WenshuPerson {
+/** 文疏的一張：一盞八卦斗。baguaName 是生辰格最後一格的紅字；舊系統匯入、不知道分型的是 null，留白手寫。 */
+export interface WenshuSheet {
+  recordId: number
   memberId: number
   householdNumber: number | null
+  baguaName: string | null
   name: string
   gender: string | null
   ganzhi: string | null
@@ -550,7 +553,7 @@ export interface WenshuPerson {
   address: string
 }
 
-/** 整批印跨很多戶時 householdNumber 是 null，看每個人的 householdNumber。 */
+/** 一盞八卦斗一張；整批印跨很多戶時 householdNumber 是 null，看每張的 householdNumber。ganzhiYear 是安燈年度的干支，天運年不用它。 */
 export interface Wenshu {
   templeName: string
   templeAddress: string
@@ -558,13 +561,13 @@ export interface Wenshu {
   year: number
   ganzhiYear: string
   prayerMonth: string
-  people: WenshuPerson[]
+  sheets: WenshuSheet[]
 }
 
-/** 文疏一批的戶號區間（含頭尾）、戶數與張數。 */
+/** 文疏一批的戶號區間（含頭尾）、戶數與張數（八卦斗盞數）。 */
 export interface WenshuBatch {
   fromNumber: number
   toNumber: number
   households: number
-  people: number
+  sheets: number
 }

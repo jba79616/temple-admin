@@ -6,24 +6,22 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { YearSelect } from '../PrintPage'
 import { households as householdsApi, print as printApi, wenshuQuery, type WenshuTarget } from '../../api'
-import type { FormScope, HouseholdSummary, WenshuBatch } from '../../api/types'
+import type { HouseholdSummary, WenshuBatch } from '../../api/types'
 import { useConfig } from '../../lib/config'
 import { parseWholeNumber, wholeNumberError } from '../../lib/numbers'
-import { ganzhiOfYear } from '../../lib/roc'
 import { dateParamKey, householdRangeText, lunarDateOf, wenshuDateQuery, type LunarDate, type WenshuDates } from '../../lib/wenshu'
 import WenshuDateFields from './WenshuDateFields'
 
-type Scope = FormScope | 'HOUSEHOLD'
+/** 文疏一盞八卦斗一張，只有安斗的戶有得印，所以範圍只剩「全部安斗的戶」和單戶。 */
+type Scope = 'BAGUA' | 'HOUSEHOLD'
 
 const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
   { value: 'BAGUA', label: '該年有安斗的戶' },
-  { value: 'LIT', label: '該年有安光明／文昌／太歲的戶' },
-  { value: 'ALL', label: '全部的戶' },
   { value: 'HOUSEHOLD', label: '輸入戶號印單戶' },
 ]
 
 export function batchLabel(b: WenshuBatch) {
-  return `${householdRangeText(b.fromNumber, b.toNumber)}（${b.households} 戶、${b.people} 張）`
+  return `${householdRangeText(b.fromNumber, b.toNumber)}（${b.households} 戶、${b.sheets} 張）`
 }
 
 type Lookup = { number: number; household?: HouseholdSummary; error?: string }
@@ -53,7 +51,7 @@ export default function WenshuSection({ icon, years, busy, open }: Props) {
   const [dateEdits, setDateEdits] = useState<Record<string, string>>({})
   const [today, setToday] = useState(() => lunarDateOf(new Date()))
 
-  useEffect(() => chooseYear(currentYear), [currentYear])
+  useEffect(() => setYear(currentYear), [currentYear])
 
   useEffect(() => {
     if (scope === 'HOUSEHOLD') return
@@ -92,23 +90,14 @@ export default function WenshuSection({ icon, years, busy, open }: Props) {
   }, [])
 
   const prayerMonth = configs.find((c) => c.key === 'prayer_month')?.value ?? ''
+  /** 天運年預設跟今涓同一年（上疏就是辦的那天），不是安燈年度的干支：年底印隔年的斗，今涓還在今年。 */
   function datesOn(day: LunarDate): WenshuDates {
-    const defaults: WenshuDates = { ritual: day, petition: { year: ganzhiOfYear(year), month: prayerMonth, day: '' } }
-    const dateOf = (key: keyof WenshuDates): LunarDate => {
-      const pick = (part: keyof LunarDate) => dateEdits[dateParamKey(key, part)] ?? defaults[key][part]
+    const dateOf = (key: keyof WenshuDates, defaults: LunarDate): LunarDate => {
+      const pick = (part: keyof LunarDate) => dateEdits[dateParamKey(key, part)] ?? defaults[part]
       return { year: pick('year'), month: pick('month'), day: pick('day') }
     }
-    return { ritual: dateOf('ritual'), petition: dateOf('petition') }
-  }
-
-  /** 天運年預設是所選年度的干支，換年度時丟掉手改的天運年，免得印成別年。 */
-  function chooseYear(next: number) {
-    setYear(next)
-    setDateEdits((cur) => {
-      const edits = { ...cur }
-      delete edits[dateParamKey('petition', 'year')]
-      return edits
-    })
+    const ritual = dateOf('ritual', day)
+    return { ritual, petition: dateOf('petition', { year: ritual.year, month: prayerMonth, day: '' }) }
   }
 
   const found = lookup && lookup.number === householdNumber ? lookup : null
@@ -141,11 +130,11 @@ export default function WenshuSection({ icon, years, busy, open }: Props) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">{icon}制星補運文疏</CardTitle>
-        <CardDescription>選到的戶整戶在籍成員都印，一人一張，戶長排第一；不只該年點燈或安斗的那位。戶多時依戶號分批，一次預覽或轉 PDF 一批。</CardDescription>
+        <CardDescription>該年安的八卦斗一盞印一張，紅字是那一盞的斗名；沒安斗的人不印。信士、信女照性別只印一個。戶多時依戶號分批，一次預覽或轉 PDF 一批。</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
-          <YearSelect id="wenshu-year" years={years} value={year} onChange={chooseYear} />
+          <YearSelect id="wenshu-year" years={years} value={year} onChange={setYear} />
           <Field className="w-auto gap-1.5">
             <FieldLabel htmlFor="wenshu-scope" className="text-xs text-muted-foreground">範圍</FieldLabel>
             <Select value={scope} onValueChange={(v) => setScope(v as Scope)}>
@@ -183,7 +172,7 @@ export default function WenshuSection({ icon, years, busy, open }: Props) {
             onChange={(key, part, value) => setDateEdits((cur) => ({ ...cur, [dateParamKey(key, part)]: value }))} />
         </div>
         <p className="text-sm text-muted-foreground">
-          今涓預設今天的農曆，天運預設所選年度的干支與祈福文月份。打開「下載 PDF」會直接照這裡的日期轉檔；沒打開就開列印頁，上方還能再改，只改那一頁。
+          今涓預設今天的農曆；天運年預設跟今涓同一年，月份是祈福文月份。可以打數字，印出來一律是國字（12 月 7 日印「十二月初七日」）。打開「下載 PDF」會直接照這裡的日期轉檔；沒打開就開列印頁，上方還能再改，只改那一頁。
         </p>
       </CardContent>
     </Card>
