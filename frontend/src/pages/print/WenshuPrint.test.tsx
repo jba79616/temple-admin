@@ -61,10 +61,10 @@ describe('Sheet', () => {
 
   it('prints the corrected fixed text', () => {
     const text = sheetText(person)
-    for (const phrase of ['聖德巍峨　', '延生整斗', '神功叵測', '植福延生', '一四天下', '延禧', '延壽', '經筵', '凶曜強侵', '坎坷', '慧眼垂青恩准', '壽命延長', '地官赦罪、水官解厄、南斗', '北斗水神', '暨閤家人等稽首']) {
+    for (const phrase of ['聖德巍峨　', '延生整斗', '神功叵測', '植福延生', '一泗天下', '延禧', '延壽', '經筵', '凶曜強侵', '坎坷', '慧眼垂青恩准', '壽命延長', '地官赦罪、水官解厄、南斗', '北斗水神', '暨閤家人等稽首']) {
       expect(text).toContain(phrase)
     }
-    expect(text).not.toMatch(/廷|峩|巨測|一泗|筳|恐曜|坎柯|重青|恩準|水官　|比斗|合家/)
+    expect(text).not.toMatch(/廷|峩|巨測|一四天下|筳|恐曜|坎柯|重青|恩準|水官　|比斗|合家/)
   })
 
   it('shrinks a long 天運 part so it ends before the fixed 年', () => {
