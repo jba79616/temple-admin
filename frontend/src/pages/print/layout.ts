@@ -26,19 +26,19 @@ export const LABELS = {
   sheetWidth: 210, sheetMinHeight: 297,
   columns: 2, perPage: 18, cellWidth: 105, cellHeight: 33,
   /**
-   * 郵遞區號＋地址＋姓名整組在 33mm 格子裡上下置中（地址一行、兩行都置中，上緣下緣都不會太靠近撕線）；右內距 5.4mm。
-   * 文楷的字框上面比墨跡高、下面比較貼，照字框置中時墨跡會偏上約 0.6mm，所以上面多留 1.2mm，墨跡的上下留白才一樣。
+   * 每格位置固定：郵遞區號和地址第一行同一條基線，地址第二行在第一行和姓名中間，姓名固定一條基線（地址一行或兩行，同一排的姓名都一樣高）。
+   * 上內距 cellPaddingTop 讓兩行地址那組（第一行頂端到姓名底部的墨跡）在 33mm 格子裡上下置中；一行地址用同樣的位置，第二行空著。
    */
-  cellPaddingTop: 1.2, cellPaddingRight: 5.4,
+  cellPaddingTop: 4.6, cellPaddingRight: 5.4,
   /**
-   * 郵遞區號 15pt 接地址 15pt、字距 -2pt（跟舊 Word 的中文字距一樣，每字約 13pt 寬）。
-   * 地址一行放不下就以 0.5pt 為單位縮小（字距照比例），最小 12pt；12pt 還放不下才換行，懸掛縮排對齊在郵遞區號後。
-   * 郵遞區號不跟著縮。addrFitSlack 是量字寬時扣掉的格子邊框與保險。
+   * 郵遞區號 15pt 接地址 15pt、字距 -2pt（跟舊 Word 的中文字距一樣，每字約 13pt 寬），行距 1.2；
+   * 地址框固定兩行高，放不下一行就換到第二行，懸掛縮排對齊在郵遞區號後。
+   * 只有 15pt 要排三行以上時才縮字（字距照比例），最小 addrMinPt；addrFitSlack 是量字寬時扣掉的格子邊框與保險。
    */
-  addrPt: 15, addrLetterSpacingPt: -2, addrLineHeight: 1.25, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
-  addrMinPt: 12, addrFitStep: 0.5, addrFitSlack: 0.6,
-  /** 空一行後姓名 22pt 置中 */
-  nameMarginTopPt: 10, namePt: 22, nameLineHeight: 1.3,
+  addrPt: 15, addrLetterSpacingPt: -2, addrLineHeight: 1.2, addrLines: 2, addrIndent: 19.1, zipWidth: 14.87, zipPaddingRight: 1.5,
+  addrMinPt: 11, addrFitStep: 0.5, addrFitSlack: 0.6,
+  /** 地址框下面空 5pt 後姓名 22pt 置中（原本 10pt，收緊才能讓兩行地址的上下留白都有 5mm 以上） */
+  nameMarginTopPt: 5, namePt: 22, nameLineHeight: 1.3,
 } as const
 
 /**
