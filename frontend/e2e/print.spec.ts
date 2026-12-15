@@ -211,3 +211,20 @@ test('制星補運文疏: one sheet per bagua lamp with its name in red, one bel
   await tab.getByRole('button', { name: '下載 PDF' }).click()
   expect((await download).suggestedFilename()).toBe(`制星補運文疏 第 ${householdNumber} 戶.pdf`)
 })
+
+test('疏文名單: 天運 in the footer is this lunar year (the ceremony year), pinned in the URL and editable', async ({ page }) => {
+  await page.goto('/print/name-list?year=2027&category=BAGUA')
+  const input = page.getByLabel('天運年')
+  await expect(input).toBeVisible()
+  const thisYear = await page.evaluate(() => {
+    const parts = new Intl.DateTimeFormat('en-US-u-ca-chinese', { timeZone: 'Asia/Taipei', year: 'numeric' }).formatToParts(new Date())
+    const year = Number(parts.find((p) => (p.type as string) === 'relatedYear')!.value)
+    return '甲乙丙丁戊己庚辛壬癸'[(year - 4) % 10] + '子丑寅卯辰巳午未申酉戌亥'[(year - 4) % 12]
+  })
+  await expect(input).toHaveValue(thisYear)
+  await expect(page).toHaveURL(new RegExp(`petitionYear=${encodeURIComponent(thisYear)}`))
+  if (await page.locator('.sheet').count()) await expect(page.locator('[data-petition-year]').first()).toHaveText(thisYear)
+  await input.fill('115')
+  await expect(page).toHaveURL(/petitionYear=115/)
+  if (await page.locator('.sheet').count()) await expect(page.locator('[data-petition-year]').first()).toHaveText('丙午')
+})

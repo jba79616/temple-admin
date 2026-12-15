@@ -1,10 +1,12 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { lightSelectionFrom, print as printApi } from '@/api'
 import type { HouseholdGroup, NameList, PersonRow } from '@/api/types'
+import ImeInput from '@/components/ImeInput'
 import { printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
+import { dateParamKey, lunarDateOf, toDatePart, wenshuDateText } from '@/lib/wenshu'
 import { mm, PT_MM, SHUWEN } from './layout'
 import { PrintMessage, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
@@ -16,10 +18,20 @@ const WRAPPED: CSSProperties = { whiteSpace: 'normal', lineHeight: SHUWEN.wrappe
 const NUM: CSSProperties = { width: mm(SHUWEN.numWidth), textAlign: 'right' }
 /** 生庚欄在姓名起點右邊 27mm，16pt 只放得下 4 個字；公司行號這類長名改小字折兩行。 */
 const LONG_NAME = 4
+/** 頁尾天運年的網址參數，跟文疏頁同名（petitionYear）。 */
+const PETITION_YEAR = dateParamKey('petition', 'year')
 
-function At({ x, baseline, size, className, style, children }: { x: number; baseline: number; size: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+/**
+ * 頁尾「天運 ○○ 年 十二 月」的年是辦法會那年，跟文疏一樣（2026-12-15 主人決定）：預設今天的農曆年，不是安燈年度的干支；
+ * 年底印隔年的燈，法會還在今年的臘月。打數字（115、2026）印成干支。
+ */
+export function petitionYearText(typed: string) {
+  return wenshuDateText({ year: typed, month: '', day: '' }).year
+}
+
+function At({ x, baseline, size, className, style, children, ...rest }: { x: number; baseline: number; size: number; className?: string; style?: CSSProperties; children: ReactNode } & { [key: `data-${string}`]: string }) {
   return (
-    <span className={className} style={{ position: 'absolute', left: `${x}mm`, top: `${baseline - BASELINE_RATIO * size * PT}mm`, fontSize: `${size}pt`, ...style }}>
+    <span {...rest} className={className} style={{ position: 'absolute', left: `${x}mm`, top: `${baseline - BASELINE_RATIO * size * PT}mm`, fontSize: `${size}pt`, ...style }}>
       {children}
     </span>
   )
@@ -45,7 +57,7 @@ function Row({ r, baseline }: { r: PersonRow; baseline: number }) {
   )
 }
 
-function Page({ data, group, rows }: { data: NameList; group: HouseholdGroup; rows: PersonRow[] }) {
+function Page({ data, group, rows, petitionYear }: { data: NameList; group: HouseholdGroup; rows: PersonRow[]; petitionYear: string }) {
   return (
     <>
       {/* 範本字距 1.5 字寬；text-indent 抵掉最後一字後面的 letter-spacing，才會置中 */}
@@ -65,7 +77,7 @@ function Page({ data, group, rows }: { data: NameList; group: HouseholdGroup; ro
       <At x={36} baseline={192.4} size={12} className="font-bold">聞</At>
       <At x={44} baseline={198.4} size={12} className="font-bold">天</At>
       <At x={52.5} baseline={198.4} size={12} className="font-bold">運</At>
-      <At x={86.3} baseline={198.4} size={12} className="font-bold">{data.ganzhiYear}</At>
+      <At x={86.3} baseline={198.4} size={12} className="font-bold" data-petition-year="">{petitionYear}</At>
       <At x={103.3} baseline={198.4} size={12} className="font-bold">年</At>
       <At x={122.3} baseline={198.4} size={12} className="font-bold">{data.prayerMonth}</At>
       <At x={141.4} baseline={198.4} size={12} className="font-bold">月</At>
@@ -82,19 +94,38 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 export default function NameListPrint() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [data, setData] = useState<NameList | null>(null)
   const [error, setError] = useState('')
+  const year = params.get('year')
+  const lightTypeId = params.get('lightTypeId')
+  const category = params.get('category')
 
   useEffect(() => {
-    const year = params.get('year')
-    const sel = lightSelectionFrom(params)
+    const sel = lightSelectionFrom(new URLSearchParams({ ...(lightTypeId ? { lightTypeId } : {}), ...(category ? { category } : {}) }))
     if (!sel) {
       setError('網址缺少燈種或分類')
       return
     }
     printApi.nameList(sel, year ? Number(year) : undefined).then(setData).catch((e) => setError(e.message))
-  }, [params])
+  }, [year, lightTypeId, category])
+
+  /** 下載 PDF 時伺服器的瀏覽器會自己重算今天，跨午夜、跨年或沒有農曆資料時和預覽不同，所以把預設的天運年寫進網址（同文疏頁）。 */
+  const thisYear = useMemo(() => lunarDateOf(new Date()).year, [])
+  useEffect(() => {
+    if (params.has(PETITION_YEAR)) return
+    const next = new URLSearchParams(params)
+    next.set(PETITION_YEAR, thisYear)
+    setParams(next, { replace: true })
+  }, [params, setParams, thisYear])
+  const typedPetitionYear = params.get(PETITION_YEAR) ?? thisYear
+  const petitionYear = petitionYearText(typedPetitionYear)
+
+  function setPetitionYear(value: string) {
+    const next = new URLSearchParams(params)
+    next.set(PETITION_YEAR, value)
+    setParams(next, { replace: true })
+  }
 
   useEffect(() => {
     document.title = data ? `${data.lightTypeName}疏文 民國${data.rocYear}年` : '疏文'
@@ -107,11 +138,17 @@ export default function NameListPrint() {
 
   return (
     <PrintRoot page={SHUWEN.page}>
-      <PrintToolbar title={`${data.lightTypeName}疏文`} info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${total} 人 · ${data.groups.length} 戶 · ${pages.length} 張`} />
+      <PrintToolbar title={`${data.lightTypeName}疏文`} info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${total} 人 · ${data.groups.length} 戶 · ${pages.length} 張`}>
+        <label className="inline-flex items-center gap-1 text-sm" title="辦法會那年的干支，預設今天的農曆年；可以打數字">
+          <span className="font-medium">天運</span>
+          <ImeInput className="h-7 w-[4.5em] bg-background px-1.5" value={typedPetitionYear} normalize={toDatePart} onValue={setPetitionYear} aria-label="天運年" />
+          年
+        </label>
+      </PrintToolbar>
       {pages.map((p, i) => (
         <div key={i} className={sheetClass(i === pages.length - 1, cn('relative overflow-hidden leading-none whitespace-nowrap'))}
           style={{ width: mm(SHUWEN.sheetWidth), height: mm(SHUWEN.sheetHeight) }}>
-          <Page data={data} group={p.group} rows={p.rows} />
+          <Page data={data} group={p.group} rows={p.rows} petitionYear={petitionYear} />
         </div>
       ))}
       {pages.length === 0 && <PrintMessage>這一年沒有人點這種燈</PrintMessage>}

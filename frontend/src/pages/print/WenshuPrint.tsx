@@ -138,14 +138,14 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       <Col><At depth={0}>上蒼之蔭護叨感</At></Col>
       <Col><At depth={0}>聖真之提拔日在</At></Col>
       {/* 照廟方的文疏，這行比旁邊低一個字 */}
-      <Col><At depth={1}>三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年</At></Col>
+      <Col><At depth={1}>三光之下、難免褻瀆於聖賢身五濁之中、不無招障之過咎、以致命運乖蹇凶曜強侵連年</At></Col>
       <Col><At depth={1.9}>坎坷累歲迍遭獨犯</At></Col>
       <Flow>
-        諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt` }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼垂青恩准驅凶降吉散禍臻祥元辰振作運限開通民康物阜國泰家寧男添百福女納千祥閤家感德百叩
+        諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt` }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼、垂青恩准、驅凶降吉、散禍臻祥、元辰振作、運限開通、民康物阜、國泰家寧、男添百福、女納千祥、閤家感德百叩
       </Flow>
       <Col><At depth={3.8}>伏</At><At depth={7.3}>願</At><At depth={8.9}>八卦制星移運轉運行</At></Col>
       <Flow hanging={2}>
-        佛光普照、法力宏施　　　皆願以後、惟願身家康泰、命運亨通吉星高照於命宮、凶曜遠離於運內、元辰光彩、壽命延長、災害不侵、禍患全消、行皆逢吉事盡遂心、天官賜福、地官赦罪、水官解厄、南斗火官除毒、北斗水神滅凶災
+        佛光普照、法力宏施　　　皆願以後、惟願身家康泰、命運亨通、吉星高照於命宮、凶曜遠離於運內、元辰光彩、壽命延長、災害不侵、禍患全消、行皆逢吉事盡遂心、天官賜福、地官赦罪、水官解厄、南斗火官除毒、北斗水神滅凶災
       </Flow>
       <Col><At depth={2.9}>更</At><At depth={5.2}>祈</At></Col>
       <Col><At depth={1.85}>家門迪吉</At><At depth={6.35}>人口平安</At><At depth={10.85}>男添百福</At><At depth={15.35}>女納千祥</At></Col>

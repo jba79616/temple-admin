@@ -92,7 +92,7 @@ describe('Sheet', () => {
 
   it('prints the corrected fixed text', () => {
     const text = sheetText(person)
-    for (const phrase of ['聖德巍峨　', '延生整斗', '神功叵測', '植福延生', '一泗天下', '延禧', '延壽', '經筵', '凶曜強侵', '坎坷', '慧眼垂青恩准', '壽命延長', '地官赦罪、水官解厄、南斗', '北斗水神', '暨閤家人等稽首']) {
+    for (const phrase of ['聖德巍峨　', '延生整斗', '神功叵測', '植福延生', '一泗天下', '延禧', '延壽', '經筵', '凶曜強侵', '坎坷', '慧眼、垂青恩准', '壽命延長', '地官赦罪、水官解厄、南斗', '北斗水神', '暨閤家人等稽首']) {
       expect(text).toContain(phrase)
     }
     expect(text).not.toMatch(/廷|峩|巨測|一四天下|筳|恐曜|坎柯|重青|恩準|水官　|比斗|合家/)
@@ -103,9 +103,17 @@ describe('Sheet', () => {
     const at = (text: string) => markup.match(new RegExp(`top:calc\\(var\\(--u\\) \\* ([\\d.]+)\\)"[^>]*>${text}<`))?.[1]
     expect([at('南無無極老祖'), at('玉皇祖太'), at('南斗星君'), at('北斗星君')]).toEqual(['0', '7.1', '12.8', '18.3'])
     expect([at('玄天上帝'), at('北極真武大天尊')]).toEqual(['0', '5.2'])
-    expect(at('三光之下難免褻瀆於聖賢身五濁之中不無招障之過咎以致命運乖蹇凶曜強侵連年')).toBe('1')
+    expect(at('三光之下、難免褻瀆於聖賢身五濁之中、不無招障之過咎、以致命運乖蹇凶曜強侵連年')).toBe('1')
     expect(at('坎坷累歲迍遭獨犯')).toBe('1.9')
     expect(sheetText(person)).not.toMatch(/南北斗星君|帝真武|祖太　南/)
+  })
+
+  it('adds the 頓號 the shrine\'s sheet has, keeping our corrected wording', () => {
+    const text = sheetText(person)
+    expect(text).toContain('三光之下、難免褻瀆於聖賢身五濁之中、不無招障之過咎、以致命運乖蹇凶曜強侵連年')
+    expect(text).toContain('伏懇聖心保赤慧眼、垂青恩准、驅凶降吉、散禍臻祥、元辰振作、運限開通、民康物阜、國泰家寧、男添百福、女納千祥、閤家感德百叩')
+    expect(text).toContain('惟願身家康泰、命運亨通、吉星高照於命宮、凶曜遠離於運內')
+    expect(text.match(/、/g)).toHaveLength(28) // 原有 14 個（佛光普照那段）加照片的 14 個
   })
 
   it('shrinks a long 天運 part so it ends before the fixed 年', () => {

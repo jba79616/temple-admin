@@ -15,9 +15,16 @@ import { Switch } from '@/components/ui/switch'
 import { useConfig } from '@/lib/config'
 import { pdfDevice, usePdfDownload } from '@/lib/pdf'
 import { ganzhiOfYear, rocYear } from '@/lib/roc'
+import { lunarDateOf } from '@/lib/wenshu'
 import MarkPrintedButton, { printedCardsOf } from './print/MarkPrintedButton'
 import BaguaCardSection from './print/BaguaCardSection'
 import WenshuSection from './print/WenshuSection'
+
+/** 疏文頁尾的天運年是辦法會那年：按下去當下的農曆年，直接轉 PDF 時伺服器才不會自己重算。沒有農曆資料就不帶，列印頁再補。 */
+function petitionYearQuery() {
+  const year = lunarDateOf(new Date()).year
+  return year ? `&${new URLSearchParams({ petitionYear: year })}` : ''
+}
 
 export function YearSelect({ id, years, value, onChange }: { id: string; years: number[]; value: number; onChange: (year: number) => void }) {
   return (
@@ -133,7 +140,7 @@ export default function PrintPage() {
             </Select>
           </Field>
           <Button type="button" disabled={light === '' || pdf.busy} onClick={printCards}>安燈卡</Button>
-          <Button type="button" disabled={light === '' || pdf.busy} onClick={() => open(`/print/name-list?year=${year}&${lightQuery}`)}>疏文</Button>
+          <Button type="button" disabled={light === '' || pdf.busy} onClick={() => open(`/print/name-list?year=${year}&${lightQuery}${petitionYearQuery()}`)}>疏文</Button>
         </div>
         <div className="flex items-center gap-2">
           <Checkbox id="unprinted" checked={unprintedOnly} onCheckedChange={(c) => setUnprintedOnly(c === true)} />

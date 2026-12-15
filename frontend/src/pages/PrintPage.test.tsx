@@ -63,3 +63,18 @@ it('on an iPhone shows the failure and no mark button when the conversion fails'
   await vi.waitFor(() => expect(m.container.textContent).toContain('PDF 轉檔失敗'), { timeout: 2000 })
   expect(m.container.textContent).not.toContain('印好後再按標記')
 })
+
+it('opens the 疏文 name list with 天運 dated in this lunar year (the ceremony year), not the lantern year', async () => {
+  vi.useFakeTimers({ now: new Date('2027-03-01T10:00:00+08:00'), toFake: ['Date'] })
+  try {
+    await m.render(<MemoryRouter><ConfirmProvider><PrintPage /></ConfirmProvider></MemoryRouter>)
+    await flush(10)
+    await click(buttonByText(m.container, '疏文')!)
+    const [path] = vi.mocked(window.open).mock.lastCall!
+    const query = new URL(String(path), 'http://x').searchParams
+    expect(query.get('year')).toBe('2026')
+    expect(query.get('petitionYear')).toBe('丁未')
+  } finally {
+    vi.useRealTimers()
+  }
+})
