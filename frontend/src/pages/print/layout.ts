@@ -96,6 +96,12 @@ export const WENSHU = {
   bodyPt: 13, lineHeight: 1.45, titlePt: 22, titleLineHeight: 1.3, ritualPt: 18,
   /** 「制運」下面的紅字斗名（同八卦小卡的紅）：空檔 4.2 字高，三字以內 14pt、更長 12pt，再長就縮字，字最多佔空檔九成 */
   baguaSlotU: 4.2, baguaPt: 14, baguaLongPt: 12, baguaRed: '#d0121b', baguaFill: 0.9,
+  /**
+   * 每行之間多空的欄距（mm）：地址旁的生辰框（框寬 13mm、左右各 1.5mm，共 16mm）拿掉後（cac713b），
+   * 主人選「整排平均挪開」（2026-12-16），把 16mm 平均分給一張文疏的 37 行之間的 36 個欄距，左右留白回到拿掉框以前。
+   * 每行的字、字級和行內位置不變，最右邊那行也不動。
+   */
+  columnGap: 16 / 36,
 } as const
 
 /**
