@@ -41,13 +41,13 @@ export default function ScanImage({ pageId, aligned, marks, focus, zoom, label }
   )
 }
 
-/** 新成員手寫那一列放大顯示（同一張圖切出那一塊） */
+/** 新成員手寫那一列、八卦斗編號那一列放大顯示（同一張圖切出那一塊；位移用圖本身大小的百分比，不受外框高度影響） */
 export function ScanCrop({ pageId, area, className }: { pageId: number; area: PaperRectView; className?: string }) {
   const scale = W / area.w
   return (
     <div className={cn('relative overflow-hidden rounded-md border bg-white', className)} style={{ aspectRatio: `${area.w} / ${area.h}` }} data-scan-crop="">
       <img src={scanApi.imageUrl(pageId)} alt="新成員手寫" draggable={false} className="absolute max-w-none select-none"
-        style={{ width: `${scale * 100}%`, left: `${(-area.x / area.w) * 100}%`, top: `${(-area.y / area.h) * 100}%` }} />
+        style={{ width: `${scale * 100}%`, left: 0, top: 0, transform: `translate(${(-area.x / W) * 100}%, ${(-area.y / H) * 100}%)` }} />
     </div>
   )
 }
