@@ -70,12 +70,12 @@ export default function ChantListPrint() {
   if (!data) return <PrintMessage>載入中…</PrintMessage>
   if (sheet && sheets.length === 0) return <PrintMessage error>找不到這種燈的名冊</PrintMessage>
   const pages = sheets.flatMap((s) => pagesOf(s.people, CHANT.rowsPerPage).map((people) => ({ sheet: s, rows: people.map(chantRow) })))
-  const incomplete = sheets.reduce((n, s) => n + s.people.filter((p) => p.birthIncomplete).length, 0)
+  const lucky = sheets.reduce((n, s) => n + s.people.filter((p) => p.birthIncomplete).length, 0)
   const counts = sheets.map((s) => `${s.title} ${s.people.length} 人`).join('、')
 
   return (
     <PrintRoot page={CHANT.page}>
-      <PrintToolbar title="頌經名冊" info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${counts} · ${pages.length} 張${incomplete ? ` · 生辰不完整 ${incomplete} 列（留白手寫）` : ''}`} />
+      <PrintToolbar title="頌經名冊" info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${counts} · ${pages.length} 張${lucky ? ` · 生辰補「吉」${lucky} 列` : ''}`} />
       {pages.map((p, i) => (
         <div key={i} data-chant-sheet={p.sheet.title} className={sheetClass(i === pages.length - 1, 'overflow-hidden')}
           style={{ width: mm(CHANT.sheetWidth), height: mm(CHANT.sheetHeight), paddingTop: mm(CHANT.padTop), paddingLeft: mm(CHANT.padX), paddingRight: mm(CHANT.padX) }}>

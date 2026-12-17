@@ -164,7 +164,7 @@ export default function PrintPage() {
       <BaguaCardSection icon={<SquareIcon className="size-4" />} years={years} busy={pdf.busy} open={open} />
 
       <Section icon={<BookOpenTextIcon className="size-4" />} title="頌經名冊"
-        description="錄頌經時師父照著念的名冊，照廟方原本的 Excel 範本：光明、文昌、太歲、八卦各一份，每份從 1 編號、從新的一頁開始，A4 橫印大字、一頁 9 人。依姓氏筆畫排序（同姓排在一起、複姓算一個姓），比較好念；八卦斗安幾盞都只列一次；生辰缺的格子留白手寫。">
+        description="錄頌經時師父照著念的名冊，照廟方原本的 Excel 範本：光明、文昌、太歲、八卦各一份，每份從 1 編號、從新的一頁開始，A4 橫印大字、一頁 9 人。依姓氏筆畫排序（同姓排在一起、複姓算一個姓），比較好念；八卦斗安幾盞都只列一次；生辰哪一格沒有就印「吉」（吉年、吉月、吉日、吉時生）。">
         <div className="flex flex-wrap items-end gap-3">
           <YearSelect id="chant-year" years={years} value={chantYear} onChange={setChantYear} />
           <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/chant-list?year=${chantYear}`)}>全部四種</Button>

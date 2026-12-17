@@ -4,8 +4,11 @@ import { emWidth } from './baguaCard'
 /**
  * 頌經名冊一列要印的字，照範本的欄：序號、窄欄、姓名、干支「年」、月「月」、日「日」、時「時生」。
  * 月、日照疏文名單寫阿拉伯數字（範本日欄只有 9 個字寬，36pt 放不下「初九」兩個國字），閏月前面加「閏」。
- * 生辰缺的那一格留白給人手寫，不印「吉」；「年」「月」「日」「時生」這些字照印，手寫時才有位置。
+ * 生辰哪一格沒有就印「吉」：吉年、吉月、吉日、吉時生，跟申報單、文疏、戶籍資料一樣（2026-12-17 主人：沒有的我們都是補吉）。
  */
+/** 生辰空值印「吉」，同其他報表。 */
+const UNKNOWN = '吉'
+
 export interface ChantRow {
   number: string
   marker: string
@@ -29,10 +32,10 @@ export function chantRow(p: ChantPerson): ChantRow {
     number: String(p.number),
     marker: chantMarker(p),
     name: p.name,
-    year: p.ganzhi ?? '',
-    month: p.month ? (p.leap ? '閏' : '') + p.month : '',
-    day: p.day ? String(p.day) : '',
-    hour: p.hour ?? '',
+    year: p.ganzhi ?? UNKNOWN,
+    month: p.month ? (p.leap ? '閏' : '') + p.month : UNKNOWN,
+    day: p.day ? String(p.day) : UNKNOWN,
+    hour: p.hour ?? UNKNOWN,
   }
 }
 

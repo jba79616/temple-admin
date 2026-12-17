@@ -70,16 +70,16 @@ describe('ChantListPrint', () => {
     const toolbar = container.querySelector('[data-print-toolbar]')?.textContent
     expect(toolbar).toContain('民國 115 年 丙午')
     expect(toolbar).toContain('光明 2 人、文昌 0 人、太歲 10 人、八卦 1 人')
-    expect(toolbar).toContain('生辰不完整 1 列')
+    expect(toolbar).toContain('生辰補「吉」1 列')
     expect(document.title).toBe('頌經名冊 民國115年')
   })
 
-  it('reads 序號、窄欄、姓名、干支年、月月、日日、時時生 left to right and leaves missing birth parts blank', async () => {
+  it('reads 序號、窄欄、姓名、干支年、月月、日日、時時生 left to right prints 吉 for missing birth parts', async () => {
     await renderAt('/print/chant-list?year=2026&sheet=1')
     const [full, blank] = Array.from(container.querySelectorAll('[data-chant-row]'))
 
     expect(cells(full)).toEqual(['1', '', '林　妙', '壬午', '年', '閏9', '月', '9', '日', '未', '時生'])
-    expect(cells(blank)).toEqual(['2', '', '林沒生辰', '', '年', '', '月', '3', '日', '', '時生'])
+    expect(cells(blank)).toEqual(['2', '', '林沒生辰', '吉', '年', '吉', '月', '3', '日', '吉', '時生'])
     expect(document.title).toBe('頌經名冊 光明 民國115年')
   })
 

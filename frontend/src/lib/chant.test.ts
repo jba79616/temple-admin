@@ -16,10 +16,11 @@ describe('chantRow', () => {
     expect(chantRow(person({ leap: true, month: 4 })).month).toBe('閏4')
   })
 
-  it('leaves the missing parts of a birth blank for handwriting instead of printing 吉', () => {
+  it('prints 吉 for every missing part of a birth (吉年、吉月、吉日、吉時生) like the other prints', () => {
     const row = chantRow(person({ ganzhi: null, month: null, leap: true, day: null, hour: null, birthIncomplete: true }))
-    expect(row).toMatchObject({ year: '', month: '', day: '', hour: '' })
-    expect(chantRow(person({ day: null, birthIncomplete: true }))).toMatchObject({ year: '壬午', month: '9', day: '', hour: '未' })
+    expect(row).toMatchObject({ year: '吉', month: '吉', day: '吉', hour: '吉' })
+    expect(chantRow(person({ hour: null, birthIncomplete: true }))).toMatchObject({ year: '壬午', month: '9', day: '9', hour: '吉' })
+    expect(chantRow(person({ month: null, day: null, birthIncomplete: true }))).toMatchObject({ year: '壬午', month: '吉', day: '吉', hour: '未' })
   })
 
   it('keeps the narrow second column empty until its use is decided', () => {
