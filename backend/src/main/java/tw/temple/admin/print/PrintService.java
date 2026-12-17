@@ -3,6 +3,7 @@ package tw.temple.admin.print;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tw.temple.admin.calendar.Ganzhi;
+import tw.temple.admin.calendar.Taisui;
 import tw.temple.admin.common.ApiException;
 import tw.temple.admin.config.TempleClock;
 import tw.temple.admin.household.Household;
@@ -65,22 +67,33 @@ public class PrintService {
                         int excludedCount) {
     }
 
-    public record FormPerson(String name, String gender, String ganzhi, boolean leap, Short month, Short day, String hour) {
+    /**
+     * memberId 給可掃描版申報單記版面快照（每一列是哪位成員），不印在紙上。
+     * lastYear、taisui 給選印的提示：這一年（申報單的底）安了哪些一般燈（燈種 id），下一年（要登記的年度）犯太歲的關係（值、沖…）。
+     */
+    public record FormPerson(String name, String gender, String ganzhi, boolean leap, Short month, Short day, String hour, Long memberId,
+                             List<Long> lastYear, String taisui) {
     }
 
     /** 同一戶裡住址相同的成員印成一個區塊：一個「住址」加欄位標題，下面列這些人。 */
     public record FormBlock(String address, List<FormPerson> people) {
     }
 
-    public record FormHousehold(Integer householdNumber, String headName, List<FormBlock> blocks) {
+    public record FormHousehold(Integer householdNumber, String headName, List<FormBlock> blocks, Long householdId) {
     }
+
+    /** 申報單左邊三個勾選框（光明、文昌、太歲）各對到哪個燈種；可掃描版用來記每個框代表哪一種燈。找不到的燈種是 null。 */
+    public record FormLamp(String label, Long lightTypeId) {
+    }
+
+    static final List<String> FORM_LAMP_LABELS = List.of("光明", "文昌", "太歲");
 
     public record BaguaType(String code, String name) {
     }
 
     /** templeRegion 印在標題的廟名前面，和舊系統一樣：「雲林縣元長鄉 無極聖殿參加安斗申報單」。 */
     public record ApplicationForm(String templeName, String templeRegion, int year, int rocYear, FormScope scope, String title,
-                                  List<BaguaType> baguaTypes, List<FormHousehold> households) {
+                                  List<BaguaType> baguaTypes, List<FormHousehold> households, List<FormLamp> lamps) {
     }
 
     /** 文疏的一張：一盞八卦斗。baguaName 是印在生辰格最後一格的紅字；舊系統匯入、不知道分型的是 null，留白手寫。 */
@@ -292,11 +305,22 @@ public class PrintService {
      * 斗首：戶有填斗首（households.dou_head_name）就印它，空白印本戶在籍戶長。
      */
     public ApplicationForm applicationForm(FormScope scope, Integer yearParam) {
+        return applicationForm(scope, yearParam, null, null);
+    }
+
+    /** from、to 是戶號區間（含頭尾），沒帶就不設限；給補印幾戶或印測試用的單子。 */
+    public ApplicationForm applicationForm(FormScope scope, Integer yearParam, Integer fromNumber, Integer toNumber) {
         int year = yearParam == null ? config.currentYear() - 1 : yearParam;
         Set<Long> chosen = scope == FormScope.ALL ? null : householdIds(sortedRecords(year, r -> inScope(scope, r)));
+        Map<Long, List<Long>> lit = new HashMap<>();
+        for (AnnualLightRecord r : sortedRecords(year, r -> r.getLightType().getCategory() == LightCategory.GENERAL)) {
+            lit.computeIfAbsent(r.getMember().getId(), k -> new ArrayList<>()).add(r.getLightType().getId());
+        }
+        Map<Character, String> taisui = Taisui.relationsFor(Ganzhi.branchOfYear(year + 1), config.taisuiRelations());
         List<FormHousehold> households = allByHousehold().entrySet().stream()
             .filter(e -> chosen == null || chosen.contains(e.getKey().getId()))
-            .map(e -> toFormHousehold(e.getKey(), e.getValue()))
+            .filter(e -> inRange(e.getKey().getHouseholdNumber(), fromNumber, toNumber))
+            .map(e -> toFormHousehold(e.getKey(), e.getValue(), m -> toFormPerson(m, lit, taisui)))
             .toList();
         List<BaguaType> baguaTypes = scope == FormScope.BAGUA
             ? lightTypes.findByActiveTrueOrderBySortOrderAscIdAsc().stream()
@@ -305,8 +329,15 @@ public class PrintService {
                 .toList()
             : List.of();
         String title = scope == FormScope.BAGUA ? "八卦轉運斗" : "參加安斗申報單";
+        List<LightType> general = lightTypes.findByActiveTrueOrderBySortOrderAscIdAsc().stream()
+            .filter(t -> t.getCategory() == LightCategory.GENERAL).toList();
+        List<FormLamp> lamps = FORM_LAMP_LABELS.stream()
+            .map(label -> new FormLamp(label, general.stream()
+                .filter(t -> label.equals(t.getShortName()) || t.getName().startsWith(label))
+                .map(LightType::getId).findFirst().orElse(null)))
+            .toList();
         return new ApplicationForm(config.get(ConfigService.TEMPLE_NAME), FORM_TEMPLE_REGION, year, Ganzhi.roc(year), scope, title,
-            baguaTypes, households);
+            baguaTypes, households, lamps);
     }
 
     /** 單戶：這戶該年有效的八卦斗，一盞一張；沒安斗的成員不印。 */
@@ -447,7 +478,7 @@ public class PrintService {
     }
 
     /** people 依 sort_order 排；同住址的人併成一塊，區塊照第一個人出現的順序，戶長那塊移到最前面。 */
-    private FormHousehold toFormHousehold(Household h, Collection<Member> people) {
+    private FormHousehold toFormHousehold(Household h, Collection<Member> people, java.util.function.Function<Member, FormPerson> person) {
         Map<String, List<Member>> byAddress = new LinkedHashMap<>();
         for (Member m : people) {
             byAddress.computeIfAbsent(formAddress(m), k -> new ArrayList<>()).add(m);
@@ -456,10 +487,10 @@ public class PrintService {
         String headAddress = head.map(PrintService::formAddress).orElse(null);
         List<FormBlock> blocks = byAddress.entrySet().stream()
             .sorted(Comparator.comparing((Map.Entry<String, List<Member>> e) -> !e.getKey().equals(headAddress)))
-            .map(e -> new FormBlock(e.getKey(), e.getValue().stream().map(this::toFormPerson).toList()))
+            .map(e -> new FormBlock(e.getKey(), e.getValue().stream().map(person).toList()))
             .toList();
         return new FormHousehold(h.getHouseholdNumber(), h.getDouHeadName() != null ? h.getDouHeadName() : head.map(Member::getName).orElse(null),
-            blocks);
+            blocks, h.getId());
     }
 
     /** 成員的列印住址；成員只填了街路（國外地址匯入時縣市鄉鎮是空的）就只印街路，不接戶的縣市鄉鎮，和舊報表一樣。 */
@@ -470,8 +501,12 @@ public class PrintService {
         return m.printCityDistrict() + m.printAddress();
     }
 
-    private FormPerson toFormPerson(Member m) {
+    private FormPerson toFormPerson(Member m, Map<Long, List<Long>> lit, Map<Character, String> taisui) {
+        String branch = m.getBirthBranch();
+        if (branch == null && Ganzhi.isValid(m.getBirthGanzhi())) {
+            branch = String.valueOf(m.getBirthGanzhi().charAt(1));
+        }
         return new FormPerson(m.getName(), m.getGender(), m.getBirthGanzhi(), m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(),
-            m.getBirthHourBranch());
+            m.getBirthHourBranch(), m.getId(), lit.getOrDefault(m.getId(), List.of()), branch == null ? null : taisui.get(branch.charAt(0)));
     }
 }

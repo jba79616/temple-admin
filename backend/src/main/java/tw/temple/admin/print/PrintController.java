@@ -83,8 +83,10 @@ public class PrintController {
 
     @GetMapping("/application-form")
     public ApplicationForm applicationForm(@RequestParam(defaultValue = "LIT") FormScope scope,
-                                           @RequestParam(required = false) Integer year) {
-        return service.applicationForm(scope, year);
+                                           @RequestParam(required = false) Integer year,
+                                           @RequestParam(name = "from", required = false) Integer fromNumber,
+                                           @RequestParam(name = "to", required = false) Integer toNumber) {
+        return service.applicationForm(scope, year, fromNumber, toNumber);
     }
 
     @GetMapping("/wenshu")
