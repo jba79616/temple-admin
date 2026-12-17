@@ -74,10 +74,10 @@ describe('Sheet', () => {
     expect(woman).not.toContain('信士')
   })
 
-  it('prints the address after 中華民國 without the province', () => {
+  it('prints the address one full-width space after 中華民國, without the province', () => {
     const text = sheetText(person)
-    expect(text).toContain('中華民國臺北市大安區復興南路一段一二〇巷三號二樓')
-    expect(sheetText({ ...person, cityDistrict: '雲林縣元長鄉', address: '內寮村好收路5-6號' })).toContain('中華民國雲林縣元長鄉內寮村')
+    expect(text).toContain('中華民國　臺北市大安區復興南路一段一二〇巷三號二樓')
+    expect(sheetText({ ...person, cityDistrict: '雲林縣元長鄉', address: '內寮村好收路5-6號' })).toContain('中華民國　雲林縣元長鄉內寮村')
     expect(text).not.toContain('臺灣省')
   })
 
