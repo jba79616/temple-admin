@@ -31,6 +31,8 @@ interface Props {
   fillAll?: FillAll
   /** 因「套用建議」勾上的格子，小字標「建議」 */
   suggested?: (key: string) => boolean
+  /** 要人特別看的格子（掃描判讀不確定）：黃框，小字標原因 */
+  flagged?: (key: string) => string | undefined
 }
 
 export interface FillAll {
@@ -97,12 +99,13 @@ export function birthShort(m: Pick<MemberView, 'birthGanzhi' | 'birthMonth' | 'b
   return `${m.birthGanzhi ?? '吉'}年${month}月${m.birthDay ?? '吉'}日${m.birthHourBranch ?? '吉'}時`
 }
 
-function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, onClick, children, ...rest }: {
+function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, flag, onClick, children, ...rest }: {
   status: CellStatus | 'hint'; size?: 'md' | 'xs'; col: number | string; label: string; sub?: string; title: string; pressed?: boolean; disabled?: boolean
-  onClick?: () => void; children: ReactNode
+  flag?: boolean; onClick?: () => void; children: ReactNode
 }) {
   return (
-    <button type="button" data-chip="" data-col={col} data-status={status} className={chipVariants({ status, size })}
+    <button type="button" data-chip="" data-col={col} data-status={status} data-flag={flag ? '' : undefined}
+      className={cn(chipVariants({ status, size }), flag && 'ring-3 ring-warning ring-offset-1')}
       aria-pressed={pressed} aria-label={label} title={title} disabled={disabled} onClick={onClick} {...rest}>
       <span>{children}</span>
       {sub && <span className="text-[10px] leading-none font-normal opacity-90">{sub}</span>}
@@ -112,7 +115,7 @@ function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, 
 
 const CELL = 'px-1 py-0.5 text-center'
 
-export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested }: Props) {
+export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested, flagged }: Props) {
   const [baguaFor, setBaguaFor] = useState<number | null>(null)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const status = (m: MemberView, t: LightType): CellStatus => statusOf(cells, m.id, t.id)
@@ -208,11 +211,12 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                     const st = status(m, t)
                     const hint = st === 'none' && t.taisui && !!m.taisui
                     const bySuggestion = st === 'add' && !!suggested?.(cellKey(m.id, t.id))
+                    const flag = flagged?.(cellKey(m.id, t.id))
                     return (
                       <TableCell key={t.id} className={CELL}>
-                        <Chip status={hint ? 'hint' : st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`}
-                          title={`${t.name}：${title(t, st)}${hint ? '（犯太歲，建議安）' : bySuggestion ? '（依建議勾的）' : ''}${t.active ? `，${money(t.price)}` : ''}`}
-                          disabled={locked(t, st)} sub={[hint || bySuggestion ? '建議' : '', priceOf(t)].filter(Boolean).join(' ')}
+                        <Chip status={hint ? 'hint' : st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`} flag={!!flag}
+                          title={`${t.name}：${title(t, st)}${flag ? `（掃描判讀不確定：${flag}）` : hint ? '（犯太歲，建議安）' : bySuggestion ? '（依建議勾的）' : ''}${t.active ? `，${money(t.price)}` : ''}`}
+                          disabled={locked(t, st)} sub={[flag ? '不確定' : hint || bySuggestion ? '建議' : '', priceOf(t)].filter(Boolean).join(' ')}
                           onClick={() => onToggle(m.id, t.id)}>
                           {t.shortName || t.name}
                         </Chip>

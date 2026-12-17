@@ -506,6 +506,12 @@ export interface FormPerson {
   month: number | null
   day: number | null
   hour: string | null
+  /** 可掃描版記版面快照用，不印在紙上 */
+  memberId?: number
+  /** 選印提示用：這一年（申報單的底）安了哪些一般燈（燈種 id） */
+  lastYear?: number[]
+  /** 選印提示用：要登記的那一年犯太歲的關係（值、沖、刑、害、破） */
+  taisui?: string | null
 }
 
 export interface FormBlock {
@@ -517,6 +523,13 @@ export interface FormHousehold {
   householdNumber: number
   headName: string | null
   blocks: FormBlock[]
+  householdId?: number
+}
+
+/** 申報單左邊三個勾選框（光明、文昌、太歲）各對到哪個燈種 */
+export interface FormLamp {
+  label: string
+  lightTypeId: number | null
 }
 
 export interface BaguaType {
@@ -534,6 +547,7 @@ export interface ApplicationForm {
   title: string
   baguaTypes: BaguaType[]
   households: FormHousehold[]
+  lamps?: FormLamp[]
 }
 
 /** 文疏的一張：一盞八卦斗。baguaName 是生辰格最後一格的紅字；舊系統匯入、不知道分型的是 null，留白手寫。 */
@@ -571,3 +585,138 @@ export interface WenshuBatch {
   households: number
   sheets: number
 }
+
+// ---------- 申報單掃描匯入 ----------
+
+/** 紙上的矩形（mm，A4 左上角為原點） */
+export interface PaperRectView { x: number; y: number; w: number; h: number }
+
+export interface SnapBox { lightTypeId: number; rect: PaperRectView }
+
+/** 申報單的一列：印好的成員（memberId）或新成員空白列（newSlot）；write 手寫格、area 放大顯示的範圍 */
+export interface SnapRow { memberId: number | null; newSlot: number | null; boxes: SnapBox[]; write?: PaperRectView[]; area?: PaperRectView }
+
+export interface HouseholdSnapshot { householdId: number; pages: { page: number; rows: SnapRow[] }[] }
+
+/** GENERAL 參加安斗申報單（勾選框）、BAGUA 八卦轉運斗單（手寫斗型編號） */
+export type FormKind = 'GENERAL' | 'BAGUA'
+
+export interface RegisteredForm { householdId: number; householdNumber: number; version: number }
+
+export type BoxState = 'CHECKED' | 'EMPTY' | 'UNCERTAIN'
+
+export interface BoxResult { lightTypeId: number; state: BoxState; reason: string | null; dark: number; rect: PaperRectView }
+
+export interface RowResult { memberId: number | null; newSlot: number | null; boxes: BoxResult[]; ink: boolean | null; area: PaperRectView | null }
+
+export type BatchStatus = 'PROCESSING' | 'READY' | 'FAILED'
+
+export interface BatchSummary {
+  id: number
+  fileNames: string
+  formDate: string
+  pageCount: number
+  processedPages: number
+  status: BatchStatus
+  error: string | null
+  createdAt: string
+  createdBy: string | null
+  filesDeleted: boolean
+  /** 掃描檔預定刪除的日子（上傳日 + 保留天數） */
+  deleteOn: string | null
+  households: number
+  confirmed: number
+  skipped: number
+  pending: number
+  /** 還沒歸到任何一戶的頁（讀不到 QR 等） */
+  problemPages: number
+}
+
+export type PageStatus = 'OK' | 'NO_QR' | 'NO_MARKERS' | 'UNKNOWN_FORM' | 'DUPLICATE' | 'IGNORED' | 'FAILED'
+
+export interface ScanPageView {
+  id: number
+  pageIndex: number
+  status: PageStatus
+  problem: string | null
+  qrText: string | null
+  aligned: boolean
+  manual: boolean
+  draftId: number | null
+  householdId: number | null
+  householdNumber: number | null
+  headName: string | null
+  pageNo: number | null
+  pageTotal: number | null
+  hasImage: boolean
+  uncertain: number
+}
+
+export type DraftStatus = 'PENDING' | 'CONFIRMED' | 'SKIPPED'
+
+export interface DraftSummary {
+  id: number
+  householdId: number
+  householdNumber: number | null
+  headName: string | null
+  year: number
+  status: DraftStatus
+  orderId: number | null
+  pages: number
+  pageTotal: number | null
+  missingPages: number[]
+  duplicatePages: number
+  manual: boolean
+  checked: number
+  uncertain: number
+  newRowsWithInk: number
+  /** 八卦轉運斗單上有寫斗型編號的人數 */
+  baguaWritten: number
+  warnings: string[]
+}
+
+export interface BatchDetail { batch: BatchSummary; drafts: DraftSummary[]; pages: ScanPageView[] }
+
+export interface DraftPage {
+  pageId: number
+  pageIndex: number
+  pageNo: number | null
+  pageTotal: number | null
+  kind: FormKind | null
+  aligned: boolean
+  manual: boolean
+  duplicate: boolean
+  hasImage: boolean
+  rows: RowResult[]
+}
+
+export interface ExistingOrder { id: number; kind: OrderKind; registeredOn: string; totalDue: number }
+
+export interface DraftDetail {
+  summary: DraftSummary
+  batchId: number
+  formDate: string
+  pages: DraftPage[]
+  existingOrders: ExistingOrder[]
+  prevId: number | null
+  nextId: number | null
+  position: number
+  total: number
+}
+
+export interface AssignRequest { householdId: number; pageNo?: number; kind?: FormKind }
+
+export interface NewMemberInput {
+  name: string
+  gender: string | null
+  birthGanzhi: string | null
+  birthMonth: number | null
+  birthMonthIsLeap: boolean
+  birthDay: number | null
+  birthHourBranch: string | null
+  lightTypeIds: number[]
+}
+
+export interface ConfirmRequest { registeredOn: string | null; items: ItemInput[]; newMembers: NewMemberInput[] }
+
+export interface ConfirmResult { draftId: number; orderId: number | null; totalDue: number; newMemberIds: number[] }

@@ -24,6 +24,9 @@ const LabelsPrint = lazyPage(() => import('./pages/print/LabelsPrint'))
 const WenshuPrint = lazyPage(() => import('./pages/print/WenshuPrint'))
 const BaguaCardsPrint = lazyPage(() => import('./pages/print/BaguaCardsPrint'))
 const ImportPage = lazyPage(() => import('./pages/ImportPage'))
+const ScanImportPage = lazyPage(() => import('./pages/scan/ScanImportPage'))
+const ScanBatchPage = lazyPage(() => import('./pages/scan/ScanBatchPage'))
+const ScanConfirmPage = lazyPage(() => import('./pages/scan/ScanConfirmPage'))
 const AuditPage = lazyPage(() => import('./pages/AuditPage'))
 const UsersPage = lazyPage(() => import('./pages/UsersPage'))
 
@@ -52,6 +55,9 @@ export default function App() {
           <Route path="/orders/:id" element={<OrderPage />} />
           <Route path="/closing" element={<ClosingPage />} />
           <Route path="/print" element={<PrintPage />} />
+          <Route path="/scan" element={<ScanImportPage />} />
+          <Route path="/scan/:batchId" element={<ScanBatchPage />} />
+          <Route path="/scan/drafts/:draftId" element={<ScanConfirmPage />} />
           <Route path="/mailing" element={<MailingPage />} />
           <Route path="/light-types" element={<LightTypesPage />} />
           <Route path="/settings" element={<SettingsPage />} />

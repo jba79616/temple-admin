@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { ApplicationForm, AuditView, BaguaCards, Cards, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AssignRequest, AuditView, BatchDetail, BatchSummary, ConfirmRequest, ConfirmResult, DraftDetail, DraftSummary, FormKind, HouseholdSnapshot, RegisteredForm, ScanPageView,  BaguaCards, Cards, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -118,8 +118,31 @@ export const print = {
   wenshu: (target: WenshuTarget) => api<Wenshu>(`/api/print/wenshu?${wenshuQuery(target)}`),
   wenshuBatches: (scope: FormScope, year: number) => api<WenshuBatch[]>(`/api/print/wenshu/batches?scope=${scope}&year=${year}`),
   baguaCards: (target: BaguaCardTarget) => api<BaguaCards>(`/api/print/bagua-cards?${baguaCardQuery(target)}`),
-  applicationForm: (scope: FormScope, year?: number) =>
-    api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}`),
+  applicationForm: (scope: FormScope, year?: number, from?: number, to?: number) =>
+    api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`),
+}
+
+export const scan = {
+  /** 可掃描版申報單：登記每戶的版面快照，拿回 QR 的版本號 */
+  registerForms: (year: number, layoutVersion: number, kind: FormKind, households: HouseholdSnapshot[]) =>
+    api<RegisteredForm[]>('/api/scan/forms', { method: 'POST', json: { year, layoutVersion, kind, households } }),
+  upload: (files: File[], formDate: string) => {
+    const form = new FormData()
+    files.forEach((f) => form.append('files', f))
+    form.append('formDate', formDate)
+    return api<BatchSummary>('/api/scan/batches', { method: 'POST', form })
+  },
+  batches: () => api<BatchSummary[]>('/api/scan/batches'),
+  batch: (id: number) => api<BatchDetail>(`/api/scan/batches/${id}`),
+  setFormDate: (id: number, formDate: string) => api<BatchSummary>(`/api/scan/batches/${id}/form-date`, { method: 'PUT', json: { formDate } }),
+  deleteFiles: (id: number) => api<BatchSummary>(`/api/scan/batches/${id}/files`, { method: 'DELETE' }),
+  imageUrl: (pageId: number) => `/api/scan/pages/${pageId}/image`,
+  assign: (pageId: number, req: AssignRequest) => api<ScanPageView>(`/api/scan/pages/${pageId}/assign`, { method: 'POST', json: req }),
+  ignore: (pageId: number) => api<ScanPageView>(`/api/scan/pages/${pageId}/ignore`, { method: 'POST' }),
+  draft: (id: number) => api<DraftDetail>(`/api/scan/drafts/${id}`),
+  confirm: (id: number, req: ConfirmRequest) => api<ConfirmResult>(`/api/scan/drafts/${id}/confirm`, { method: 'POST', json: req }),
+  skip: (id: number) => api<DraftSummary>(`/api/scan/drafts/${id}/skip`, { method: 'POST' }),
+  reopen: (id: number) => api<DraftSummary>(`/api/scan/drafts/${id}/reopen`, { method: 'POST' }),
 }
 
 export const mailing = {

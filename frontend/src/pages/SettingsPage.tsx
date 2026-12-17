@@ -24,6 +24,7 @@ const RELATIONS = ['值', '沖', '刑', '害', '破']
 const LABELS: Record<string, string> = {
   current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份',
   label_offset_y: '帖子標籤上下位移', label_offset_x: '帖子標籤左右位移',
+  scan_retention_days: '掃描檔保留天數',
 }
 /** 兩個位移合成一欄「帖子標籤位置微調」，畫在先出現的那個 key（設定照 key 排序）的位置 */
 const OFFSET_FIELD_LABEL = '帖子標籤位置微調'

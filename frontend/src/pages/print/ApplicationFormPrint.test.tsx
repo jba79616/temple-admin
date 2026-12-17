@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ApplicationForm, FormBlock, FormHousehold, FormPerson, FormScope } from '../../api/types'
-import { formHeading, NAME_MIN_PT, nameLayout, paginate, rowHeight } from './ApplicationFormPrint'
+import { formHeading, formSnapshots, NAME_MIN_PT, nameLayout, paginate, rowHeight, sheetRows } from './ApplicationFormPrint'
+import { qrText } from './scanForm'
 
 function people(prefix: string, n: number): FormPerson[] {
   return Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i + 1}`, gender: 'M', ganzhi: null, leap: false, month: null, day: null, hour: null }))
@@ -121,5 +122,48 @@ describe('formHeading', () => {
     expect(formHeading({ ...form('BAGUA', []), title: '八卦轉運斗' })).toBe('雲林縣元長鄉 無極聖殿八卦轉運斗')
     expect(formHeading(form('LIT', []))).toBe('雲林縣元長鄉 無極聖殿參加安斗申報單')
     expect(formHeading({ ...form('LIT', []), templeRegion: '' })).toBe('無極聖殿參加安斗申報單')
+  })
+})
+
+describe('scannable form', () => {
+  const withIds = (n: number, base = 100) => people('p', n).map((p, i) => ({ ...p, memberId: base + i }))
+  const hh = (num: number, blocks: FormBlock[]): FormHousehold => ({ householdNumber: num, headName: '甲', blocks, householdId: num * 10 })
+
+  it('keeps the old layout exactly when not scannable', () => {
+    const data = form('LIT', [hh(1, [{ address: 'A', people: withIds(25) }])])
+    expect(paginate(data).map((s) => [shape(s.blocks), s.newRows, s.page])).toEqual([[[['A', 24]], undefined, undefined], [[['A', 1]], undefined, undefined]])
+  })
+
+  it('fits one row less per page and ends every household with three blank rows for new members', () => {
+    const sheets = paginate(form('LIT', [hh(1, [{ address: 'A', people: withIds(5) }]), hh(2, [{ address: 'B', people: withIds(23) }])]), true)
+    expect(sheets.map((s) => [s.household.householdNumber, shape(s.blocks), s.newRows ?? 0, s.page, s.pages])).toEqual([
+      [1, [['A', 5]], 3, 1, 1],
+      // 23 列剛好滿一頁，空白列換到下一頁（那一頁只有新成員）
+      [2, [['B', 23]], 0, 1, 2],
+      [2, [], 3, 2, 2],
+    ])
+  })
+
+  it('uses two blank rows when three no longer fit on the last page', () => {
+    // 一頁可用 23 × 9.5mm；20 列後剩 28.5mm：放不下 7 + 3 × 9.5 = 35.5，放得下 7 + 2 × 9.5 = 26
+    const sheets = paginate(form('LIT', [hh(1, [{ address: 'A', people: withIds(20) }])]), true)
+    expect(sheets.map((s) => [shape(s.blocks), s.newRows])).toEqual([[[['A', 20]], 2]])
+  })
+
+  it('records every box on paper in mm and which member or blank row it belongs to', () => {
+    const sheets = paginate(form('LIT', [hh(1, [{ address: 'A', people: withIds(2) }])]), true)
+    const rows = sheetRows(sheets[0], [1, 2, 3])
+    expect(rows.map((r) => [r.memberId, r.newSlot])).toEqual([[100, null], [101, null], [null, 1], [null, 2], [null, 3]])
+    // 第一列第一個框：申報單座標 (0.9, 8.5 + 10.8 + 7.9 + 16.8 + 0.3) → 紙上 5 + x × 0.98425、6.35 + y × 0.98425
+    expect(rows[0].boxes[0]).toEqual({ lightTypeId: 1, rect: { x: 5.89, y: 49.95, w: 7.97, h: 7.68 } })
+    expect(rows[0].boxes.map((b) => b.lightTypeId)).toEqual([1, 2, 3])
+    expect(rows[1].boxes[0].rect.y - rows[0].boxes[0].rect.y).toBeCloseTo(9.35, 1)
+    expect(rows[2].write).toHaveLength(6)
+    expect(rows[2].area?.x).toBe(5)
+    expect(formSnapshots(sheets, [1, 2, 3])).toEqual([{ householdId: 10, pages: [{ page: 1, rows }] }])
+  })
+
+  it('puts the household, page and snapshot version in the QR, without names', () => {
+    expect(qrText(2027, 1234, 1, 2, 3)).toBe('TA1|Y=2027|H=1234|P=1/2|V=3')
   })
 })

@@ -1,13 +1,14 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { print as printApi } from '@/api'
-import type { ApplicationForm, BaguaType, FormBlock, FormHousehold, FormPerson, FormScope } from '@/api/types'
+import { print as printApi, scan as scanApi } from '@/api'
+import type { ApplicationForm, BaguaType, FormBlock, FormHousehold, FormKind, FormLamp, FormPerson, FormScope, SnapRow } from '@/api/types'
 import { GENDER } from '@/lib/labels'
 import { printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
-import { FORM, mm, PT_MM as PT_MM_ } from './layout'
+import { FORM, mm, PT_MM as PT_MM_, SCAN_FORM } from './layout'
 import { PrintMessage, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
+import { CheckGlyph, Markers, QrMark, qrText, toPaper } from './scanForm'
 
 const SCOPE_LABEL: Record<FormScope, string> = { ALL: '全部的人', LIT: '該年有安光明／文昌／太歲的戶', BAGUA: '該年有安八卦斗的戶' }
 
@@ -79,7 +80,11 @@ interface Xs { g: number; y: number; yl: number; leap: number; m: number; mw: nu
 const X_GENERAL: Xs = { g: 58.6, y: 72.5, yl: 86.4, leap: 96.3, m: 103.2, mw: 7.2, ml: 110.9, d: 118.2, dl: 125.2, h: 131.8, hl: 139.0 }
 const X_BAGUA: Xs = { g: 57.5, y: 70.9, yl: 84.8, leap: 92.3, m: 99.3, mw: 6.9, ml: 106.4, d: 113.6, dl: 120.7, h: 127.2, hl: 134.4 }
 
-export interface Sheet { household: FormHousehold; blocks: FormBlock[] }
+/**
+ * 一張紙。可掃描版另外有：newRows 這張最後印幾列新成員空白列（只有一戶的最後一張有），
+ * page / pages 是這一戶的第幾張、共幾張（印進 QR）。
+ */
+export interface Sheet { household: FormHousehold; blocks: FormBlock[]; newRows?: number; page?: number; pages?: number }
 
 /** 一個絕對定位的字框；b 粗體、i 斜體、r 靠右、c 置中、fname 名字欄（超出裁掉，不蓋到性別、生辰）。 */
 const EL_CLASS: Record<string, string> = { b: 'font-bold', i: 'italic', r: 'text-right', c: 'text-center', fname: 'overflow-hidden' }
@@ -94,6 +99,11 @@ function El({ l, t, w, h, pt = 20, lh, cls = '', children }: { l: number; t: num
 /** 信眾勾選的圓角方框 */
 function Box({ l, t, w, h }: { l: number; t: number; w: number; h: number }) {
   return <div className="absolute border-solid border-black" style={{ left: mm(l), top: mm(t), width: mm(w), height: mm(h), borderWidth: mm(FORM.boxBorder), borderRadius: mm(FORM.boxRadius) }} />
+}
+
+/** 手寫格的淡灰底線 */
+function Guide({ l, t, w }: { l: number; t: number; w: number }) {
+  return <div className="absolute" style={{ left: mm(l), top: mm(t), width: mm(w), borderTop: `${mm(SCAN_FORM.guide.width)} solid ${SCAN_FORM.guide.color}` }} />
 }
 
 function Line({ l, t, w }: { l: number; t: number; w: number }) {
@@ -150,12 +160,105 @@ function Birth({ p, x, h, dy }: { p: FormPerson; x: Xs; h: number; dy: number })
   )
 }
 
+/** 三個勾選框的左緣（光明、文昌、太歲）、大小、離列頂的距離 */
+const LAMP_BOX_L = [0.9, 9.7, 18.3]
+const LAMP_BOX = { w: 8.1, h: 7.8, t: 0.3 }
+/** 新成員空白列的手寫格（左緣、寬），格子底線在列頂下 GUIDE_T */
+const WRITE_SLOTS = [
+  { l: NAME_L, w: NAME_W }, { l: X_GENERAL.g, w: 11.9 }, { l: X_GENERAL.y, w: 13.5 },
+  { l: X_GENERAL.leap, w: 14.3 }, { l: 118.0, w: 7.0 }, { l: 132.3, w: 6.7 },
+]
+const GUIDE_T = 8.4
+const NEW_AREA_W = 160
+
+function NewMemberHead() {
+  return (
+    <Band h={SCAN_FORM.newHeadHeight}>
+      {['光', '文', '太'].map((c, i) => <El key={c} l={2.5 + i * 8.8} t={0.8} w={5.0} h={5.9} pt={14} cls="b">{c}</El>)}
+      <El l={NAME_L} t={0.8} w={150} h={5.9} pt={13} cls="b">新安的人請寫在下面：姓名、性別、生辰</El>
+    </Band>
+  )
+}
+
+function NewMemberRow() {
+  const x = X_GENERAL
+  return (
+    <Band h={ROW_H.general}>
+      {LAMP_BOX_L.map((l) => <Box key={l} l={l} t={LAMP_BOX.t} w={LAMP_BOX.w} h={LAMP_BOX.h} />)}
+      {WRITE_SLOTS.map((g) => <Guide key={g.l} l={g.l} t={GUIDE_T} w={g.w} />)}
+      <El l={x.yl} t={0.2} w={7.1} h={8.5}>年</El>
+      <El l={x.ml} t={0} w={7.1} h={8.5}>月</El>
+      <El l={x.dl} t={0} w={7.1} h={8.5}>日</El>
+      <El l={x.hl} t={0} w={14.3} h={8.5}>時生</El>
+    </Band>
+  )
+}
+
+/** 八卦轉運斗單寫斗型編號的框（申報單座標），列頂下 t */
+const BAGUA_BOX = { l: 1.1, t: 0.2, w: 25.6, h: 7.8 }
+
+/**
+ * 可掃描版一張紙的版面快照：每一列是哪位成員（或第幾列新成員空白列）、每個勾選框與手寫格在紙上的位置（mm）。
+ * 各段高度跟畫面上的 Band 一樣由上往下加；lamps 是三個框依序對到的燈種 id。
+ * 八卦轉運斗單沒有勾選框：每列記寫斗型編號的那一格（write）和整列（area），確認畫面放大給人看、按 B 選斗型。
+ */
+export function sheetRows(sheet: Sheet, lamps: number[], kind: 'general' | 'bagua' = 'general'): SnapRow[] {
+  const boxes = (top: number) => LAMP_BOX_L.map((l, i) => ({ lightTypeId: lamps[i], rect: toPaper(l, top + LAMP_BOX.t, LAMP_BOX.w, LAMP_BOX.h) }))
+  const rows: SnapRow[] = []
+  let y = TITLE_H[kind] + NUMBER_H + HEAD_H
+  for (const block of sheet.blocks) {
+    y += ADDRESS_H
+    for (const p of block.people) {
+      const rh = rowHeight(kind, p)
+      const top = y + (rh - ROW_H[kind]) / 2
+      if (kind === 'bagua') {
+        rows.push({
+          memberId: p.memberId ?? null, newSlot: null, boxes: [],
+          write: [toPaper(BAGUA_BOX.l + 0.8, top + BAGUA_BOX.t + 0.8, BAGUA_BOX.w - 1.6, BAGUA_BOX.h - 1.6)],
+          area: toPaper(0, y, NEW_AREA_W, rh),
+        })
+      } else {
+        rows.push({ memberId: p.memberId ?? null, newSlot: null, boxes: boxes(top) })
+      }
+      y += rh
+    }
+  }
+  if (sheet.newRows) {
+    y += SCAN_FORM.newHeadHeight
+    for (let i = 0; i < sheet.newRows; i++) {
+      rows.push({
+        memberId: null, newSlot: i + 1, boxes: boxes(y),
+        write: WRITE_SLOTS.map((g) => toPaper(g.l, y + 0.6, g.w, GUIDE_T - 0.9)),
+        area: toPaper(0, y - 0.3, NEW_AREA_W, ROW_H.general + 0.6),
+      })
+      y += ROW_H.general
+    }
+  }
+  return rows
+}
+
 /** 標題照舊系統：「雲林縣元長鄉 無極聖殿參加安斗申報單」。 */
 export function formHeading(data: ApplicationForm): string {
   return [data.templeRegion, `${data.templeName}${data.title}`].filter(Boolean).join(' ')
 }
 
-function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet: Sheet; page: number; pages: number }) {
+/** 選印的提示小字：去年安了哪些燈、今年犯太歲建議安太歲；印在生辰右邊，不碰勾選框 */
+function Hint({ p, lamps, h }: { p: FormPerson; lamps: FormLamp[]; h: number }) {
+  const last = (p.lastYear ?? []).map((id) => lamps.find((l) => l.lightTypeId === id)?.label).filter(Boolean)
+  const lines = [
+    last.length ? `去年安：${last.join('、')}` : '',
+    p.taisui ? `今年犯太歲（${p.taisui}），建議安太歲` : '',
+  ].filter(Boolean)
+  if (lines.length === 0) return null
+  const g = SCAN_FORM.hint
+  return (
+    <El l={g.left} t={(h - lines.length * g.lineHeight) / 2} w={g.width} h={lines.length * g.lineHeight} pt={g.pt} lh={g.lineHeight}>
+      {lines.map((line) => <div key={line} data-form-hint="">{line}</div>)}
+    </El>
+  )
+}
+
+function FormSheet({ data, sheet, page, pages, qr, hints }: { data: ApplicationForm; sheet: Sheet; page: number; pages: number; qr?: string; hints?: boolean }) {
   const bagua = data.scope === 'BAGUA'
   const kind = bagua ? 'bagua' : 'general'
   const h = sheet.household
@@ -169,6 +272,11 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
       <Band h={10.8}>
         <El l={0.9} t={1.6} w={15.2} h={7.6} pt={18} cls="b i">戶號</El>
         <El l={17.1} t={1.6} w={14.8} h={7.6} pt={18} cls="i">{h.householdNumber}</El>
+        {qr && !bagua && (
+          <El l={SCAN_FORM.notice.left} t={SCAN_FORM.notice.top} w={SCAN_FORM.notice.width} h={SCAN_FORM.notice.height} pt={SCAN_FORM.notice.pt} cls="c">
+            <span data-scan-notice="">要安請在框內打 <CheckGlyph />，請用原子筆</span>
+          </El>
+        )}
       </Band>
       <Band h={7.9}>
         <El l={9.7} t={1.1} w={13.4} h={6.7} pt={16} cls="b">斗首</El>
@@ -200,11 +308,24 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
                   ? <Box l={1.1} t={0.2 + dy} w={25.6} h={7.8} />
                   : <><Box l={0.9} t={0.3 + dy} w={8.1} h={7.8} /><Box l={9.7} t={0.3 + dy} w={8.1} h={7.8} /><Box l={18.3} t={0.3 + dy} w={8.1} h={7.8} /></>}
                 <Birth p={p} x={bagua ? X_BAGUA : X_GENERAL} h={rh} dy={dy} />
+                {hints && !bagua && <Hint p={p} lamps={data.lamps ?? []} h={rh} />}
               </Band>
             )
           })}
         </div>
       ))}
+      {qr && sheet.newRows ? (
+        <div data-new-members="">
+          <NewMemberHead />
+          {Array.from({ length: sheet.newRows }, (_, i) => <NewMemberRow key={i} />)}
+        </div>
+      ) : null}
+      {qr && (
+        <div className="absolute top-(--pt) left-(--px) print:top-0 print:left-0" style={{ width: mm(FORM.width), height: mm(FORM.height) }}>
+          <Markers />
+          <QrMark text={qr} />
+        </div>
+      )}
       <div className="absolute left-(--px) bottom-(--pb) print:bottom-0 print:left-0" style={{ width: mm(FORM.width), height: mm(FORM.footHeight) }}>
         <El l={95.2} t={2.6} w={12.5} h={6.0} pt={14} cls="c">{page} of {pages}</El>
         <El l={152.9} t={0} w={37.5} h={5.9} pt={14}>計　　　　　元</El>
@@ -218,12 +339,14 @@ function FormSheet({ data, sheet, page, pages }: { data: ApplicationForm; sheet:
  * 區塊被切到下一頁時，下一頁重印戶號、斗首和這塊的住址與欄位標題；住址標題下面至少要接一列才放。
  * 每列的高度用 rowHeight 算，名字換行的列比較高。
  */
-export function paginate(data: ApplicationForm): Sheet[] {
+export function paginate(data: ApplicationForm, scannable = false): Sheet[] {
   const kind = data.scope === 'BAGUA' ? 'bagua' : 'general'
   const top = TITLE_H[kind] + NUMBER_H + HEAD_H
-  const budget = top + ADDRESS_H + ROWS_ONE_BLOCK[kind] * ROW_H[kind] + 0.01
+  const rows = scannable ? SCAN_FORM.rowsOneBlock[kind] : ROWS_ONE_BLOCK[kind]
+  const budget = top + ADDRESS_H + rows * ROW_H[kind] + 0.01
   const sheets: Sheet[] = []
   for (const household of data.households) {
+    const first = sheets.length
     let page: Sheet | null = null
     let used = 0
     for (const block of household.blocks) {
@@ -246,34 +369,89 @@ export function paginate(data: ApplicationForm): Sheet[] {
         used += row
       }
     }
+    if (scannable && kind === 'general') {
+      // 可掃描版：每戶最後接新成員空白列，標題和列不拆到兩頁；放不下 3 列就 2 列，2 列也放不下就換一頁印 3 列
+      const need = (n: number) => SCAN_FORM.newHeadHeight + n * ROW_H.general
+      let n: number = SCAN_FORM.newRows
+      if (!page || used + need(SCAN_FORM.newRowsMin) > budget) {
+        page = { household, blocks: [] }
+        sheets.push(page)
+        used = top
+      } else if (used + need(n) > budget) {
+        n = SCAN_FORM.newRowsMin
+      }
+      page.newRows = n
+      used += need(n)
+    }
+    if (scannable) {
+      const own = sheets.slice(first)
+      own.forEach((s, i) => { s.page = i + 1; s.pages = own.length })
+    }
   }
   return sheets
+}
+
+/** 可掃描版要送去登記的版面快照：一戶一份，每張紙一頁 */
+export function formSnapshots(sheets: Sheet[], lamps: number[], kind: 'general' | 'bagua' = 'general') {
+  const byHousehold = new Map<number, { householdId: number; pages: { page: number; rows: SnapRow[] }[] }>()
+  for (const s of sheets) {
+    const id = s.household.householdId
+    if (id == null) continue
+    const entry = byHousehold.get(id) ?? { householdId: id, pages: [] }
+    entry.pages.push({ page: s.page ?? entry.pages.length + 1, rows: sheetRows(s, lamps, kind) })
+    byHousehold.set(id, entry)
+  }
+  return [...byHousehold.values()]
 }
 
 export default function ApplicationFormPrint() {
   const [params] = useSearchParams()
   const [data, setData] = useState<ApplicationForm | null>(null)
+  const [versions, setVersions] = useState<Map<number, number> | null>(null)
   const [error, setError] = useState('')
+  const scope = (params.get('scope') ?? 'LIT') as FormScope
+  // 可掃描版：一般燈加勾選說明與新成員空白列；八卦轉運斗單只加四角方塊與 QR，其他照舊（寫斗型編號，確認時人看圖選）
+  const scannable = params.get('scannable') === '1'
+  const bagua = scope === 'BAGUA'
+  const formKind: FormKind = bagua ? 'BAGUA' : 'GENERAL'
+  // 提示小字（去年有安、建議安太歲）：預設不印，給主人看樣張再決定
+  const hints = params.get('hints') === '1' && !bagua
 
   useEffect(() => {
-    const scope = (params.get('scope') ?? 'LIT') as FormScope
     const year = params.get('year')
-    printApi.applicationForm(scope, year ? Number(year) : undefined).then(setData).catch((e) => setError(e.message))
-  }, [params])
+    const from = params.get('from')
+    const to = params.get('to')
+    printApi.applicationForm(scope, year ? Number(year) : undefined, from ? Number(from) : undefined, to ? Number(to) : undefined)
+      .then(async (d) => {
+        if (scannable) {
+          const lamps = (d.lamps ?? []).map((l) => l.lightTypeId)
+          if (!bagua && (lamps.length !== 3 || lamps.some((id) => id == null))) throw new Error('找不到光明、文昌、太歲燈種，不能印可掃描版')
+          const registered = await scanApi.registerForms(d.year + 1, SCAN_FORM.layoutVersion, formKind,
+            formSnapshots(paginate(d, true), lamps as number[], bagua ? 'bagua' : 'general'))
+          setVersions(new Map(registered.map((r) => [r.householdId, r.version])))
+        }
+        setData(d)
+      })
+      .catch((e) => setError(e.message))
+  }, [params, scope, scannable, bagua, formKind])
 
   useEffect(() => {
-    document.title = data ? `${data.title} 民國${data.rocYear}年` : '申報單'
-  }, [data])
+    document.title = data ? `${data.title}${scannable ? '（可掃描版）' : ''} 民國${data.rocYear}年` : '申報單'
+  }, [data, scannable])
 
   if (error) return <PrintMessage error>{error}</PrintMessage>
-  if (!data) return <PrintMessage>載入中…</PrintMessage>
-  const sheets = paginate(data)
+  if (!data || (scannable && !versions)) return <PrintMessage>載入中…</PrintMessage>
+  const sheets = paginate(data, scannable)
+  const qrOf = (s: Sheet) => {
+    const version = s.household.householdId == null ? undefined : versions?.get(s.household.householdId)
+    return scannable && version ? qrText(data.year + 1, s.household.householdNumber, s.page ?? 1, s.pages ?? 1, version) : undefined
+  }
 
   return (
     <PrintRoot page={FORM.page}>
-      <PrintToolbar title={data.title} info={`民國 ${rocYear(data.year)} 年 ${SCOPE_LABEL[data.scope]} · ${data.households.length} 戶 · ${sheets.length} 頁`} />
+      <PrintToolbar title={data.title} info={`民國 ${rocYear(data.year)} 年 ${SCOPE_LABEL[data.scope]} · ${data.households.length} 戶 · ${sheets.length} 頁${scannable ? ` · 可掃描版（民國 ${rocYear(data.year + 1)} 年登記用）` : ''}`} />
       {sheets.length === 0 && <PrintMessage>沒有資料</PrintMessage>}
-      {sheets.map((s, i) => <FormSheet key={i} data={data} sheet={s} page={i + 1} pages={sheets.length} />)}
+      {sheets.map((s, i) => <FormSheet key={i} data={data} sheet={s} page={i + 1} pages={sheets.length} qr={qrOf(s)} hints={hints} />)}
     </PrintRoot>
   )
 }

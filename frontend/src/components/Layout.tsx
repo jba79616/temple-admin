@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import {
-  ChevronsUpDownIcon, FlameIcon, HistoryIcon, LogOutIcon, MailIcon, PrinterIcon, SearchIcon, SettingsIcon, UploadIcon, UserCogIcon,
+  ChevronsUpDownIcon, FlameIcon, HistoryIcon, LogOutIcon, MailIcon, PrinterIcon, ScanLineIcon, SearchIcon, SettingsIcon, UploadIcon, UserCogIcon,
   UsersIcon, WalletIcon,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -31,6 +31,7 @@ const WORK: NavItem[] = [
   { to: '/registry', label: '戶籍', icon: UsersIcon, active: starts('/registry') },
   { to: '/closing', label: '收款與日結', icon: WalletIcon, active: starts('/closing') },
   { to: '/print', label: '列印', icon: PrinterIcon, active: starts('/print') },
+  { to: '/scan', label: '掃描匯入', icon: ScanLineIcon, active: starts('/scan') },
   { to: '/mailing', label: '帖子名單', icon: MailIcon, active: starts('/mailing') },
 ]
 

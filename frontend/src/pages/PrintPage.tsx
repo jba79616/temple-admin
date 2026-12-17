@@ -59,6 +59,10 @@ export default function PrintPage() {
   const [error, setError] = useState('')
   const [asPdf, setAsPdf] = useState(false)
   const [unprintedOnly, setUnprintedOnly] = useState(true)
+  // 申報單預設印可掃描版（四角方塊、QR、新成員空白列），收回來可以整批掃描匯入；取消勾選就是跟舊系統一樣的版面
+  const [scannable, setScannable] = useState(true)
+  // 申報單上印「去年安了什麼」「今年犯太歲，建議安太歲」的小字：先做選項、預設不印，主人看過樣張再決定
+  const [hints, setHints] = useState(false)
   const [downloadedCards, setDownloadedCards] = useState<PrintedCard[] | null>(null)
   const pdf = usePdfDownload(setError)
 
@@ -71,6 +75,7 @@ export default function PrintPage() {
   useEffect(() => { setYear(currentYear); setFormYear(currentYear - 1) }, [currentYear])
 
   const years = [currentYear, currentYear - 1, currentYear - 2]
+  const formOptions = `${scannable ? '&scannable=1' : ''}${hints ? '&hints=1' : ''}`
   const open = async (path: string) => {
     if (!asPdf) {
       window.open(path, '_blank', 'noopener')
@@ -152,9 +157,23 @@ export default function PrintPage() {
         description="印給信眾勾選的表單，一戶從新的一頁開始，範圍只決定印哪些戶，選到的戶印全戶在籍成員、依成員住址分區塊。選哪一年的安燈資料為底，通常是去年；「有安光明、文昌、太歲的戶」不算只安八卦斗的戶，八卦轉運斗是該年有安八卦斗的戶。">
         <div className="flex flex-wrap items-end gap-3">
           <YearSelect id="form-year" years={years} value={formYear} onChange={setFormYear} />
-          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=LIT&year=${formYear}`)}>申報單（該年有安光明／文昌／太歲的戶）</Button>
-          <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=ALL&year=${formYear}`)}>申報單（全部的人）</Button>
-          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}`)}>八卦轉運斗（該年有安八卦斗的戶）</Button>
+          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=LIT&year=${formYear}${formOptions}`)}>申報單（該年有安光明／文昌／太歲的戶）</Button>
+          <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=ALL&year=${formYear}${formOptions}`)}>申報單（全部的人）</Button>
+          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/application-form?scope=BAGUA&year=${formYear}${scannable ? '&scannable=1' : ''}`)}>八卦轉運斗（該年有安八卦斗的戶）</Button>
+        </div>
+        <div className="flex items-start gap-2">
+          <Checkbox id="scannable" checked={scannable} onCheckedChange={(c) => setScannable(c === true)} className="mt-0.5" />
+          <Label htmlFor="scannable" className="flex flex-col items-start gap-0.5 font-normal">
+            <span>印可掃描版（四角對位方塊、右上角 QR；申報單每戶最後留新成員空白列）</span>
+            <span className="text-xs text-muted-foreground">收回來可以用掃描器整疊掃成 PDF，到「掃描匯入」一次匯入。八卦轉運斗單只加方塊和 QR，照舊寫斗型編號，確認時看圖選。取消勾選就印跟舊系統一樣的版面。</span>
+          </Label>
+        </div>
+        <div className="flex items-start gap-2">
+          <Checkbox id="form-hints" checked={hints} onCheckedChange={(c) => setHints(c === true)} className="mt-0.5" />
+          <Label htmlFor="form-hints" className="flex flex-col items-start gap-0.5 font-normal">
+            <span>申報單印提示小字（去年安了哪些燈、今年犯太歲建議安太歲）</span>
+            <span className="text-xs text-muted-foreground">印在每一列生辰的右邊，不影響掃描。八卦轉運斗單不印。</span>
+          </Label>
         </div>
       </Section>
 

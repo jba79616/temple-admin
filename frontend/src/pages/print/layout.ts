@@ -88,6 +88,32 @@ export const FORM = {
   legend: { left: 36.7, top: 8.5, width: 111.5, height: 29.8, numberPt: 10, numberLineHeight: 5, namePt: 9.5 },
 } as const
 
+/**
+ * 可掃描版申報單（版面版本 1）：在申報單上加四角對位方塊、右上角 QR、每戶最後的新成員空白列。
+ * 方塊與 QR 用紙上座標（mm，A4 左上角為原點），要跟後端 scan/omr/FormFrame.java 一致；改了位置就把 layoutVersion 加一，
+ * 後端也留著舊版的座標，舊單子才讀得回來。申報單本身的座標（FORM）換算到紙上是 邊界 + 座標 × zoom。
+ */
+export const SCAN_FORM = {
+  layoutVersion: 1,
+  /** @page 的左、上邊界（跟 FORM.page 一樣） */
+  marginLeft: 5, marginTop: 6.35,
+  /** 實心方塊邊長與中心：左上、右上、右下、左下；離紙邊 8mm 以上（印表機印不到紙邊，掃描器也會切一點） */
+  marker: 7,
+  markerCenters: [[11.5, 11.5], [198.5, 11.5], [198.5, 283.5], [11.5, 283.5]] as ReadonlyArray<readonly [number, number]>,
+  /** QR 碼本身（不含白邊），四周留 3mm 以上白邊 */
+  qr: { x: 183.5, y: 19.5, size: 18 },
+  /** 四角方塊佔掉底下的空間，一頁只有一個住址區塊時少一列：一般燈 24 → 23、八卦斗 23 → 22 */
+  rowsOneBlock: { general: 23, bagua: 22 },
+  /** 每戶最後的新成員空白列：標題 7mm，下面 3 列（最後一頁放不下 3 列時 2 列，再不夠就換頁） */
+  newRows: 3, newRowsMin: 2, newHeadHeight: 7,
+  /** 手寫格的底線（淡灰） */
+  guide: { color: '#8a8a8a', width: 0.2 },
+  /** 標題下的說明（戶號那一行的右邊；只有一般燈，八卦斗單照舊寫編號） */
+  notice: { left: 40, top: 2.4, width: 136, height: 6.4, pt: 13 },
+  /** 選印的提示小字（去年有安、建議安太歲）：每列生辰右邊，不碰勾選框 */
+  hint: { left: 156, width: 46, pt: 8.5, lineHeight: 3.6 },
+} as const
+
 /** 制星補運文疏：照廟方 Word 範本（制星補運文疏 A4.doc），A4 橫印直書、上下 5mm 左右 8mm，一人一張。 */
 export const WENSHU = {
   page: '@page { size: A4 landscape; margin: 0; }',

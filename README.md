@@ -95,6 +95,8 @@ E2E_BASE_URL=http://127.0.0.1:47190 npm run e2e  # 指到另外起的測試環�
 
 前端元件用 shadcn/ui（`frontend/components.json`，style radix-vega）；要加元件在 `frontend/` 跑 `npx shadcn@latest add <元件>`，檔案放在 `src/components/ui`。
 
+申報單整批掃描匯入：列印申報單時勾「印可掃描版」，收回來用掃描器整疊掃成 PDF，到選單「掃描匯入」上傳，一戶一戶用鍵盤確認（Enter 存檔、→ 下一戶）。流程、鍵盤、判讀規則、資料保存見 `docs/scan-import.md`。
+
 帖子（安斗邀請函）寄送名單在選單「帖子名單」維護，標籤走「列印 → 帖子標籤」（地址不是臺灣的列標「國外不寄」、不印；印出來位置偏了，用標籤頁工具列的「印校正頁」對光量，再填「上下位移」「左右位移」）；ADMIN 可在「舊資料匯入」頁下方用 CSV 匯入名單（欄名：戶號、姓名、地址、郵遞區號、收件人、備註、來源）。設計見 `docs/design.md` 第 8 節。
 
 ## 環境變數
@@ -109,6 +111,7 @@ E2E_BASE_URL=http://127.0.0.1:47190 npm run e2e  # 指到另外起的測試環�
 | `SERVER_ADDRESS` | 本機：所有介面；Docker：`127.0.0.1` | 後端綁定的位址（Docker 版是 host port 綁的位址），設 `127.0.0.1` 只允許本機連線、`0.0.0.0` 開放區網 |
 | `VITE_PORT` | `5173` | Vite dev server 自己的 port（只有 `npm run dev` 用），不能和 `PORT` 相同 |
 | `TEMPLE_ADMIN_USERNAME` / `TEMPLE_ADMIN_PASSWORD` | `admin` / `admin123` | 使用者表為空時建立的管理員 |
+| `TEMPLE_SCAN_DIR` | `~/temple-admin-scans` | 申報單掃描匯入的掃描檔資料夾（上傳的 PDF 與每頁影像，含個資；不進資料庫，「設定 → 掃描檔保留天數」到了自動刪，不用備份）。Docker 版是主機上 bind mount 到容器 `/data/scans` 的資料夾，見 `docs/scan-import.md` |
 | `TEMPLE_PDF_CHANNELS` | `chrome,msedge`（Docker：`chromium`） | 轉 PDF 用的瀏覽器（Playwright channel），依序嘗試機器上已安裝的 Chrome、Edge；`chromium` 是 Playwright 內附的 Chromium（映像裡已裝）。都沒有時「下載 PDF」會提示改用瀏覽器列印 |
 
 資料庫時區請設為 `Asia/Taipei`（`docker-compose.yml` 已設定），應用層所有日期一律由程式指定，不依賴資料庫預設。
