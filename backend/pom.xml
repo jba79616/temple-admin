@@ -105,6 +105,22 @@
 			<artifactId>playwright</artifactId>
 			<version>1.65.1</version>
 		</dependency>
+		<!-- 申報單掃描匯入：PDF 轉圖（PDFBox）、讀 QR（ZXing）、四角對位與勾選判讀（OpenCV，內含 Linux／Mac 原生檔） -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.8</version>
+		</dependency>
+		<dependency>
+			<groupId>com.google.zxing</groupId>
+			<artifactId>core</artifactId>
+			<version>3.5.4</version>
+		</dependency>
+		<dependency>
+			<groupId>org.openpnp</groupId>
+			<artifactId>opencv</artifactId>
+			<version>4.9.0-0</version>
+		</dependency>
 	</dependencies>
 
 	<build>
