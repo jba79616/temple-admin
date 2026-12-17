@@ -247,7 +247,7 @@ function Hint({ p, lamps, h }: { p: FormPerson; lamps: FormLamp[]; h: number }) 
   const last = (p.lastYear ?? []).map((id) => lamps.find((l) => l.lightTypeId === id)?.label).filter(Boolean)
   const lines = [
     last.length ? `去年安：${last.join('、')}` : '',
-    p.taisui ? `今年犯太歲（${p.taisui}），建議安太歲` : '',
+    p.taisui ? `今年${p.taisui.endsWith('太歲') ? p.taisui : `犯太歲（${p.taisui}）`}，建議安太歲` : '',
   ].filter(Boolean)
   if (lines.length === 0) return null
   const g = SCAN_FORM.hint
