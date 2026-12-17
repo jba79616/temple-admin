@@ -196,6 +196,8 @@ function NewMemberRow() {
 
 /** 八卦轉運斗單寫斗型編號的框（申報單座標），列頂下 t */
 const BAGUA_BOX = { l: 1.1, t: 0.2, w: 25.6, h: 7.8 }
+/** 確認畫面放大的範圍：編號框、姓名、性別（夠看懂是誰、寫了幾號，又放得夠大） */
+const BAGUA_AREA_W = 72
 
 /**
  * 可掃描版一張紙的版面快照：每一列是哪位成員（或第幾列新成員空白列）、每個勾選框與手寫格在紙上的位置（mm）。
@@ -215,7 +217,7 @@ export function sheetRows(sheet: Sheet, lamps: number[], kind: 'general' | 'bagu
         rows.push({
           memberId: p.memberId ?? null, newSlot: null, boxes: [],
           write: [toPaper(BAGUA_BOX.l + 0.8, top + BAGUA_BOX.t + 0.8, BAGUA_BOX.w - 1.6, BAGUA_BOX.h - 1.6)],
-          area: toPaper(0, y, NEW_AREA_W, rh),
+          area: toPaper(0, y, BAGUA_AREA_W, rh),
         })
       } else {
         rows.push({ memberId: p.memberId ?? null, newSlot: null, boxes: boxes(top) })
