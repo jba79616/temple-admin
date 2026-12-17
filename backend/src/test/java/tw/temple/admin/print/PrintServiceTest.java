@@ -731,6 +731,8 @@ class PrintServiceTest {
 
         ChantList list = print.chantList(year);
         assertThat(list.sheets()).extracting(ChantSheet::title).as("照範本的四張工作表").containsExactly("光明", "文昌", "太歲", "八卦");
+        assertThat(list.sheets()).extracting(ChantSheet::name).as("封面用燈種全名，八卦用系統裡的「八卦轉運斗」")
+            .containsExactly("光明燈", "文昌燈", "太歲燈", "八卦轉運斗");
         assertThat(chantNames(list, "光明", first, later)).as("依姓氏筆畫（丁 2 畫、周 8 畫，同姓再比名字：戶 4 畫、後 9 畫），不是戶號；取消的燈與刪除的成員不列")
             .containsExactly("丁沒生辰", "周戶長", "周後戶");
         assertThat(chantNames(list, "太歲", first, later)).containsExactly("周戶長");

@@ -23,13 +23,13 @@ const people = (n: number, name: string): ChantPerson[] => Array.from({ length: 
 const list: ChantList = {
   templeName: '無極聖殿', year: 2026, rocYear: 115, ganzhiYear: '丙午',
   sheets: [
-    { key: '1', title: '光明', people: [
+    { key: '1', title: '光明', name: '光明燈', people: [
       { number: 1, householdNumber: 3, name: '林妙', gender: 'F', ganzhi: '壬午', leap: true, month: 9, day: 9, hour: '未', birthIncomplete: false },
       { number: 2, householdNumber: 3, name: '林沒生辰', gender: 'M', ganzhi: null, leap: false, month: null, day: 3, hour: null, birthIncomplete: true },
     ] },
-    { key: '2', title: '文昌', people: [] },
-    { key: '3', title: '太歲', people: people(10, '太') },
-    { key: 'BAGUA', title: '八卦', people: people(1, '卦') },
+    { key: '2', title: '文昌', name: '文昌燈', people: [] },
+    { key: '3', title: '太歲', name: '太歲燈', people: people(10, '太') },
+    { key: 'BAGUA', title: '八卦', name: '八卦轉運斗', people: people(1, '卦') },
   ],
 }
 
@@ -55,6 +55,8 @@ async function renderAt(url: string) {
   })
 }
 
+const covers = () => Array.from(container.querySelectorAll<HTMLElement>('[data-chant-cover]'))
+const papers = () => Array.from(container.querySelectorAll<HTMLElement>('.sheet')).map((s) => s.dataset.chantCover ? `封面${s.dataset.chantCover}` : s.dataset.chantSheet)
 const sheets = () => Array.from(container.querySelectorAll<HTMLElement>('[data-chant-sheet]'))
 const cells = (row: Element) => Array.from(row.children).map((c) => c.textContent)
 
@@ -71,6 +73,7 @@ describe('ChantListPrint', () => {
     expect(toolbar).toContain('民國 115 年 丙午')
     expect(toolbar).toContain('光明 2 人、文昌 0 人、太歲 10 人、八卦 1 人')
     expect(toolbar).toContain('生辰補「吉」1 列')
+    expect(toolbar).toContain('7 張')
     expect(document.title).toBe('頌經名冊 民國115年')
   })
 
@@ -95,9 +98,26 @@ describe('ChantListPrint', () => {
     expect(row.className).toContain('font-bold')
   })
 
-  it('prints only the requested lamp', async () => {
+  it('puts a cover before each lamp, not numbered, none for a lamp nobody lit', async () => {
+    await renderAt('/print/chant-list?year=2026')
+
+    expect(papers()).toEqual(['封面光明', '光明', '封面太歲', '太歲', '太歲', '封面八卦', '八卦'])
+    expect(covers().map((c) => c.textContent)).toEqual(['115年光明燈善信名冊', '115年太歲燈善信名冊', '115年八卦轉運斗善信名冊'])
+    const cover = covers()[0]
+    expect(cover.querySelector('[data-chant-row]')).toBeNull()
+    expect(cover.className).toContain('break-after-page')
+    expect(cover.className).toContain('items-center')
+    expect(cover.className).toContain('justify-center')
+    expect(cover.className).toContain('font-bold')
+    expect(cover.style.fontSize).toBe(`${CHANT.coverPt}pt`)
+    expect(cover.style.width).toBe('297mm')
+    expect(cover.style.height).toBe('210mm')
+  })
+
+  it('prints only the requested lamp, after its cover', async () => {
     await renderAt('/print/chant-list?year=2026&sheet=BAGUA')
-    expect(sheets().map((s) => s.dataset.chantSheet)).toEqual(['八卦'])
+    expect(papers()).toEqual(['封面八卦', '八卦'])
+    expect(covers()[0].textContent).toBe('115年八卦轉運斗善信名冊')
   })
 
   it('says so when the requested lamp is unknown', async () => {

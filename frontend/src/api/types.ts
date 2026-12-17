@@ -316,6 +316,8 @@ export interface ChantPerson {
 export interface ChantSheet {
   key: string
   title: string
+  /** 封面用的全名：光明燈、文昌燈、太歲燈、八卦轉運斗 */
+  name: string
   people: ChantPerson[]
 }
 

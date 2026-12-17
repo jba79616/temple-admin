@@ -148,4 +148,6 @@ export const CHANT = {
   numberPt: 16, textPt: 36, minNamePt: 16,
   /** Excel 儲存格左右各留約 2px */
   cellPadX: 0.5, cellPadBottom: 0.6,
+  /** 每種燈前面的封面「115年光明燈善信名冊」：最長的「115年八卦轉運斗善信名冊」54pt 約 225mm，放得進可印寬度 */
+  coverPt: 54,
 } as const

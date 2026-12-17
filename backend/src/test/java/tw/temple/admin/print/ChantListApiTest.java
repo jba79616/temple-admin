@@ -60,6 +60,7 @@ class ChantListApiTest {
         mvc.perform(get("/api/print/chant-list").param("year", String.valueOf(year)).session(session))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.sheets[*].title", contains("光明", "文昌", "太歲", "八卦")))
+            .andExpect(jsonPath("$.sheets[*].name", contains("光明燈", "文昌燈", "太歲燈", "八卦轉運斗")))
             .andExpect(jsonPath("$.sheets[3].key").value("BAGUA"))
             .andExpect(jsonPath(person + ".householdNumber", hasItem(h.getHouseholdNumber())))
             .andExpect(jsonPath(person + ".gender", hasItem("F")))

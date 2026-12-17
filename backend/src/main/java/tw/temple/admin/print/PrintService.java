@@ -123,8 +123,11 @@ public class PrintService {
                               Short month, Short day, String hour, boolean birthIncomplete) {
     }
 
-    /** 名冊的一張工作表：key 是燈種 id，八卦斗合成一張、key 是 BAGUA；title 照範本的工作表名（光明、文昌、太歲、八卦）。 */
-    public record ChantSheet(String key, String title, List<ChantPerson> people) {
+    /**
+     * 名冊的一張工作表：key 是燈種 id，八卦斗合成一張、key 是 BAGUA；title 照範本的工作表名（光明、文昌、太歲、八卦）；
+     * name 是封面用的全名（燈種名稱：光明燈、文昌燈、太歲燈；八卦是「八卦轉運斗」）。
+     */
+    public record ChantSheet(String key, String title, String name, List<ChantPerson> people) {
     }
 
     /** 頌經名冊：一般燈一種一張，最後一張八卦。 */
@@ -342,11 +345,11 @@ public class PrintService {
             }
             List<AnnualLightRecord> lit = sorted.stream().filter(r -> r.getLightType().getId().equals(type.getId())).toList();
             if (type.isActive() || !lit.isEmpty()) {
-                sheets.add(new ChantSheet(String.valueOf(type.getId()), type.getShortName(), chantPeople(lit)));
+                sheets.add(new ChantSheet(String.valueOf(type.getId()), type.getShortName(), type.getName(), chantPeople(lit)));
             }
         }
         if (lightTypes.findAll().stream().anyMatch(t -> t.getCategory() == LightCategory.BAGUA)) {
-            sheets.add(new ChantSheet(LightCategory.BAGUA.name(), "八卦", chantPeople(sorted.stream().filter(PrintService::isBagua).toList())));
+            sheets.add(new ChantSheet(LightCategory.BAGUA.name(), "八卦", BAGUA_LABEL, chantPeople(sorted.stream().filter(PrintService::isBagua).toList())));
         }
         return new ChantList(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), Ganzhi.ofYear(year), sheets);
     }
