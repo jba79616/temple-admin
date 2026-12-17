@@ -38,6 +38,13 @@ RUN apt-get update \
  && java -cp '/tmp/playwright-lib/*' com.microsoft.playwright.CLI install --with-deps --no-shell chromium \
  && rm -rf /var/lib/apt/lists/* /tmp/playwright-lib \
  && useradd --system --create-home --uid 10001 temple
+# 頌經錄音：ffmpeg（轉檔、統一音量、接段）。另一層，才不會跟著 Chromium 那層重建；Ubuntu noble 的 ffmpeg 6.1。
+# /data/audio 是音檔資料夾，docker-compose 會把主機的 TEMPLE_AUDIO_DIR bind mount 到這裡（容器使用者 uid 10001 要能寫）。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /data/audio && chown temple:temple /data/audio
+ENV TEMPLE_AUDIO_DIR=/data/audio
 # 申報單掃描匯入：/data/scans 放上傳的掃描檔（含個資，保留天數到了自動刪），docker-compose 把主機的 TEMPLE_SCAN_DIR bind mount 到這裡。
 RUN mkdir -p /data/scans && chown temple:temple /data/scans
 ENV TEMPLE_SCAN_DIR=/data/scans

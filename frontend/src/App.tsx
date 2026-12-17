@@ -29,6 +29,7 @@ const ScanBatchPage = lazyPage(() => import('./pages/scan/ScanBatchPage'))
 const ScanConfirmPage = lazyPage(() => import('./pages/scan/ScanConfirmPage'))
 const AuditPage = lazyPage(() => import('./pages/AuditPage'))
 const UsersPage = lazyPage(() => import('./pages/UsersPage'))
+const ChantPage = lazyPage(() => import('./pages/ChantPage'))
 
 // 列印頁與管理頁另外切成小檔，櫃台平常用不到就不先下載；部署新版後舊分頁載不到舊檔會自動重新整理（lazyPage）
 export default function App() {
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/scan/:batchId" element={<ScanBatchPage />} />
           <Route path="/scan/drafts/:draftId" element={<ScanConfirmPage />} />
           <Route path="/mailing" element={<MailingPage />} />
+          <Route path="/chant" element={<ChantPage />} />
           <Route path="/light-types" element={<LightTypesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/users" element={me.role === 'ADMIN' ? <UsersPage /> : <Navigate to="/" replace />} />

@@ -43,6 +43,8 @@ services:
       TEMPLE_PDF_CHANNELS: chromium
       TEMPLE_ADMIN_USERNAME: ${TEMPLE_ADMIN_USERNAME:-admin}
       TEMPLE_ADMIN_PASSWORD: ${TEMPLE_ADMIN_PASSWORD:-admin123}
+      # 頌經錄音的音檔資料夾（容器裡固定 /data/audio，主機上是下面 volumes 的 TEMPLE_AUDIO_DIR）
+      TEMPLE_AUDIO_DIR: /data/audio
       # 申報單掃描檔的資料夾（容器裡固定 /data/scans，主機上是下面 volumes 的 TEMPLE_SCAN_DIR）
       TEMPLE_SCAN_DIR: /data/scans
     ports:
@@ -51,6 +53,10 @@ services:
     # Chromium 轉 PDF 用 /dev/shm，Docker 預設 64MB 太小。
     shm_size: 256m
     volumes:
+      # 頌經錄音的音檔（原始錄音、片頭片尾、匯出的 MP3）放主機上的一般資料夾，不進資料庫：
+      # Finder 看得到、Time Machine 會備份。預設 ~/temple-admin-audio，可在 .env 用 TEMPLE_AUDIO_DIR 改。
+      # 容器以 uid 10001 執行；Linux 主機要先 mkdir 並 chown 10001（見 docs/chant-audio.md），macOS 的 Docker 不用。
+      - ${TEMPLE_AUDIO_DIR:-${HOME}/temple-admin-audio}:/data/audio
       # 申報單掃描匯入的掃描檔（PDF、每頁影像，含個資）放主機上的一般資料夾，不進資料庫；上傳後保留「設定 → 掃描檔保留天數」
       # （預設 90 天）自動刪除，不需要備份。預設 ~/temple-admin-scans，可在 .env 用 TEMPLE_SCAN_DIR 改。
       # 容器以 uid 10001 執行；Linux 主機要先 mkdir 並 chown 10001，macOS 的 Docker 不用。
