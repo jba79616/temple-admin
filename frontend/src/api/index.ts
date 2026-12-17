@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { ApplicationForm, AuditView, BaguaCards, Cards, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AuditView, BaguaCards, Cards, ChantList, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -118,6 +118,7 @@ export const print = {
   wenshu: (target: WenshuTarget) => api<Wenshu>(`/api/print/wenshu?${wenshuQuery(target)}`),
   wenshuBatches: (scope: FormScope, year: number) => api<WenshuBatch[]>(`/api/print/wenshu/batches?scope=${scope}&year=${year}`),
   baguaCards: (target: BaguaCardTarget) => api<BaguaCards>(`/api/print/bagua-cards?${baguaCardQuery(target)}`),
+  chantList: (year?: number) => api<ChantList>(`/api/print/chant-list${year ? `?year=${year}` : ''}`),
   applicationForm: (scope: FormScope, year?: number) =>
     api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}`),
 }

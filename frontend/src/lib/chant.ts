@@ -1,0 +1,45 @@
+import type { ChantPerson } from '../api/types'
+import { emWidth } from './baguaCard'
+
+/**
+ * 頌經名冊一列要印的字，照範本的欄：序號、窄欄、姓名、干支「年」、月「月」、日「日」、時「時生」。
+ * 月、日照疏文名單寫阿拉伯數字（範本日欄只有 9 個字寬，36pt 放不下「初九」兩個國字），閏月前面加「閏」。
+ * 生辰缺的那一格留白給人手寫，不印「吉」；「年」「月」「日」「時生」這些字照印，手寫時才有位置。
+ */
+export interface ChantRow {
+  number: string
+  marker: string
+  name: string
+  year: string
+  month: string
+  day: string
+  hour: string
+}
+
+/**
+ * 範本第二欄（窄欄）的用途還在問主人，先空著。之後要印信士／信女或性別，改這裡就好，例如：
+ * `gender === 'M' ? '信士' : gender === 'F' ? '信女' : ''`（性別空白的仍留白）。
+ */
+export function chantMarker(_person: Pick<ChantPerson, 'gender'>): string {
+  return ''
+}
+
+export function chantRow(p: ChantPerson): ChantRow {
+  return {
+    number: String(p.number),
+    marker: chantMarker(p),
+    name: p.name,
+    year: p.ganzhi ?? '',
+    month: p.month ? (p.leap ? '閏' : '') + p.month : '',
+    day: p.day ? String(p.day) : '',
+    hour: p.hour ?? '',
+  }
+}
+
+/** 欄寬放得下就用原本字級，放不下就縮到剛好（不小於 minPt），跟 Excel 範本一樣一列一行不折行。 */
+export function fitPt(text: string, widthMm: number, pt: number, minPt: number, ptMm: number): number {
+  const em = emWidth(text)
+  if (em === 0) return pt
+  const fit = widthMm / (em * ptMm)
+  return Math.max(minPt, Math.min(pt, Math.floor(fit * 10) / 10))
+}

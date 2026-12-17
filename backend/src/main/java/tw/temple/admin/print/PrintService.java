@@ -114,6 +114,23 @@ public class PrintService {
     public record WenshuBatch(int fromNumber, int toNumber, int households, int sheets) {
     }
 
+    /**
+     * 頌經名冊的一列：序號從 1 起算（每種燈各自編號，照姓氏筆畫的順序）。生辰原樣傳，空值由前端留白給人手寫（不印「吉」）。
+     * gender 先傳著，給名冊第二欄（範本留的窄欄，用途還在問主人，可能是信士／信女）之後要填時用。
+     * birthIncomplete：干支、月、日、時任何一格是空的。
+     */
+    public record ChantPerson(int number, Integer householdNumber, String name, String gender, String ganzhi, boolean leap,
+                              Short month, Short day, String hour, boolean birthIncomplete) {
+    }
+
+    /** 名冊的一張工作表：key 是燈種 id，八卦斗合成一張、key 是 BAGUA；title 照範本的工作表名（光明、文昌、太歲、八卦）。 */
+    public record ChantSheet(String key, String title, List<ChantPerson> people) {
+    }
+
+    /** 頌經名冊：一般燈一種一張，最後一張八卦。 */
+    public record ChantList(String templeName, int year, int rocYear, String ganzhiYear, List<ChantSheet> sheets) {
+    }
+
     private static final int WENSHU_BATCH_HOUSEHOLDS = 200;
     private static final String BAGUA_LABEL = "八卦轉運斗";
     /** 舊系統匯入、不知道分型的八卦斗（V4），小卡上只印「八卦轉運斗」。 */
@@ -307,6 +324,51 @@ public class PrintService {
         String title = scope == FormScope.BAGUA ? "八卦轉運斗" : "參加安斗申報單";
         return new ApplicationForm(config.get(ConfigService.TEMPLE_NAME), FORM_TEMPLE_REGION, year, Ganzhi.roc(year), scope, title,
             baguaTypes, households);
+    }
+
+    /**
+     * 頌經名冊（錄頌經時師父照著念）：照廟方 Excel 範本，光明、文昌、太歲、八卦各一張。
+     * 一般燈：該年有安這種燈、燈沒取消、成員沒刪除的人；啟用中的燈種，或停用但該年還有人安的燈種，依燈種順序各一張。
+     * 八卦：該年有安任何一種八卦斗的人，一人只列一次（念的是姓名生辰，不念斗名；安幾盞斗都念一次）。
+     * 排序依姓氏筆畫（StrokeOrder，2026-12-17 主人要的，比較好念）；姓名一樣的再依戶號、成員順序。
+     */
+    public ChantList chantList(Integer yearParam) {
+        int year = yearOrCurrent(yearParam);
+        List<AnnualLightRecord> sorted = sortedRecords(year, r -> true);
+        List<ChantSheet> sheets = new ArrayList<>();
+        for (LightType type : lightTypes.findAllByOrderBySortOrderAscIdAsc()) {
+            if (type.getCategory() != LightCategory.GENERAL) {
+                continue;
+            }
+            List<AnnualLightRecord> lit = sorted.stream().filter(r -> r.getLightType().getId().equals(type.getId())).toList();
+            if (type.isActive() || !lit.isEmpty()) {
+                sheets.add(new ChantSheet(String.valueOf(type.getId()), type.getShortName(), chantPeople(lit)));
+            }
+        }
+        if (lightTypes.findAll().stream().anyMatch(t -> t.getCategory() == LightCategory.BAGUA)) {
+            sheets.add(new ChantSheet(LightCategory.BAGUA.name(), "八卦", chantPeople(sorted.stream().filter(PrintService::isBagua).toList())));
+        }
+        return new ChantList(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), Ganzhi.ofYear(year), sheets);
+    }
+
+    /** 同一人只列一次，再依姓氏筆畫排、編序號。 */
+    private static List<ChantPerson> chantPeople(List<AnnualLightRecord> sorted) {
+        Map<Long, AnnualLightRecord> first = new LinkedHashMap<>();
+        for (AnnualLightRecord r : sorted) {
+            first.putIfAbsent(r.getMember().getId(), r);
+        }
+        List<AnnualLightRecord> byName = first.values().stream()
+            .sorted(Comparator.comparing((AnnualLightRecord r) -> r.getMember().getName(), StrokeOrder.NAMES).thenComparing(BY_HOUSEHOLD_MEMBER_LIGHT))
+            .toList();
+        List<ChantPerson> rows = new ArrayList<>();
+        for (AnnualLightRecord r : byName) {
+            Member m = r.getMember();
+            boolean incomplete = m.getBirthGanzhi() == null || m.getBirthMonth() == null || m.getBirthDay() == null
+                || m.getBirthHourBranch() == null;
+            rows.add(new ChantPerson(rows.size() + 1, r.getHousehold().getHouseholdNumber(), m.getName(), m.getGender(), m.getBirthGanzhi(),
+                m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(), incomplete));
+        }
+        return rows;
     }
 
     /** 單戶：這戶該年有效的八卦斗，一盞一張；沒安斗的成員不印。 */

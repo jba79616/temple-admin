@@ -292,6 +292,35 @@ export interface NameList {
   groups: HouseholdGroup[]
 }
 
+/** 頌經名冊的一列；生辰空值原樣傳，名冊上留白給人手寫。 */
+export interface ChantPerson {
+  number: number
+  householdNumber: number
+  name: string
+  gender: string | null
+  ganzhi: string | null
+  leap: boolean
+  month: number | null
+  day: number | null
+  hour: string | null
+  birthIncomplete: boolean
+}
+
+/** 名冊的一張（範本的一個工作表）：key 是燈種 id，八卦斗合成一張、key 是 BAGUA。 */
+export interface ChantSheet {
+  key: string
+  title: string
+  people: ChantPerson[]
+}
+
+export interface ChantList {
+  templeName: string
+  year: number
+  rocYear: number
+  ganzhiYear: string
+  sheets: ChantSheet[]
+}
+
 export interface Card {
   recordId: number
   orderItemId: number

@@ -23,6 +23,7 @@ import tw.temple.admin.light.LightCategory;
 import tw.temple.admin.print.PrintService.ApplicationForm;
 import tw.temple.admin.print.PrintService.BaguaCards;
 import tw.temple.admin.print.PrintService.Cards;
+import tw.temple.admin.print.PrintService.ChantList;
 import tw.temple.admin.print.PrintService.FormScope;
 import tw.temple.admin.print.PrintService.NameList;
 import tw.temple.admin.print.PrintService.PrintedCard;
@@ -74,6 +75,12 @@ public class PrintController {
             return service.baguaCardsByHousehold(householdId, year);
         }
         return service.baguaCardsByYear(year);
+    }
+
+    /** 頌經名冊：該年光明、文昌、太歲、八卦各一張，錄頌經時照著念。 */
+    @GetMapping("/chant-list")
+    public ChantList chantList(@RequestParam(required = false) Integer year) {
+        return service.chantList(year);
     }
 
     @PostMapping("/cards/printed")

@@ -131,3 +131,21 @@ export const BAGUA_CARD = {
     addrPt: 10, addrMinPt: 8, addrLines: 2, addrLineHeight: 1.3,
   },
 } as const
+
+/**
+ * 頌經名冊：照廟方 Excel 範本（年安斗頌經名冊_init.xlsx）。A4 橫印、列高 49.5pt、一頁 9 列（範本上下邊界 0.75 吋，Excel 印出來也是 9 列）。
+ * 欄寬照範本「光明」那張換成 mm（Excel 欄寬 × 新細明體 12pt 的字寬 8px，96dpi），由左到右：
+ * 序號、窄欄（用途待定）、姓名、干支、「年」、月、「月」、日、「日」、時、「時生」。
+ * 字：序號 16pt、其他 36pt，都是粗體（範本是標楷體粗體）；月靠右貼著「月」字，其他靠左。
+ * 「時生」36pt 要 25.4mm，比範本 K 欄寬，Excel 是溢到右邊的空欄；這裡左右邊界從 0.7 吋收到 15mm，讓它整個印在紙上。
+ */
+export const CHANT = {
+  page: '@page { size: A4 landscape; margin: 0; }',
+  sheetWidth: 297, sheetHeight: 210, padTop: 19.05, padX: 15,
+  rowsPerPage: 9, rowHeight: 49.5 * PT_MM,
+  /** A 序號、B 窄欄、C 姓名、D 干支、E 年、F 月、G 月、H 日、I 日、J 時、K 時生（mm） */
+  columns: [63, 21, 228, 123, 71, 116, 71, 72, 71, 68, 69].map((px) => px * 25.4 / 96),
+  numberPt: 16, textPt: 36, minNamePt: 16,
+  /** Excel 儲存格左右各留約 2px */
+  cellPadX: 0.5, cellPadBottom: 0.6,
+} as const
