@@ -158,7 +158,8 @@ test('制星補運文疏: one sheet per bagua lamp with its name in red, one bel
       const red = sheet.querySelector('[data-bagua]')!
       const column = red.parentElement!
       const r = textBox(red), col = column.getBoundingClientRect()
-      const neighbours = [column.previousElementSibling, column.nextElementSibling].map((c) => [...c!.children].map(textBox))
+      // 每行外面包一層加欄距的框，左右欄是外框的兄弟，字在它們裡面那層
+      const neighbours = [column.parentElement!.previousElementSibling, column.parentElement!.nextElementSibling].map((c) => [...c!.firstElementChild!.children].map(textBox))
       return {
         afterZhiyun: r.top - textBox(red.previousElementSibling!).bottom,
         beforeQuanxiao: textBox(sheet.querySelector('[data-quanxiao]')!).top - r.bottom,

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { WenshuSheet } from '../../api/types'
+import { WENSHU } from './layout'
 import { Sheet } from './WenshuPrint'
 
 const person: WenshuSheet = {
@@ -73,10 +74,10 @@ describe('Sheet', () => {
     expect(woman).not.toContain('信士')
   })
 
-  it('prints the address after 中華民國 without the province', () => {
+  it('prints the address one full-width space after 中華民國, without the province', () => {
     const text = sheetText(person)
-    expect(text).toContain('中華民國臺北市大安區復興南路一段一二〇巷三號二樓')
-    expect(sheetText({ ...person, cityDistrict: '雲林縣元長鄉', address: '內寮村好收路5-6號' })).toContain('中華民國雲林縣元長鄉內寮村')
+    expect(text).toContain('中華民國　臺北市大安區復興南路一段一二〇巷三號二樓')
+    expect(sheetText({ ...person, cityDistrict: '雲林縣元長鄉', address: '內寮村好收路5-6號' })).toContain('中華民國　雲林縣元長鄉內寮村')
     expect(text).not.toContain('臺灣省')
   })
 
@@ -104,8 +105,15 @@ describe('Sheet', () => {
     expect([at('南無無極老祖'), at('玉皇祖太'), at('南斗星君'), at('北斗星君')]).toEqual(['0', '7.1', '12.8', '18.3'])
     expect([at('玄天上帝'), at('北極真武大天尊')]).toEqual(['0', '5.2'])
     expect(at('三光之下、難免褻瀆於聖賢身五濁之中、不無招障之過咎、以致命運乖蹇凶曜強侵連年')).toBe('1')
-    expect(at('坎坷累歲迍遭獨犯')).toBe('1.9')
+    expect(at('坎坷累歲迍遭獨犯')).toBe('1')
     expect(sheetText(person)).not.toMatch(/南北斗星君|帝真武|祖太　南/)
+  })
+
+  it('spreads the 16mm the birth boxes left over the 36 gaps between the 37 lines', () => {
+    expect(WENSHU.columnGap * 36).toBeCloseTo(16)
+    const markup = renderToStaticMarkup(<Sheet person={person} temple={temple} ritual={date} petition={date} />)
+    expect(markup).toContain(`--gap:${WENSHU.columnGap}mm`)
+    expect(markup).toContain('line-height:calc(1.3em + var(--gap))')
   })
 
   it('adds the 頓號 the shrine\'s sheet has, keeping our corrected wording', () => {

@@ -44,13 +44,24 @@ function EndAt({ depth, children }: { depth: number; children: ReactNode }) {
   return <span className="absolute right-0 font-bold whitespace-nowrap" style={{ bottom: `calc(100% - var(--u) * ${depth})` }}>{children}</span>
 }
 
+/** 每行的行寬多 --gap（WENSHU.columnGap），兩邊各半，字還是在原本 1.45 字寬的中間，跟 Flow 的行距一樣。 */
+const PITCH = `calc(${WENSHU.lineHeight}em + var(--gap))`
+
 function Col({ children, className }: { children?: ReactNode; className?: string }) {
-  return <div className={cn('relative h-full w-[1.45em] flex-none', className)}>{children}</div>
+  return (
+    <div className="h-full flex-none" style={{ width: PITCH, paddingBlock: 'calc(var(--gap) / 2)' }}>
+      <div className={cn('relative h-full w-[1.45em]', className)}>{children}</div>
+    </div>
+  )
 }
 
-/** 會自動折欄的一段文字 */
-function Flow({ indent = 0, hanging = 0, className, style, children }: { indent?: number; hanging?: number; className?: string; style?: CSSProperties; children: ReactNode }) {
-  return <p className={cn('m-0 whitespace-pre-wrap', className)} style={{ paddingTop: u(indent + hanging), textIndent: hanging ? u(-hanging) : undefined, ...style }}>{children}</p>
+/** 會自動折欄的一段文字；行距是原本的行高加 --gap，字級不同的字（標題、今涓日期）照自己的字級另外算。 */
+function Flow({ indent = 0, hanging = 0, lineHeight = WENSHU.lineHeight, className, style, children }: { indent?: number; hanging?: number; lineHeight?: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+  return <p className={cn('m-0 whitespace-pre-wrap', className)} style={{ paddingTop: u(indent + hanging), textIndent: hanging ? u(-hanging) : undefined, lineHeight: gapped(lineHeight), ...style }}>{children}</p>
+}
+
+function gapped(lineHeight: number) {
+  return `calc(${lineHeight}em + var(--gap))`
 }
 
 const VERTICAL = '[text-orientation:upright] [writing-mode:vertical-rl]'
@@ -94,8 +105,8 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
   const signaturePt = fitPt(temple.name + signatureGap + templeAddress, SIGNATURE_SLOT, BODY_PT)
 
   return (
-    <div data-ws-body="" className={cn(VERTICAL, 'size-full [&_b]:font-bold')} style={{ '--u': `${BODY_PT}pt`, fontSize: `${BODY_PT}pt`, lineHeight: WENSHU.lineHeight } as CSSProperties}>
-      <Flow indent={7.5} className="font-bold" style={{ fontSize: `${WENSHU.titlePt}pt`, lineHeight: WENSHU.titleLineHeight }}>制星補運文疏</Flow>
+    <div data-ws-body="" className={cn(VERTICAL, 'relative size-full [&_b]:font-bold')} style={{ '--u': `${BODY_PT}pt`, '--gap': mm(WENSHU.columnGap), fontSize: `${BODY_PT}pt`, lineHeight: WENSHU.lineHeight, left: 'calc(var(--gap) / 2)' } as CSSProperties}>
+      <Flow indent={7.5} lineHeight={WENSHU.titleLineHeight} className="font-bold" style={{ fontSize: `${WENSHU.titlePt}pt` }}>制星補運文疏</Flow>
       <Col><At depth={0}>聖德巍峨　轉運禳星凶即散　神恩浩蕩　延生整斗福長臻</At></Col>
       <Col><At depth={1}>大教遠流示一乘歸元之路</At><At depth={19.4}>今據</At></Col>
       <Col><At depth={1}>神功叵測開眾生方便之門</At></Col>
@@ -103,7 +114,8 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
         竭蟻悃以皈依冀鴻庥之加被 道制凶轉運植福延生{believer}<b>{inlineName(person.name)}</b>流庚<b>{birth.year}</b>年<b>{birth.month}</b>月<b>{birth.day}</b>日<b>{birth.hour}</b>時生暨閤家人等謹露丹誠跪叩
       </Flow>
       <Col><At depth={1.85}>一泗天下</At><At depth={6.35}>南贍部洲</At></Col>
-      <Flow>中華民國<b>{person.cityDistrict}{verticalAddress(person.address)}</b></Flow>
+      {/* 「中華民國」後空一個全形字（2026-12-17 主人） */}
+      <Flow>中華民國　<b>{person.cityDistrict}{verticalAddress(person.address)}</b></Flow>
       <Col><At depth={0}>地方人民奉佛植福延禧誦經消災厄</At></Col>
       <Col><At depth={18.9}>虔誠焚香禮拜</At><EndAt depth={33}>{birth.year}</EndAt><At depth={33}>年</At></Col>
       <Col>
@@ -137,11 +149,11 @@ export function Sheet({ person, temple, ritual, petition }: { person: WenshuShee
       <Col>{believer === '信士信女' && <At depth={9.4} className="font-bold">信女</At>}</Col>
       <Col><At depth={0}>上蒼之蔭護叨感</At></Col>
       <Col><At depth={0}>聖真之提拔日在</At></Col>
-      {/* 照廟方的文疏，這行比旁邊低一個字 */}
+      {/* 照廟方的文疏，這兩行比旁邊低一個字（照片量 0.92、0.98 字） */}
       <Col><At depth={1}>三光之下、難免褻瀆於聖賢身五濁之中、不無招障之過咎、以致命運乖蹇凶曜強侵連年</At></Col>
-      <Col><At depth={1.9}>坎坷累歲迍遭獨犯</At></Col>
+      <Col><At depth={1}>坎坷累歲迍遭獨犯</At></Col>
       <Flow>
-        諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt` }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼、垂青恩准、驅凶降吉、散禍臻祥、元辰振作、運限開通、民康物阜、國泰家寧、男添百福、女納千祥、閤家感德百叩
+        諸凶星及斗部一切凶神惡煞神君今涓 <b style={{ fontSize: `${WENSHU.ritualPt}pt`, lineHeight: gapped(WENSHU.lineHeight) }}>{orBlank(ritual.year)} 年 {orBlank(ritual.month)} 月 {orBlank(ritual.day)} 日</b>虔備香花果品供恭備真經 伏懇聖心保赤慧眼、垂青恩准、驅凶降吉、散禍臻祥、元辰振作、運限開通、民康物阜、國泰家寧、男添百福、女納千祥、閤家感德百叩
       </Flow>
       <Col><At depth={3.8}>伏</At><At depth={7.3}>願</At><At depth={8.9}>八卦制星移運轉運行</At></Col>
       <Flow hanging={2}>
