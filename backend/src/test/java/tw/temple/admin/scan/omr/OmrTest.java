@@ -176,7 +176,7 @@ class OmrTest {
         PageAligner.Result r = PageAligner.align(blank);
         assertThat(r.aligned()).isFalse();
         assertThat(r.qrText()).isEmpty();
-        assertThat(r.problem()).contains("對位方塊");
+        assertThat(r.problem()).contains("對位記號");
     }
 
     @Test
@@ -199,16 +199,17 @@ class OmrTest {
     @Test
     void manyRandomScannerPagesMeetTheAccuracyTarget() {
         Random rnd = new Random(2027);
-        List<MmRect> boxes = SyntheticScan.formBoxes(23);
-        int confident = 0;
-        int wrong = 0;
-        int uncertain = 0;
-        int total = 0;
+        // 一頁 24 列：前 21 列是印好的成員（黑框），最後 3 列是新成員空白列（淡灰細框，不找框線）
+        List<MmRect> all = SyntheticScan.formBoxes(24);
+        List<MmRect> black = all.subList(0, 21 * 3);
+        List<MmRect> grey = all.subList(21 * 3, all.size());
+        int[] blackStats = new int[4];
+        int[] greyStats = new int[4];
         List<String> errors = new ArrayList<>();
         for (int page = 0; page < 30; page++) {
-            Paper paper = form(new QrPayload(2027, 100 + page, 1, 1, 1).text(), boxes);
+            Paper paper = form(new QrPayload(2027, 100 + page, 1, 1, 1).text(), black).printBlankBoxes(grey);
             List<Mark> marks = new ArrayList<>();
-            for (MmRect b : boxes) {
+            for (MmRect b : all) {
                 Mark m = SyntheticScan.randomMark(rnd);
                 marks.add(m);
                 paper.mark(b, m, rnd);
@@ -217,31 +218,54 @@ class OmrTest {
             if (page % 7 == 3) {
                 d = d.withUpsideDown();
             }
-            BufferedImage scan = SyntheticScan.scan(paper, d, rnd);
-            List<BoxReader.Reading> readings = read(scan, boxes);
-            for (int i = 0; i < boxes.size(); i++) {
-                if (System.getenv("OMR_DEBUG") != null) {
-                    BoxReader.Reading x = readings.get(i);
-                    System.out.printf("DBG %s %s %.3f %.3f %.2f %.2f%n", marks.get(i), x.state(), x.dark(), x.light(), x.found().x() - boxes.get(i).x(), x.found().y() - boxes.get(i).y());
-                }
-                total++;
-                State s = readings.get(i).state();
-                if (s == State.UNCERTAIN) {
-                    uncertain++;
-                    continue;
-                }
-                confident++;
-                if (s != marks.get(i).truth()) {
-                    wrong++;
-                    errors.add("page " + page + " box " + i + " " + marks.get(i) + " -> " + readings.get(i));
+            PageAligner.Result r = PageAligner.align(SyntheticScan.scan(paper, d, rnd));
+            assertThat(r.aligned()).as("page %d", page).isTrue();
+            try (BoxReader reader = new BoxReader(r.image())) {
+                for (int i = 0; i < all.size(); i++) {
+                    boolean isGrey = i >= black.size();
+                    BoxReader.Reading x = reader.box(all.get(i), !isGrey);
+                    int[] st = isGrey ? greyStats : blackStats;
+                    st[0]++;
+                    if (x.state() == State.UNCERTAIN) {
+                        st[1]++;
+                    } else {
+                        st[2]++;
+                        if (x.state() != marks.get(i).truth()) {
+                            st[3]++;
+                            errors.add("page " + page + " box " + i + (isGrey ? "（淡灰）" : "") + " " + marks.get(i) + " -> " + x);
+                        }
+                    }
                 }
             }
         }
-        double accuracy = 1 - (double) wrong / confident;
-        double uncertainRate = (double) uncertain / total;
-        System.out.printf("合成掃描 %d 框：有把握 %d、錯 %d（%.3f%%）、不確定 %d（%.2f%%）%n", total, confident, wrong, accuracy * 100, uncertain, uncertainRate * 100);
+        for (String[] k : new String[][] {{"黑框", ""}, {"淡灰框", ""}}) {
+            int[] st = k[0].equals("黑框") ? blackStats : greyStats;
+            System.out.printf("合成掃描 %s %d 框：有把握 %d、錯 %d（%.3f%%）、不確定 %d（%.2f%%）%n", k[0], st[0], st[2], st[3],
+                (1 - (double) st[3] / st[2]) * 100, st[1], (double) st[1] / st[0] * 100);
+        }
         errors.forEach(System.out::println);
-        assertThat(accuracy).isGreaterThanOrEqualTo(0.999);
-        assertThat(uncertainRate).isLessThan(0.03);
+        int confident = blackStats[2] + greyStats[2];
+        int wrong = blackStats[3] + greyStats[3];
+        assertThat(1 - (double) wrong / confident).isGreaterThanOrEqualTo(0.999);
+        assertThat((double) (blackStats[1] + greyStats[1]) / (blackStats[0] + greyStats[0])).isLessThan(0.03);
+        assertThat(greyStats[3]).as("淡灰框判錯").isLessThanOrEqualTo(1);
+    }
+
+    @Test
+    void oldSheetsWithSolidSquaresStillAlign() {
+        Random rnd = new Random(8);
+        List<MmRect> boxes = SyntheticScan.formBoxes(10);
+        Paper paper = new Paper(16).printForm(QR, boxes, FormFrame.V1);
+        for (MmRect b : boxes) {
+            paper.mark(b, Mark.CHECK, rnd);
+        }
+        PageAligner.Result r = PageAligner.align(SyntheticScan.scan(paper, Distortion.scanner(rnd).withUpsideDown(), rnd));
+        assertThat(r.aligned()).isTrue();
+        assertThat(r.qr()).isPresent();
+        try (BoxReader reader = new BoxReader(r.image())) {
+            for (MmRect b : boxes) {
+                assertThat(reader.box(b).state()).isEqualTo(State.CHECKED);
+            }
+        }
     }
 }

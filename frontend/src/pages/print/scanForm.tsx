@@ -24,7 +24,7 @@ export function qrText(year: number, householdNumber: number, page: number, page
   return `TA1|Y=${year}|H=${householdNumber}|P=${page}/${pages}|V=${version}`
 }
 
-/** 四角實心方塊；放在申報單座標系（跟著 zoom），位置由紙上座標換算 */
+/** 四角對位記號：小的實心方塊；放在申報單座標系（跟著 zoom），位置由紙上座標換算 */
 export function Markers() {
   const size = SCAN_FORM.marker / FORM.zoom
   return (

@@ -138,7 +138,8 @@ class ScanImportFlowTest {
                 }
                 rows.add(row);
             }
-            pages.add(Map.of("page", p + 1, "rows", rows));
+            long blanks = rows.stream().filter(r -> r.containsKey("newSlot")).count();
+            pages.add(blanks > 0 ? Map.of("page", p + 1, "rows", rows, "newRows", blanks) : Map.of("page", p + 1, "rows", rows));
             pageBoxes.add(boxes);
         }
         String body = mapper.writeValueAsString(Map.of("year", year, "layoutVersion", FormFrame.LAYOUT_VERSION,

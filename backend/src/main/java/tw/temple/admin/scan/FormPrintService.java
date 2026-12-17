@@ -85,6 +85,14 @@ public class FormPrintService {
             if (pages.get(i).page() != i + 1) {
                 throw ApiException.badRequest("戶 " + h.getHouseholdNumber() + " 的頁碼不連續");
             }
+            SnapPage page = pages.get(i);
+            long blanks = page.rows().stream().filter(r -> r.newSlot() != null).count();
+            if (page.newRows() != null && page.newRows() != blanks) {
+                throw ApiException.badRequest("戶 " + h.getHouseholdNumber() + " 第 " + page.page() + " 頁的空白列數（" + page.newRows() + "）跟列不符");
+            }
+            if (blanks > 0 && page.newRows() == null) {
+                throw ApiException.badRequest("戶 " + h.getHouseholdNumber() + " 第 " + page.page() + " 頁有空白列，要記空白列數");
+            }
             for (SnapRow row : pages.get(i).rows()) {
                 if ((row.memberId() == null) == (row.newSlot() == null)) {
                     throw ApiException.badRequest("每一列要嘛是成員、要嘛是新成員空白列");

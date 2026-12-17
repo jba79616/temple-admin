@@ -81,7 +81,7 @@ const X_GENERAL: Xs = { g: 58.6, y: 72.5, yl: 86.4, leap: 96.3, m: 103.2, mw: 7.
 const X_BAGUA: Xs = { g: 57.5, y: 70.9, yl: 84.8, leap: 92.3, m: 99.3, mw: 6.9, ml: 106.4, d: 113.6, dl: 120.7, h: 127.2, hl: 134.4 }
 
 /**
- * 一張紙。可掃描版另外有：newRows 這張最後印幾列新成員空白列（只有一戶的最後一張有），
+ * 一張紙。可掃描版另外有：newRows 這張最後印幾列新成員空白列（0～3，只有一戶的最後一張有），
  * page / pages 是這一戶的第幾張、共幾張（印進 QR）。
  */
 export interface Sheet { household: FormHousehold; blocks: FormBlock[]; newRows?: number; page?: number; pages?: number }
@@ -96,9 +96,11 @@ function El({ l, t, w, h, pt = 20, lh, cls = '', children }: { l: number; t: num
   )
 }
 
-/** 信眾勾選的圓角方框 */
-function Box({ l, t, w, h }: { l: number; t: number; w: number; h: number }) {
-  return <div className="absolute border-solid border-black" style={{ left: mm(l), top: mm(t), width: mm(w), height: mm(h), borderWidth: mm(FORM.boxBorder), borderRadius: mm(FORM.boxRadius) }} />
+/** 信眾勾選的圓角方框；light 是新成員空白列用的淡灰細框 */
+function Box({ l, t, w, h, light }: { l: number; t: number; w: number; h: number; light?: boolean }) {
+  return <div className="absolute border-solid border-black" data-box={light ? 'light' : undefined}
+    style={{ left: mm(l), top: mm(t), width: mm(w), height: mm(h), borderWidth: mm(light ? SCAN_FORM.blank.boxBorder : FORM.boxBorder), borderRadius: mm(FORM.boxRadius),
+      ...(light ? { borderColor: SCAN_FORM.blank.color } : {}) }} />
 }
 
 /** 手寫格的淡灰底線 */
@@ -163,10 +165,9 @@ function Birth({ p, x, h, dy }: { p: FormPerson; x: Xs; h: number; dy: number })
 /** 三個勾選框的左緣（光明、文昌、太歲）、大小、離列頂的距離 */
 const LAMP_BOX_L = [0.9, 9.7, 18.3]
 const LAMP_BOX = { w: 8.1, h: 7.8, t: 0.3 }
-/** 新成員空白列的手寫格（左緣、寬），格子底線在列頂下 GUIDE_T */
+/** 新成員空白列的手寫格（左緣、寬）：姓名、性別、生辰（一整格，不再印年月日時生），底線在列頂下 GUIDE_T */
 const WRITE_SLOTS = [
-  { l: NAME_L, w: NAME_W }, { l: X_GENERAL.g, w: 11.9 }, { l: X_GENERAL.y, w: 13.5 },
-  { l: X_GENERAL.leap, w: 14.3 }, { l: 118.0, w: 7.0 }, { l: 132.3, w: 6.7 },
+  { l: NAME_L, w: NAME_W }, { l: X_GENERAL.g, w: 11.9 }, { l: X_GENERAL.y, w: 153.3 - X_GENERAL.y },
 ]
 const GUIDE_T = 8.4
 const NEW_AREA_W = 160
@@ -174,24 +175,28 @@ const NEW_AREA_W = 160
 function NewMemberHead() {
   return (
     <Band h={SCAN_FORM.newHeadHeight}>
-      {['光', '文', '太'].map((c, i) => <El key={c} l={2.5 + i * 8.8} t={0.8} w={5.0} h={5.9} pt={14} cls="b">{c}</El>)}
-      <El l={NAME_L} t={0.8} w={150} h={5.9} pt={13} cls="b">新安的人請寫在下面：姓名、性別、生辰</El>
+      <div className="contents" style={{ color: SCAN_FORM.blank.text }}>
+        {['光', '文', '太'].map((c, i) => <El key={c} l={2.5 + i * 8.8} t={0.8} w={5.0} h={5.9} pt={14} cls="b">{c}</El>)}
+        <El l={NAME_L} t={0.8} w={150} h={5.9} pt={13} cls="b">新安的人請寫在下面：姓名、性別、生辰</El>
+      </div>
     </Band>
   )
 }
 
+/** 一列新成員空白列：淡灰細框和底線，不印字 */
 function NewMemberRow() {
-  const x = X_GENERAL
   return (
     <Band h={ROW_H.general}>
-      {LAMP_BOX_L.map((l) => <Box key={l} l={l} t={LAMP_BOX.t} w={LAMP_BOX.w} h={LAMP_BOX.h} />)}
+      {LAMP_BOX_L.map((l) => <Box key={l} l={l} t={LAMP_BOX.t} w={LAMP_BOX.w} h={LAMP_BOX.h} light />)}
       {WRITE_SLOTS.map((g) => <Guide key={g.l} l={g.l} t={GUIDE_T} w={g.w} />)}
-      <El l={x.yl} t={0.2} w={7.1} h={8.5}>年</El>
-      <El l={x.ml} t={0} w={7.1} h={8.5}>月</El>
-      <El l={x.dl} t={0} w={7.1} h={8.5}>日</El>
-      <El l={x.hl} t={0} w={14.3} h={8.5}>時生</El>
     </Band>
   )
+}
+
+/** 這戶最後一頁剩下的高度放得下幾列空白列（最多 3 列，含標題；連標題加 1 列都放不下是 0） */
+export function blankRowsFit(room: number): number {
+  const n = Math.floor((room - SCAN_FORM.newHeadHeight) / ROW_H.general + 1e-6)
+  return Math.max(0, Math.min(SCAN_FORM.newRows, n))
 }
 
 /** 八卦轉運斗單寫斗型編號的框（申報單座標），列頂下 t */
@@ -255,7 +260,7 @@ function Hint({ p, lamps, h }: { p: FormPerson; lamps: FormLamp[]; h: number }) 
   const g = SCAN_FORM.hint
   return (
     <El l={g.left} t={(h - lines.length * g.lineHeight) / 2} w={g.width} h={lines.length * g.lineHeight} pt={g.pt} lh={g.lineHeight}>
-      {lines.map((line) => <div key={line} data-form-hint="">{line}</div>)}
+      {lines.map((line) => <div key={line} data-form-hint="" style={{ color: g.color }}>{line}</div>)}
     </El>
   )
 }
@@ -371,19 +376,11 @@ export function paginate(data: ApplicationForm, scannable = false): Sheet[] {
         used += row
       }
     }
-    if (scannable && kind === 'general') {
-      // 可掃描版：每戶最後接新成員空白列，標題和列不拆到兩頁；放不下 3 列就 2 列，2 列也放不下就換一頁印 3 列
-      const need = (n: number) => SCAN_FORM.newHeadHeight + n * ROW_H.general
-      let n: number = SCAN_FORM.newRows
-      if (!page || used + need(SCAN_FORM.newRowsMin) > budget) {
-        page = { household, blocks: [] }
-        sheets.push(page)
-        used = top
-      } else if (used + need(n) > budget) {
-        n = SCAN_FORM.newRowsMin
-      }
+    if (scannable && kind === 'general' && page) {
+      // 可掃描版：每戶最後一頁剩下的空間放得下幾列空白列就印幾列（最多 3 列），放不下就不印，不另外換頁
+      const n = blankRowsFit(budget - used)
       page.newRows = n
-      used += need(n)
+      used += n > 0 ? SCAN_FORM.newHeadHeight + n * ROW_H.general : 0
     }
     if (scannable) {
       const own = sheets.slice(first)
@@ -395,12 +392,14 @@ export function paginate(data: ApplicationForm, scannable = false): Sheet[] {
 
 /** 可掃描版要送去登記的版面快照：一戶一份，每張紙一頁 */
 export function formSnapshots(sheets: Sheet[], lamps: number[], kind: 'general' | 'bagua' = 'general') {
-  const byHousehold = new Map<number, { householdId: number; pages: { page: number; rows: SnapRow[] }[] }>()
+  const byHousehold = new Map<number, { householdId: number; pages: { page: number; rows: SnapRow[]; newRows?: number }[] }>()
   for (const s of sheets) {
     const id = s.household.householdId
     if (id == null) continue
     const entry = byHousehold.get(id) ?? { householdId: id, pages: [] }
-    entry.pages.push({ page: s.page ?? entry.pages.length + 1, rows: sheetRows(s, lamps, kind) })
+    // 一般燈的最後一頁記這戶印了幾列空白列（0～3），掃描端照這個知道有沒有新成員區
+    const last = kind === 'general' && s.page === s.pages
+    entry.pages.push({ page: s.page ?? entry.pages.length + 1, rows: sheetRows(s, lamps, kind), ...(last ? { newRows: s.newRows ?? 0 } : {}) })
     byHousehold.set(id, entry)
   }
   return [...byHousehold.values()]
@@ -416,8 +415,8 @@ export default function ApplicationFormPrint() {
   const scannable = params.get('scannable') === '1'
   const bagua = scope === 'BAGUA'
   const formKind: FormKind = bagua ? 'BAGUA' : 'GENERAL'
-  // 提示小字（去年有安、建議安太歲）：預設不印，給主人看樣張再決定
-  const hints = params.get('hints') === '1' && !bagua
+  // 提示小字（去年有安、建議安太歲）：可掃描版預設印（hints=0 不印），舊版預設不印（hints=1 才印）；八卦斗單不印
+  const hints = !bagua && (scannable ? params.get('hints') !== '0' : params.get('hints') === '1')
 
   useEffect(() => {
     const year = params.get('year')

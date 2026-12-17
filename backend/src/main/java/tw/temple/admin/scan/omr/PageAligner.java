@@ -19,7 +19,7 @@ import org.opencv.imgproc.Imgproc;
 
 /**
  * 一頁掃描圖 → 拉正成紙上座標的影像（每公釐 {@link FormFrame#PX_PER_MM} 像素）。
- * 步驟：整張讀 QR → 找四角實心方塊 → 用 QR 的位置（讀不到時看右上角 QR 那塊黑不黑）決定上下 → 透視轉換拉正。
+ * 步驟：整張讀 QR → 找四角對位記號（實心方塊、回字或 L 角線，見 {@link Anchor}）→ 用 QR 的位置（讀不到時看右上角 QR 那塊黑不黑）決定上下 → 透視轉換拉正。
  * 紙放歪、縮放、上下顛倒、橫著掃、手機斜拍都可以；找不到四個方塊就只回 QR（如果有）。
  */
 public final class PageAligner {
@@ -42,32 +42,44 @@ public final class PageAligner {
     }
 
     public static Result align(BufferedImage image) {
+        return align(image, FormFrame.LAYOUTS);
+    }
+
+    /** 依序試這些版面的對位記號，第一個找得到四角的就用它（現在的版面在前、舊版在後） */
+    public static Result align(BufferedImage image, List<FormLayout> layouts) {
         Mat gray = Cv.gray(image);
         try {
-            return align(gray);
+            return align(gray, layouts);
         } finally {
             gray.release();
         }
     }
 
-    static Result align(Mat gray) {
+    static Result align(Mat gray, List<FormLayout> layouts) {
         int w = gray.cols();
         int h = gray.rows();
         Optional<QrReader.Hit> qr = QrReader.read(Cv.bytes(gray), w, h);
         double pxPerMm = Math.min(w, h) / FormFrame.PAPER_W;
         Mat norm = normalizeLight(gray, odd(pxPerMm * 12));
         try {
-            List<Candidate> candidates = markerCandidates(norm, pxPerMm);
-            Point[] quad = bestQuad(candidates);
-            if (quad == null) {
-                return new Result(qr.map(QrReader.Hit::text), null, 0, "找不到四個角的對位方塊");
+            Point[] quad = null;
+            FormLayout layout = layouts.get(0);
+            for (FormLayout l : layouts) {
+                quad = bestQuad(markerCandidates(norm, pxPerMm, l.anchor()));
+                if (quad != null) {
+                    layout = l;
+                    break;
+                }
             }
-            Point[] corners = orient(quad, qr, norm);
+            if (quad == null) {
+                return new Result(qr.map(QrReader.Hit::text), null, 0, "找不到四個角的對位記號");
+            }
+            Point[] corners = orient(quad, qr, norm, layout.qr());
             Mat aligned = warp(gray, corners);
             try {
                 Optional<String> text = qr.map(QrReader.Hit::text);
                 if (text.isEmpty()) {
-                    text = readQrInAligned(aligned);
+                    text = readQrInAligned(aligned, layout.qr());
                 }
                 double angle = Math.toDegrees(Math.atan2(corners[1].y - corners[0].y, corners[1].x - corners[0].x));
                 int rotation = (int) Math.round(((angle % 360) + 360) % 360);
@@ -99,38 +111,110 @@ public final class PageAligner {
         return n % 2 == 0 ? n + 1 : n;
     }
 
-    private static List<Candidate> markerCandidates(Mat norm, double pxPerMm) {
+    private static List<Candidate> markerCandidates(Mat norm, double pxPerMm, Anchor anchor) {
         Mat bin = new Mat();
         Imgproc.threshold(norm, bin, 120, 255, Imgproc.THRESH_BINARY_INV);
         List<MatOfPoint> contours = new ArrayList<>();
         Mat hierarchy = new Mat();
-        Imgproc.findContours(bin, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE);
-        double expected = FormFrame.MARKER * pxPerMm;
+        int mode = anchor.style() == Anchor.Style.RING ? Imgproc.RETR_CCOMP : Imgproc.RETR_EXTERNAL;
+        Imgproc.findContours(bin, contours, hierarchy, mode, Imgproc.CHAIN_APPROX_SIMPLE);
+        double expected = anchor.size() * pxPerMm;
         List<Candidate> out = new ArrayList<>();
         try {
-            for (MatOfPoint c : contours) {
-                double area = Imgproc.contourArea(c);
-                double side = Math.sqrt(area);
-                if (side < expected * 0.3 || side > expected * 1.8) {
-                    c.release();
-                    continue;
+            for (int i = 0; i < contours.size(); i++) {
+                MatOfPoint c = contours.get(i);
+                Candidate k = switch (anchor.style()) {
+                    case SOLID -> solidCandidate(bin, c, expected);
+                    case RING -> {
+                        double[] hi = hierarchy.get(0, i);
+                        yield hi[3] < 0 && hi[2] >= 0 ? ringCandidate(bin, c, expected) : null;
+                    }
+                    case CORNER -> cornerCandidate(bin, c, expected, anchor.line() * pxPerMm);
+                };
+                if (k != null) {
+                    out.add(k);
                 }
-                MatOfPoint2f c2 = new MatOfPoint2f(c.toArray());
-                RotatedRect r = Imgproc.minAreaRect(c2);
-                c2.release();
-                double rw = r.size.width;
-                double rh = r.size.height;
-                boolean squareish = Math.min(rw, rh) / Math.max(rw, rh) > 0.7 && area / (rw * rh) > 0.8;
-                if (squareish && solid(bin, c) > 0.85) {
-                    out.add(new Candidate(r.center, side));
-                }
-                c.release();
             }
         } finally {
+            contours.forEach(Mat::release);
             Cv.release(bin, hierarchy);
         }
         out.sort(Comparator.comparingDouble(Candidate::side).reversed());
         return out.size() > 16 ? out.subList(0, 16) : out;
+    }
+
+    /** 實心方塊：接近正方形、輪廓裡幾乎全黑 */
+    private static Candidate solidCandidate(Mat bin, MatOfPoint c, double expected) {
+        double area = Imgproc.contourArea(c);
+        double side = Math.sqrt(area);
+        if (side < expected * 0.3 || side > expected * 1.8) {
+            return null;
+        }
+        MatOfPoint2f c2 = new MatOfPoint2f(c.toArray());
+        RotatedRect r = Imgproc.minAreaRect(c2);
+        c2.release();
+        double rw = r.size.width;
+        double rh = r.size.height;
+        boolean squareish = Math.min(rw, rh) / Math.max(rw, rh) > 0.7 && area / (rw * rh) > 0.8;
+        return squareish && solid(bin, c) > 0.85 ? new Candidate(r.center, side) : null;
+    }
+
+    /** 「回」字：外框接近正方形、裡面有洞、黑的比例在空心框和實心之間、正中間有小黑點 */
+    private static Candidate ringCandidate(Mat bin, MatOfPoint c, double expected) {
+        Rect b = Imgproc.boundingRect(c);
+        double side = Math.sqrt((double) b.width * b.height);
+        if (side < expected * 0.5 || side > expected * 1.6 || Math.min(b.width, b.height) < 0.8 * Math.max(b.width, b.height)) {
+            return null;
+        }
+        double fill = fillRatio(bin, b);
+        int cw = Math.max(2, b.width / 6);
+        int ch = Math.max(2, b.height / 6);
+        double dot = fillRatio(bin, new Rect(b.x + b.width / 2 - cw / 2, b.y + b.height / 2 - ch / 2, cw, ch));
+        return fill > 0.3 && fill < 0.8 && dot > 0.5 ? new Candidate(new Point(b.x + b.width / 2.0, b.y + b.height / 2.0), side) : null;
+    }
+
+    /** L 形角線：外框接近正方形、黑的很少，相鄰兩邊有線、另外兩邊空著 */
+    private static Candidate cornerCandidate(Mat bin, MatOfPoint c, double expected, double linePx) {
+        Rect b = Imgproc.boundingRect(c);
+        double side = Math.sqrt((double) b.width * b.height);
+        if (side < expected * 0.5 || side > expected * 1.6 || Math.min(b.width, b.height) < 0.8 * Math.max(b.width, b.height)) {
+            return null;
+        }
+        double fill = fillRatio(bin, b);
+        if (fill < 0.08 || fill > 0.5) {
+            return null;
+        }
+        int band = (int) Math.max(2, Math.round(linePx * 1.6));
+        double top = fillRatio(bin, new Rect(b.x, b.y, b.width, band));
+        double bottom = fillRatio(bin, new Rect(b.x, b.y + b.height - band, b.width, band));
+        double left = fillRatio(bin, new Rect(b.x, b.y, band, b.height));
+        double right = fillRatio(bin, new Rect(b.x + b.width - band, b.y, band, b.height));
+        boolean[] on = {top > 0.45, right > 0.45, bottom > 0.45, left > 0.45};
+        boolean[] off = {top < 0.25, right < 0.25, bottom < 0.25, left < 0.25};
+        for (int i = 0; i < 4; i++) {
+            int j = (i + 1) % 4;
+            int k = (i + 2) % 4;
+            int m = (i + 3) % 4;
+            if (on[i] && on[j] && off[k] && off[m]) {
+                return new Candidate(new Point(b.x + b.width / 2.0, b.y + b.height / 2.0), side);
+            }
+        }
+        return null;
+    }
+
+    private static double fillRatio(Mat bin, Rect r) {
+        Rect c = r;
+        int x0 = Math.max(0, c.x);
+        int y0 = Math.max(0, c.y);
+        int x1 = Math.min(bin.cols(), c.x + c.width);
+        int y1 = Math.min(bin.rows(), c.y + c.height);
+        if (x1 <= x0 || y1 <= y0) {
+            return 0;
+        }
+        Mat roi = bin.submat(new Rect(x0, y0, x1 - x0, y1 - y0));
+        double v = (double) Core.countNonZero(roi) / ((double) (x1 - x0) * (y1 - y0));
+        roi.release();
+        return v;
     }
 
     /** 輪廓裡面真的是黑的比例；空心的框（勾選框、QR 的定位點）會很低。 */
@@ -251,7 +335,7 @@ public final class PageAligner {
      * 四點依序對到左上、右上、右下、左下。短邊（187mm）是上下邊，所以只剩「正」和「倒」兩種；
      * 有 QR 就看 QR 在哪一角，沒有就看哪一種的右上角 QR 區比較黑。
      */
-    private static Point[] orient(Point[] q, Optional<QrReader.Hit> qr, Mat norm) {
+    private static Point[] orient(Point[] q, Optional<QrReader.Hit> qr, Mat norm, MmRect qrRect) {
         List<Point[]> options = new ArrayList<>();
         for (int s = 0; s < 4; s++) {
             Point[] o = {q[s], q[(s + 1) % 4], q[(s + 2) % 4], q[(s + 3) % 4]};
@@ -265,11 +349,11 @@ public final class PageAligner {
             Mat toImage = Imgproc.getPerspectiveTransform(paperPoints(1), new MatOfPoint2f(o));
             double score;
             if (qr.isPresent()) {
-                Point p = map(toImage, new Point(FormFrame.QR.cx(), FormFrame.QR.cy()));
+                Point p = map(toImage, new Point(qrRect.cx(), qrRect.cy()));
                 double[] c = qr.get().center();
                 score = Math.hypot(p.x - c[0], p.y - c[1]);
             } else {
-                score = meanInRect(norm, toImage, FormFrame.QR);
+                score = meanInRect(norm, toImage, qrRect);
             }
             toImage.release();
             if (score < bestScore) {
@@ -335,9 +419,9 @@ public final class PageAligner {
     }
 
     /** 整張讀不到時，拉正後只切右上角 QR 那塊、放大兩倍再讀一次。 */
-    private static Optional<String> readQrInAligned(Mat aligned) {
+    private static Optional<String> readQrInAligned(Mat aligned, MmRect qr) {
         double px = FormFrame.PX_PER_MM;
-        MmRect r = FormFrame.QR.inset(-6);
+        MmRect r = qr.inset(-6);
         Mat crop = aligned.submat(clamp(r, px, aligned.cols(), aligned.rows())).clone();
         Mat big = new Mat();
         try {
@@ -347,7 +431,7 @@ public final class PageAligner {
                 t = QrReader.read(Cv.bytes(crop), crop.cols(), crop.rows()).map(QrReader.Hit::text);
             }
             if (t.isEmpty()) {
-                t = QrReader.readGrid(aligned, FormFrame.QR, FormFrame.PX_PER_MM);
+                t = QrReader.readGrid(aligned, qr, FormFrame.PX_PER_MM);
             }
             return t;
         } finally {

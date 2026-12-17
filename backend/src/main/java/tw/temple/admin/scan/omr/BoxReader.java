@@ -61,7 +61,15 @@ public final class BoxReader implements AutoCloseable {
     }
 
     public Reading box(MmRect rect) {
-        MmRect found = locate(rect);
+        return box(rect, true);
+    }
+
+    /**
+     * search=false：不找框線、直接用快照的位置。新成員空白列的框是淡灰細線，掃描後框線不夠黑，
+     * 用找的反而可能被勾的筆畫拉偏；拉正後的位置誤差實測約 0.1～0.2mm，框內縮 1.5mm 綽綽有餘。
+     */
+    public Reading box(MmRect rect, boolean search) {
+        MmRect found = search ? locate(rect) : rect;
         Rect inner = PageAligner.clamp(found.inset(INSET_MM), px, norm.cols(), norm.rows());
         if (inner.width < 4 || inner.height < 4) {
             return new Reading(State.UNCERTAIN, "missing", 0, 0, found);

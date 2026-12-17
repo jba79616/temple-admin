@@ -689,7 +689,8 @@ export interface SnapBox { lightTypeId: number; rect: PaperRectView }
 /** 申報單的一列：印好的成員（memberId）或新成員空白列（newSlot）；write 手寫格、area 放大顯示的範圍 */
 export interface SnapRow { memberId: number | null; newSlot: number | null; boxes: SnapBox[]; write?: PaperRectView[]; area?: PaperRectView }
 
-export interface HouseholdSnapshot { householdId: number; pages: { page: number; rows: SnapRow[] }[] }
+/** newRows：一般燈申報單這戶最後一頁印了幾列新成員空白列（0～3），其他頁不帶 */
+export interface HouseholdSnapshot { householdId: number; pages: { page: number; rows: SnapRow[]; newRows?: number }[] }
 
 /** GENERAL 參加安斗申報單（勾選框）、BAGUA 八卦轉運斗單（手寫斗型編號） */
 export type FormKind = 'GENERAL' | 'BAGUA'

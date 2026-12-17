@@ -137,14 +137,16 @@ public final class SyntheticScan {
             return image;
         }
 
-        /** 印好的單子：四角方塊、QR、勾選框、每列一些「字」 */
+        /** 印好的單子（現在的版面）：四角記號、QR、勾選框、每列一些「字」 */
         public Paper printForm(String qrText, List<MmRect> boxes) {
+            return printForm(qrText, boxes, FormFrame.CURRENT);
+        }
+
+        public Paper printForm(String qrText, List<MmRect> boxes, FormLayout layout) {
             g.setColor(Color.BLACK);
-            for (double[] c : FormFrame.MARKER_CENTERS) {
-                g.fill(new java.awt.geom.Rectangle2D.Double(c[0] - FormFrame.MARKER / 2, c[1] - FormFrame.MARKER / 2, FormFrame.MARKER, FormFrame.MARKER));
-            }
+            drawAnchors(layout.anchor());
             if (qrText != null) {
-                drawQr(qrText);
+                drawQr(qrText, layout.qr());
             }
             g.setStroke(new BasicStroke(0.8f));
             for (MmRect b : boxes) {
@@ -157,16 +159,59 @@ public final class SyntheticScan {
                 }
                 g.setStroke(new BasicStroke(0.8f));
             }
+            // 角落附近真的單子也有字：標題、「戶號」、頁碼、「計　元」
+            g.setStroke(new BasicStroke(0.6f));
+            for (double[] t : new double[][] {{6, 16.5}, {14, 16.5}, {60, 8}, {75, 8}, {90, 8}, {150, 8}, {100, 283}, {157, 281.5}, {188, 281.5}}) {
+                g.draw(new java.awt.geom.Rectangle2D.Double(t[0], t[1], 4.5, 4.5));
+                g.draw(new java.awt.geom.Line2D.Double(t[0], t[1] + 2.2, t[0] + 4.5, t[1] + 2.2));
+                g.draw(new java.awt.geom.Line2D.Double(t[0] + 2.2, t[1], t[0] + 2.2, t[1] + 4.5));
+            }
             g.setFont(g.getFont().deriveFont(5f));
             g.drawString("TEMPLE FORM", 80, 10);
             return this;
         }
 
-        private void drawQr(String text) {
+        /** 新成員空白列的框：淡灰細線（跟前端 SCAN_FORM.blank 一樣 #a8a8a8、0.3mm） */
+        public Paper printBlankBoxes(List<MmRect> boxes) {
+            g.setColor(new Color(0xa8, 0xa8, 0xa8));
+            g.setStroke(new BasicStroke(0.3f));
+            for (MmRect b : boxes) {
+                g.draw(new RoundRectangle2D.Double(b.x() + 0.15, b.y() + 0.15, b.w() - 0.3, b.h() - 0.3, 3.2, 3.2));
+            }
+            g.setColor(Color.BLACK);
+            return this;
+        }
+
+        void drawAnchors(Anchor a) {
+            for (double[] c : FormFrame.MARKER_CENTERS) {
+                double x = c[0] - a.size() / 2;
+                double y = c[1] - a.size() / 2;
+                double s = a.size();
+                double t = a.line();
+                switch (a.style()) {
+                    case SOLID -> g.fill(new java.awt.geom.Rectangle2D.Double(x, y, s, s));
+                    case RING -> {
+                        java.awt.geom.Area ring = new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(x, y, s, s));
+                        ring.subtract(new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(x + t, y + t, s - 2 * t, s - 2 * t)));
+                        g.fill(ring);
+                        double d = a.ringDot();
+                        g.fill(new java.awt.geom.Rectangle2D.Double(c[0] - d / 2, c[1] - d / 2, d, d));
+                    }
+                    case CORNER -> {
+                        // 兩條邊貼紙的外側：左上角＝上、左；右上＝上、右；右下＝下、右；左下＝下、左
+                        boolean left = c[0] < 105;
+                        boolean top = c[1] < 148;
+                        g.fill(new java.awt.geom.Rectangle2D.Double(x, top ? y : y + s - t, s, t));
+                        g.fill(new java.awt.geom.Rectangle2D.Double(left ? x : x + s - t, y, t, s));
+                    }
+                }
+            }
+        }
+
+        private void drawQr(String text, MmRect r) {
             try {
                 BitMatrix m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0,
                     Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.L, EncodeHintType.MARGIN, 0));
-                MmRect r = FormFrame.QR;
                 double cell = r.w() / m.getWidth();
                 for (int y = 0; y < m.getHeight(); y++) {
                     for (int x = 0; x < m.getWidth(); x++) {

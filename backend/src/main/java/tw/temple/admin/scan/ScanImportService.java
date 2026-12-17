@@ -294,7 +294,7 @@ public class ScanImportService implements DisposableBean {
             }
             return a.aligned()
                 ? new Recognized(ScanPage.Status.NO_QR, "讀不到 QR，請指定是哪一戶", null, true, imagePath, null, null, null)
-                : new Recognized(ScanPage.Status.NO_MARKERS, "找不到四角的對位方塊，也讀不到 QR", null, false, imagePath, null, null, null);
+                : new Recognized(ScanPage.Status.NO_MARKERS, "找不到四角的對位記號，也讀不到 QR", null, false, imagePath, null, null, null);
         }
         QrPayload p = payload.get();
         Optional<FormPrint> print = prints.findByYearAndHouseholdNumberAndVersion(p.year(), p.householdNumber(), p.version());
@@ -307,7 +307,7 @@ public class ScanImportService implements DisposableBean {
             return new Recognized(ScanPage.Status.UNKNOWN_FORM, "頁碼超出這份單子的頁數", qrText, a.aligned(), imagePath, null, null, null);
         }
         if (!a.aligned()) {
-            return new Recognized(ScanPage.Status.NO_MARKERS, "找不到四角的對位方塊，請看圖勾選", qrText, false, imagePath, p, print.get(), List.of());
+            return new Recognized(ScanPage.Status.NO_MARKERS, "找不到四角的對位記號，請看圖勾選", qrText, false, imagePath, p, print.get(), List.of());
         }
         return new Recognized(ScanPage.Status.OK, null, qrText, true, imagePath, p, print.get(), read(a.image(), snap.get(p.page() - 1)));
     }
@@ -318,7 +318,8 @@ public class ScanImportService implements DisposableBean {
             for (SnapRow row : page.rows()) {
                 List<BoxResult> boxes = new ArrayList<>();
                 for (SnapBox b : row.boxes()) {
-                    BoxReader.Reading r = reader.box(b.rect().mm());
+                    // 新成員空白列是淡灰細框，不找框線
+                    BoxReader.Reading r = reader.box(b.rect().mm(), row.newSlot() == null);
                     boxes.add(new BoxResult(b.lightTypeId(), r.state().name(), r.reason(), Math.round(r.dark() * 1000) / 1000.0, Rect.of(r.found())));
                 }
                 Boolean ink = row.write() == null ? null : row.write().stream().anyMatch(w -> reader.hasInk(w.mm()));

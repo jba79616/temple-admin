@@ -44,7 +44,8 @@ public final class ScanDtos {
     public record SnapRow(Long memberId, Integer newSlot, @NotNull List<@Valid SnapBox> boxes, List<@Valid Rect> write, @Valid Rect area) {
     }
 
-    public record SnapPage(@Min(1) int page, @NotNull List<@Valid SnapRow> rows) {
+    /** newRows：一般燈申報單這戶最後一頁印了幾列新成員空白列（0～3；只用最後一頁剩下的空間，不另外換頁），其他頁是 null */
+    public record SnapPage(@Min(1) int page, @NotNull List<@Valid SnapRow> rows, @Min(0) @Max(3) Integer newRows) {
     }
 
     public record HouseholdSnapshot(@NotNull Long householdId, @NotEmpty @Size(max = 99) List<@Valid SnapPage> pages) {

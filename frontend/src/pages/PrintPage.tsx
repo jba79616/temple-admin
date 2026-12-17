@@ -61,8 +61,8 @@ export default function PrintPage() {
   const [unprintedOnly, setUnprintedOnly] = useState(true)
   // 申報單預設印可掃描版（四角方塊、QR、新成員空白列），收回來可以整批掃描匯入；取消勾選就是跟舊系統一樣的版面
   const [scannable, setScannable] = useState(true)
-  // 申報單上印「去年安了什麼」「今年犯太歲，建議安太歲」的小字：先做選項、預設不印，主人看過樣張再決定
-  const [hints, setHints] = useState(false)
+  // 申報單上印「去年安了什麼」「今年犯太歲，建議安太歲」的淡灰小字：主人看過樣張決定預設印（2026-12-17）
+  const [hints, setHints] = useState(true)
   const [downloadedCards, setDownloadedCards] = useState<PrintedCard[] | null>(null)
   const pdf = usePdfDownload(setError)
 
@@ -75,7 +75,7 @@ export default function PrintPage() {
   useEffect(() => { setYear(currentYear); setFormYear(currentYear - 1) }, [currentYear])
 
   const years = [currentYear, currentYear - 1, currentYear - 2]
-  const formOptions = `${scannable ? '&scannable=1' : ''}${hints ? '&hints=1' : ''}`
+  const formOptions = scannable ? `&scannable=1${hints ? '' : '&hints=0'}` : hints ? '&hints=1' : ''
   const open = async (path: string) => {
     if (!asPdf) {
       window.open(path, '_blank', 'noopener')
@@ -172,7 +172,7 @@ export default function PrintPage() {
           <Checkbox id="form-hints" checked={hints} onCheckedChange={(c) => setHints(c === true)} className="mt-0.5" />
           <Label htmlFor="form-hints" className="flex flex-col items-start gap-0.5 font-normal">
             <span>申報單印提示小字（去年安了哪些燈、今年犯太歲建議安太歲）</span>
-            <span className="text-xs text-muted-foreground">印在每一列生辰的右邊，不影響掃描。八卦轉運斗單不印。</span>
+            <span className="text-xs text-muted-foreground">淡灰小字印在每一列生辰的右邊，不影響掃描。八卦轉運斗單不印。</span>
           </Label>
         </div>
       </Section>
