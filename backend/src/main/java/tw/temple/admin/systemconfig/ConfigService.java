@@ -25,6 +25,9 @@ public class ConfigService {
     /** 帖子標籤整頁平移（mm）：上下正數往下、左右正數往右 */
     public static final String LABEL_OFFSET_Y = "label_offset_y";
     public static final String LABEL_OFFSET_X = "label_offset_x";
+    /** 掃描檔（申報單掃描匯入的 PDF 與每頁影像）上傳後保留幾天，到期自動刪除；1～3650，預設 90 */
+    public static final String SCAN_RETENTION_DAYS = "scan_retention_days";
+    static final int SCAN_RETENTION_MAX = 3650;
     /** 位移的上下限（mm）與小數位數；跟前端 lib/labelOffset 一致 */
     static final BigDecimal LABEL_OFFSET_LIMIT = BigDecimal.TEN;
     static final int LABEL_OFFSET_SCALE = 1;
@@ -53,6 +56,15 @@ public class ConfigService {
     }
 
     @Transactional(readOnly = true)
+    public int scanRetentionDays() {
+        try {
+            return repo.findById(SCAN_RETENTION_DAYS).map(c -> Integer.parseInt(c.getValue().trim())).orElse(90);
+        } catch (NumberFormatException e) {
+            return 90;
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Set<String> taisuiRelations() {
         String raw = repo.findById(TAISUI_RELATIONS).map(SystemConfig::getValue).orElse("");
         Set<String> enabled = new LinkedHashSet<>();
@@ -72,6 +84,9 @@ public class ConfigService {
 
     /** 位移存成最簡寫法（「+3.0」存「3」、「-0」存「0」），各台電腦看到的都一樣。 */
     private String normalize(String key, String value) {
+        if (SCAN_RETENTION_DAYS.equals(key)) {
+            return String.valueOf(Integer.parseInt(value));
+        }
         if (!isLabelOffset(key)) {
             return value;
         }
@@ -107,6 +122,17 @@ public class ConfigService {
             }
             if (mm.abs().compareTo(LABEL_OFFSET_LIMIT) > 0 || mm.stripTrailingZeros().scale() > LABEL_OFFSET_SCALE) {
                 throw ApiException.badRequest("位移必須在 -10 到 10 公釐之間，最多到小數一位");
+            }
+        }
+        if (SCAN_RETENTION_DAYS.equals(key)) {
+            int days;
+            try {
+                days = Integer.parseInt(value.trim());
+            } catch (NumberFormatException ex) {
+                throw ApiException.badRequest("保留天數必須是整數");
+            }
+            if (days < 1 || days > SCAN_RETENTION_MAX) {
+                throw ApiException.badRequest("保留天數必須在 1 到 " + SCAN_RETENTION_MAX + " 天之間");
             }
         }
         if (TAISUI_RELATIONS.equals(key)) {

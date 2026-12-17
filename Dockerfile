@@ -38,6 +38,9 @@ RUN apt-get update \
  && java -cp '/tmp/playwright-lib/*' com.microsoft.playwright.CLI install --with-deps --no-shell chromium \
  && rm -rf /var/lib/apt/lists/* /tmp/playwright-lib \
  && useradd --system --create-home --uid 10001 temple
+# 申報單掃描匯入：/data/scans 放上傳的掃描檔（含個資，保留天數到了自動刪），docker-compose 把主機的 TEMPLE_SCAN_DIR bind mount 到這裡。
+RUN mkdir -p /data/scans && chown temple:temple /data/scans
+ENV TEMPLE_SCAN_DIR=/data/scans
 WORKDIR /app
 COPY --from=backend /app/dependencies/ ./
 COPY --from=backend /app/spring-boot-loader/ ./
