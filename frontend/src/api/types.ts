@@ -577,3 +577,97 @@ export interface WenshuBatch {
   households: number
   sheets: number
 }
+
+// ---- 頌經錄音 ----
+
+export type JoinMode = 'GAP' | 'CROSSFADE'
+export type ChantJobKind = 'EXPORT' | 'SEAMS'
+export type ChantJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'EXPIRED'
+
+export interface TimeRange { startMs: number; endMs: number }
+
+/** 非破壞式剪輯清單：時間都是原始檔上的毫秒；全部是 null／空就是原始錄音。denoise 是第二步預留的。 */
+export interface EditList {
+  trimStartMs: number | null
+  trimEndMs: number | null
+  cuts: TimeRange[]
+  denoise?: string | null
+}
+
+export interface ChantAsset {
+  id: number
+  filename: string
+  durationMs: number
+  sizeBytes: number
+  codec: string | null
+  sampleRate: number | null
+  channels: number | null
+  recordedAt: string | null
+  fileModifiedAt: string | null
+  previewReady: boolean
+  missing: boolean
+}
+
+export interface ChantSegment {
+  id: number
+  position: number
+  asset: ChantAsset
+  edit: EditList
+  editedMs: number
+  joinPointsMs: number[]
+}
+
+export interface ChantMark { atMs: number; label: string }
+
+export interface ChantFile { index: number; name: string; sizeBytes: number; durationMs: number; slot: string | null; marks: ChantMark[] }
+
+export interface ChantJob {
+  id: number
+  kind: ChantJobKind
+  year: number
+  status: ChantJobStatus
+  progress: number | null
+  message: string | null
+  numericNames: boolean
+  /** 「全部燈種一起匯出」：files[0] 是 ZIP */
+  allLamps: boolean
+  slots: string[]
+  files: ChantFile[]
+  createdAt: string
+  finishedAt: string | null
+}
+
+export interface ChantSlot {
+  slot: string
+  name: string
+  number: number
+  programId: number | null
+  version: number
+  joinMode: JoinMode
+  gapMs: number
+  fadeMs: number
+  crossfadeMs: number
+  targetLufs: number
+  manualOrder: boolean
+  intro: ChantAsset | null
+  outro: ChantAsset | null
+  segments: ChantSegment[]
+  totalMs: number
+  lastExport: ChantJob | null
+  lastSeams: ChantJob | null
+}
+
+export interface ChantYear {
+  year: number
+  slots: ChantSlot[]
+  exports: ChantJob[]
+  audioDir: string
+  storageProblem: string | null
+  ffmpeg: string | null
+}
+
+export interface ChantUploadResult { slot: ChantSlot; segmentId: number | null; duplicate: boolean; notice: string | null }
+
+export interface ChantSettings { joinMode: JoinMode; gapMs: number; fadeMs: number; crossfadeMs: number }
+
+export interface ChantPeaks { pointsPerSecond: number; peaks: number[] }
