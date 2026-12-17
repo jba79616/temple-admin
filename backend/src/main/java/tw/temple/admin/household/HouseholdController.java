@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tw.temple.admin.household.HouseholdDtos.HouseholdDetail;
 import tw.temple.admin.household.HouseholdDtos.HouseholdInput;
 import tw.temple.admin.household.HouseholdDtos.HouseholdSummary;
+import tw.temple.admin.household.HouseholdDtos.LastYearView;
 import tw.temple.admin.household.HouseholdDtos.MemberInput;
 import tw.temple.admin.household.HouseholdDtos.MemberView;
 import tw.temple.admin.user.CurrentUser;
@@ -42,6 +43,12 @@ public class HouseholdController {
     @GetMapping("/{id}")
     public HouseholdDetail detail(@PathVariable Long id, @RequestParam(required = false) Integer year) {
         return service.detail(id, year);
+    }
+
+    /** 戶頁「照去年」：這戶在籍成員去年的燈（year 是今年，預設目前年度）。只讀。 */
+    @GetMapping("/{id}/last-year")
+    public LastYearView lastYear(@PathVariable Long id, @RequestParam(required = false) Integer year) {
+        return service.lastYear(id, year);
     }
 
     @PostMapping

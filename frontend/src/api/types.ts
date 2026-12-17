@@ -84,6 +84,12 @@ export interface RecordView {
   unitPrice: number
 }
 
+/** 戶頁「照去年」：year 是去年；records 是這戶現在在籍成員那一年有效的燈。 */
+export interface LastYearView {
+  year: number
+  records: RecordView[]
+}
+
 export interface HouseholdDetail {
   id: number
   householdNumber: number

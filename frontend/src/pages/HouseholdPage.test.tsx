@@ -8,10 +8,11 @@ import { buttonByText, click, flush, key, mount, type, type Mounted } from '../t
 import HouseholdPage from './HouseholdPage'
 
 const api = vi.hoisted(() => ({
+  lastYear: vi.fn(),
   get: vi.fn(), types: vi.fn(), byHousehold: vi.fn(), create: vi.fn(), status: vi.fn(), mailing: vi.fn(), search: vi.fn(),
 }))
 vi.mock('../api', () => ({
-  households: { get: api.get, search: api.search, addMember: vi.fn() },
+  households: { get: api.get, search: api.search, addMember: vi.fn(), lastYear: api.lastYear },
   lightTypes: { list: api.types },
   orders: { byHousehold: api.byHousehold, create: api.create },
   closings: { status: api.status },
@@ -36,6 +37,7 @@ beforeEach(() => {
   auth.role = 'ADMIN'
   window.scrollTo = () => {}
   api.get.mockResolvedValue(DETAIL)
+  api.lastYear.mockResolvedValue({ year: 2025, records: [] })
   api.types.mockResolvedValue([lt(1, '光明燈', 300), lt(2, '文昌燈', 400)])
   api.byHousehold.mockResolvedValue([])
   api.status.mockResolvedValue({ closed: false })

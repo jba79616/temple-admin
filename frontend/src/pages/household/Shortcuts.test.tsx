@@ -7,9 +7,9 @@ import { TooltipProvider } from '../../components/ui/tooltip'
 import { click, flush, focus, key, mount, type, type Mounted } from '../../testing/dom'
 import HouseholdPage from '../HouseholdPage'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), types: vi.fn(), byHousehold: vi.fn(), create: vi.fn(), status: vi.fn(), mailing: vi.fn(), search: vi.fn() }))
+const api = vi.hoisted(() => ({ lastYear: vi.fn(), get: vi.fn(), types: vi.fn(), byHousehold: vi.fn(), create: vi.fn(), status: vi.fn(), mailing: vi.fn(), search: vi.fn() }))
 vi.mock('../../api', () => ({
-  households: { get: api.get, search: api.search, addMember: vi.fn() },
+  households: { get: api.get, search: api.search, addMember: vi.fn(), lastYear: api.lastYear },
   lightTypes: { list: api.types },
   orders: { byHousehold: api.byHousehold, create: api.create },
   closings: { status: api.status },
@@ -35,6 +35,7 @@ let m: Mounted
 beforeEach(() => {
   window.scrollTo = () => {}
   api.get.mockResolvedValue(DETAIL)
+  api.lastYear.mockResolvedValue({ year: 2025, records: [] })
   api.types.mockResolvedValue(TYPES)
   api.byHousehold.mockResolvedValue([])
   api.status.mockResolvedValue({ closed: false })

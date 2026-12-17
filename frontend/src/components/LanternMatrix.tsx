@@ -31,6 +31,10 @@ interface Props {
   fillAll?: FillAll
   /** 因「套用建議」勾上的格子，小字標「建議」 */
   suggested?: (key: string) => boolean
+  /** 因「照去年」勾上的格子，小字標「去年」 */
+  renewed?: (key: string) => boolean
+  /** 照去年時去年有安斗、但沒有斗型（舊資料）的成員：八卦斗格標「去年有斗」，等櫃台選 */
+  baguaToPick?: (memberId: number) => boolean
 }
 
 export interface FillAll {
@@ -112,7 +116,7 @@ function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, 
 
 const CELL = 'px-1 py-0.5 text-center'
 
-export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested }: Props) {
+export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested, renewed, baguaToPick }: Props) {
   const [baguaFor, setBaguaFor] = useState<number | null>(null)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const status = (m: MemberView, t: LightType): CellStatus => statusOf(cells, m.id, t.id)
@@ -190,6 +194,8 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
             const baguaAdds = bagua.filter((t) => status(m, t) === 'add').length
             const baguaRemoves = bagua.filter((t) => status(m, t) === 'remove').length
             const baguaStatus: CellStatus = baguaAdds ? 'add' : baguaRemoves ? 'remove' : picked.length ? 'existing' : 'none'
+            const toPick = baguaStatus === 'none' && !!baguaToPick?.(m.id)
+            const baguaRenewed = baguaAdds > 0 && bagua.every((t) => status(m, t) !== 'add' || !!renewed?.(cellKey(m.id, t.id)))
             return (
               <Fragment key={m.id}>
                 <TableRow data-matrix-row="" data-member-row="" data-member-id={m.id} data-taisui={m.taisui ? '' : undefined}
@@ -208,11 +214,12 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                     const st = status(m, t)
                     const hint = st === 'none' && t.taisui && !!m.taisui
                     const bySuggestion = st === 'add' && !!suggested?.(cellKey(m.id, t.id))
+                    const byRenew = st === 'add' && !bySuggestion && !!renewed?.(cellKey(m.id, t.id))
                     return (
                       <TableCell key={t.id} className={CELL}>
                         <Chip status={hint ? 'hint' : st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`}
-                          title={`${t.name}：${title(t, st)}${hint ? '（犯太歲，建議安）' : bySuggestion ? '（依建議勾的）' : ''}${t.active ? `，${money(t.price)}` : ''}`}
-                          disabled={locked(t, st)} sub={[hint || bySuggestion ? '建議' : '', priceOf(t)].filter(Boolean).join(' ')}
+                          title={`${t.name}：${title(t, st)}${hint ? '（犯太歲，建議安）' : bySuggestion ? '（依建議勾的）' : byRenew ? '（照去年帶的）' : ''}${t.active ? `，${money(t.price)}` : ''}`}
+                          disabled={locked(t, st)} sub={[hint || bySuggestion ? '建議' : byRenew ? '去年' : '', priceOf(t)].filter(Boolean).join(' ')}
                           onClick={() => onToggle(m.id, t.id)}>
                           {t.shortName || t.name}
                         </Chip>
@@ -223,8 +230,10 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                     <TableCell className={CELL}>
                       <Popover open={baguaFor === m.id} onOpenChange={(open) => setBaguaFor(open ? m.id : null)}>
                         <PopoverTrigger asChild>
-                          <Chip status={baguaStatus} col="bagua" label={`${m.name} 八卦斗`}
-                            title={picked.length ? `八卦轉運斗：${picked.map((t) => t.name).join('、')}（B）` : '選八卦轉運斗（B）'}>
+                          <Chip status={toPick ? 'hint' : baguaStatus} col="bagua" label={`${m.name} 八卦斗`}
+                            title={picked.length ? `八卦轉運斗：${picked.map((t) => t.name).join('、')}${baguaRenewed ? '（照去年帶的）' : ''}（B）`
+                              : toPick ? '去年有安八卦斗，舊資料沒有斗型：看單子選斗型（B）' : '選八卦轉運斗（B）'}
+                            sub={toPick ? '去年有斗' : baguaRenewed ? '去年' : undefined}>
                             {picked.length ? `${picked.length} 型` : '八卦'}
                           </Chip>
                         </PopoverTrigger>
@@ -254,7 +263,7 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                     className={cn('hover:bg-transparent focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-primary', m.taisui && 'bg-warning-soft/45')}>
                     <TableCell colSpan={columns} className="px-3 pt-0 pb-2 whitespace-normal">
                       <div className="flex flex-wrap items-center gap-1">
-                        <span className="mr-1 text-xs text-muted-foreground">{m.name} 八卦斗{picked.length ? `（已選 ${picked.length} 型）` : showPrice ? `（每型 ${money(bagua[0].price)}）` : ''}</span>
+                        <span className="mr-1 text-xs text-muted-foreground">{m.name} 八卦斗{picked.length ? `（已選 ${picked.length} 型）` : toPick ? '（去年有斗，斗型待選）' : showPrice ? `（每型 ${money(bagua[0].price)}）` : ''}</span>
                         {bagua.map((t) => {
                           const st = status(m, t)
                           return (
