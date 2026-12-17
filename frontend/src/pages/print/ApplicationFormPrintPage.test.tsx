@@ -60,7 +60,7 @@ describe('ApplicationFormPrint', () => {
     applicationForm.mockResolvedValue(bagua)
     await renderAt('/print/application-form?scope=BAGUA&year=2026')
 
-    expect(applicationForm).toHaveBeenCalledExactlyOnceWith('BAGUA', 2026)
+    expect(applicationForm).toHaveBeenCalledExactlyOnceWith('BAGUA', 2026, undefined, undefined)
     expect(container.querySelector('[data-form-sheet] [data-el="c"]')?.textContent).toBe('雲林縣元長鄉 無極聖殿八卦轉運斗')
   })
 
