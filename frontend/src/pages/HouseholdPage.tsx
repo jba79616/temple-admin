@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { CrownIcon, SparklesIcon, UserPenIcon } from 'lucide-react'
+import { CrownIcon, HistoryIcon, SparklesIcon, UserPenIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { closings as closingsApi, households, lightTypes as lightTypesApi, mailing as mailingApi, members as membersApi, orders as ordersApi } from '@/api'
-import type { HouseholdDetail, LightType, OrderView } from '@/api/types'
+import type { HouseholdDetail, LastYearView, LightType, OrderView } from '@/api/types'
 import Crumbs from '@/components/Crumbs'
 import LanternMatrix from '@/components/LanternMatrix'
 import { ErrorAlert, Page, PageLoading } from '@/components/Page'
@@ -15,7 +15,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Toggle } from '@/components/ui/toggle'
 import { useAuth } from '@/lib/auth'
 import { registrationItems } from '@/lib/registration'
-import { money } from '@/lib/roc'
+import { money, rocYear } from '@/lib/roc'
 import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 import ChargePanel, { ConfirmSaveDialog } from './household/ChargePanel'
 import DeletedMembers from './household/DeletedMembers'
@@ -64,18 +64,20 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   const [saved, setSaved] = useState<OrderView | null>(null)
   const [error, setError] = useState('')
   const [todayClosed, setTodayClosed] = useState(false)
-  const edits = useLanternEdits(detail, types)
+  const [lastYear, setLastYear] = useState<LastYearView | null>(null)
+  const edits = useLanternEdits(detail, types, lastYear?.records ?? null)
   const backfill = useBackfill()
   const mailing = useHouseholdMailing(detail, setError)
   const { reset: resetEdits, mergeNewRecords } = edits
   const { setRow: setMailingRow } = mailing
 
   const load = useCallback(async () => {
-    const [d, t, h, today, mail] = await Promise.all([
+    const [d, t, h, today, mail, last] = await Promise.all([
       households.get(householdId), lightTypesApi.list(true), ordersApi.byHousehold(householdId), closingsApi.status().catch(() => null),
-      mailingApi.byHousehold(householdId).catch(() => []),
+      mailingApi.byHousehold(householdId).catch(() => []), households.lastYear(householdId).catch(() => null),
     ])
     setDetail(d)
+    setLastYear(last)
     setTypes(t)
     setHistory(h)
     setTodayClosed(today?.closed ?? false)
@@ -85,8 +87,9 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
 
   // 只更新成員與紀錄，保留矩陣上還沒存檔的勾選；新出現的紀錄（例如復原成員今年已安的燈）補標成已安
   const refreshDetail = useCallback(async () => {
-    const d = await households.get(householdId)
+    const [d, last] = await Promise.all([households.get(householdId), households.lastYear(householdId).catch(() => null)])
     setDetail(d)
+    setLastYear(last)
     mergeNewRecords(d.records)
   }, [householdId, mergeNewRecords])
 
@@ -111,6 +114,11 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
     setSaved(null)
   }
 
+  function toggleRenew() {
+    edits.toggleRenew()
+    setSaved(null)
+  }
+
   const generalColumns = showGeneral ? edits.visibleTypes.filter((t) => t.category === 'GENERAL') : []
   useHouseholdShortcuts({
     onFill: (column) => {
@@ -118,6 +126,11 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
       if (t?.active && (edits.fillOn(t.id) || edits.fillCount(t.id) > 0)) toggleFill(t.id)
     },
     onSuggest: () => { if (edits.hasTaisui && showGeneral) toggleSuggest() },
+    onRenew: () => {
+      if (edits.renewOn || edits.renewCount > 0) toggleRenew()
+      else if (edits.lastYearHas === false) toast.info('去年沒有安燈紀錄')
+      else if (edits.lastYearHas) toast.info('去年的燈今年都已經處理了')
+    },
     onHelp: () => setHelpOpen(true),
   })
 
@@ -191,6 +204,11 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
 
   if (!detail) return <PageLoading error={error} />
   const head = detail.members.find((m) => m.head)
+  const lastRoc = rocYear(detail.year - 1)
+  const renewLabel = edits.renewOn ? '取消照去年' : edits.lastYearHas === false ? '去年沒有安燈紀錄' : edits.lastYearHas && edits.renewCount === 0 ? '去年的都已安' : `照去年（${edits.renewCount}）`
+  const renewTitle = edits.renewOn ? '再按一次取消照去年帶進來的（R）'
+    : edits.lastYearHas === false ? `民國 ${lastRoc} 年這戶在籍成員沒有安燈紀錄`
+    : `把民國 ${lastRoc} 年每個人安的燈帶成本次新增：太歲改看今年犯太歲；八卦斗沒有斗型的標「去年有斗」，看單子選（R）`
 
   return (
     <>
@@ -208,6 +226,11 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2 sm:px-4">
               <h2 className="font-medium">成員 × 燈種</h2>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                <Button type="button" size="sm" variant={edits.renewOn ? 'secondary' : 'outline'} disabled={!edits.renewOn && edits.renewCount === 0}
+                  aria-pressed={edits.renewOn} aria-label={renewLabel} title={renewTitle} data-renew="" onClick={toggleRenew}>
+                  <HistoryIcon />{renewLabel}
+                  <Kbd className="max-md:hidden">R</Kbd>
+                </Button>
                 {edits.hasTaisui && showGeneral && (
                   <Button type="button" size="sm" variant={edits.suggestOn ? 'secondary' : 'outline'} disabled={!edits.suggestOn && edits.suggestCount === 0}
                     aria-pressed={edits.suggestOn} title="犯太歲、還沒安太歲燈的成員都勾上太歲燈（S）；再按一次取消" onClick={toggleSuggest}>
@@ -223,6 +246,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
             </div>
             <LanternMatrix members={detail.members} lightTypes={edits.visibleTypes} cells={edits.cells} onToggle={toggle} showPrice={showPrice} showBagua={showBagua} showGeneral={showGeneral}
               fillAll={{ isOn: edits.fillOn, count: edits.fillCount, onToggle: toggleFill }} suggested={edits.isSuggested}
+              renewed={edits.isRenewed} baguaToPick={(id) => edits.baguaToPick.includes(id)}
               memberMenu={(m) => (
                 <>
                   <DropdownMenuItem asChild><Link to={`/members/${m.id}`}><UserPenIcon />改生辰資料</Link></DropdownMenuItem>
@@ -234,6 +258,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
 
           <div className="xl:sticky xl:top-18">
             <ChargePanel changes={changes} canOverride={isAdmin} onOverride={edits.setOverride} backfill={backfill}
+              baguaToPick={detail.members.filter((m) => edits.baguaToPick.includes(m.id)).map((m) => m.name)}
               onConfirm={startConfirm} cannotSave={cannotSave} saving={saving} year={detail.year} />
           </div>
         </div>

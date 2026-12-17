@@ -29,6 +29,8 @@ interface Props {
   /** 存檔中（含存好後重新載入）：按鈕先停用，免得開出上一張單內容的確認框 */
   saving: boolean
   year: number
+  /** 照去年後去年有斗、還沒選斗型的成員姓名：提醒一下，不擋存檔 */
+  baguaToPick?: string[]
 }
 
 /** 改單價（ADMIN）：原因必填、改後單價，取代以前的兩次 window.prompt。 */
@@ -79,7 +81,7 @@ function Line({ label, amount, strong, indent }: { label: ReactNode; amount: Rea
 }
 
 /** 戶頁右側「本次應收」：逐項列出新增、取消、應收，補登日期，「存檔並收款」打開確認框。 */
-export default function ChargePanel({ changes, canOverride, onOverride, backfill: b, onConfirm, cannotSave, saving, year }: Props) {
+export default function ChargePanel({ changes, canOverride, onOverride, backfill: b, onConfirm, cannotSave, saving, year, baguaToPick = [] }: Props) {
   const [overriding, setOverriding] = useState<AddChange | null>(null)
   return (
     <Card>
@@ -115,6 +117,11 @@ export default function ChargePanel({ changes, canOverride, onOverride, backfill
         </div>
         {changes.due < 0 && (
           <Alert variant="warning"><AlertDescription>不退費，差額 {money(-changes.due)} 轉功德金，系統以「轉功德金」結清</AlertDescription></Alert>
+        )}
+        {baguaToPick.length > 0 && (
+          <Alert variant="warning" data-testid="bagua-to-pick">
+            <AlertDescription>去年有安八卦斗、斗型待選：{baguaToPick.join('、')}。看單子在那一列按 <Kbd>B</Kbd> 選；不安就不用理，存檔不受影響。</AlertDescription>
+          </Alert>
         )}
 
         <div className="flex items-center gap-3">

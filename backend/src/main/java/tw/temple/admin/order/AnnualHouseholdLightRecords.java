@@ -1,5 +1,6 @@
 package tw.temple.admin.order;
 
+import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import tw.temple.admin.household.Household;
@@ -23,6 +24,16 @@ class AnnualHouseholdLightRecords implements HouseholdLightRecords {
     @Override
     public List<RecordView> activeRecords(Long householdId, int year) {
         return records.findByHouseholdIdAndYearAndActiveTrue(householdId, year).stream()
+            .map(r -> new RecordView(r.getMember().getId(), r.getLightType().getId(), r.getUnitPrice()))
+            .toList();
+    }
+
+    @Override
+    public List<RecordView> activeRecordsOfMembers(Collection<Long> memberIds, int year) {
+        if (memberIds.isEmpty()) {
+            return List.of();
+        }
+        return records.findByYearAndMemberIdInAndActiveTrue(year, memberIds).stream()
             .map(r -> new RecordView(r.getMember().getId(), r.getLightType().getId(), r.getUnitPrice()))
             .toList();
     }

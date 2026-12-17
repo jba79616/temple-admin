@@ -64,6 +64,10 @@ public final class HouseholdDtos {
     public record RecordView(Long memberId, Long lightTypeId, int unitPrice) {
     }
 
+    /** 戶頁「照去年」用：{@code year} 是去年（資料來源的年度），紀錄只有這戶現在在籍成員的，不分當時掛在哪一戶。 */
+    public record LastYearView(int year, List<RecordView> records) {
+    }
+
     public record DeletedMemberView(Long id, String name, String gender, String birthText, OffsetDateTime deletedAt, String deleteReason) {
     }
 

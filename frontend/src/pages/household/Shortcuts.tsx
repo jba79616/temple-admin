@@ -8,12 +8,14 @@ interface Handlers {
   onFill: (column: number) => void
   /** S：套用犯太歲建議 */
   onSuggest: () => void
+  /** R：照去年 */
+  onRenew: () => void
   /** ?：快捷鍵一覽 */
   onHelp: () => void
 }
 
 /**
- * 安燈頁整頁的單鍵快捷鍵（列內的 1、2、3、B、. 在燈矩陣裡處理）。
+ * 安燈頁整頁的單鍵快捷鍵（Shift+數字、S、R、?；列內的 1、2、3、B、. 在燈矩陣裡處理）。
  * 輸入框、對話框、選單、彈出框裡或中文組字中不觸發，見 shortcutBlocked。
  */
 export function useHouseholdShortcuts(handlers: Handlers) {
@@ -29,6 +31,9 @@ export function useHouseholdShortcuts(handlers: Handlers) {
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault()
         latest.current.onSuggest()
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault()
+        latest.current.onRenew()
       } else if (e.key === '?') {
         e.preventDefault()
         latest.current.onHelp()
@@ -67,6 +72,7 @@ const sections = (lamps: string[]): { title: string; rows: [ReactNode, string][]
     rows: [
       [or(...lamps.map((_, i) => keys('Shift', String(i + 1)))), '全戶安這種燈（欄頭的「全戶」按鈕）；再按一次取消剛剛新勾的'],
       [keys('S'), '套用犯太歲建議（犯太歲、還沒安太歲燈的都勾上）；再按一次取消'],
+      [keys('R'), '照去年：去年這戶每個人的燈帶成本次新增（太歲改看今年犯太歲，八卦斗沒有斗型的標「去年有斗」等你選）；再按一次取消'],
       [keys('?'), '打開這張快捷鍵一覽'],
     ],
   },
