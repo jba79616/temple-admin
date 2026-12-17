@@ -2,7 +2,7 @@
 
 宮廟安燈管理系統（個人 side project）。以「戶」為單位登記每年度的安燈、收款、日結，列印安燈卡與燈疏文。
 
-需求與設計文件在 `docs/`：`design.md` 是定案的設計與資料模型，`screens.md` 是畫面規格，`open-source-survey.md` 是前期調研。
+需求與設計文件在 `docs/`：`design.md` 是定案的設計與資料模型，`screens.md` 是畫面規格，`open-source-survey.md` 是前期調研，`chant-audio.md` 是頌經錄音（音檔資料夾、備份）。
 
 ## 架構
 
@@ -12,6 +12,7 @@
 | 資料庫 | PostgreSQL 16 |
 | 前端 | React 19、Vite 7、TypeScript、react-router 7、shadcn/ui（Tailwind v4、Radix UI、TanStack Table） |
 | 部署 | 前端 build 進 `backend/src/main/resources/static/`，整個系統是一個 jar；`docker compose` 把它和 PostgreSQL 一起跑 |
+| 音訊 | 頌經錄音用後端 ffmpeg（映像已裝）；音檔放主機資料夾 `TEMPLE_AUDIO_DIR`，不進資料庫 |
 
 ## 需求
 
@@ -30,6 +31,7 @@ docker compose up -d --build
 - 對外的 port 只綁 `127.0.0.1`；要讓區網連線，在 `.env` 設 `SERVER_ADDRESS=0.0.0.0`。
 - 兩個容器都是 `restart: unless-stopped`：Docker 開著就會自己起來、掛掉會自動重啟；用 `docker compose stop` 停掉的不會自己起。
 - 「下載 PDF」在容器裡用 Playwright 內附的 Chromium（`TEMPLE_PDF_CHANNELS=chromium`），映像已裝好 Chromium 與中文字型。
+- 「頌經錄音」的音檔放在主機的 `~/temple-admin-audio`（`.env` 的 `TEMPLE_AUDIO_DIR` 可改），bind mount 到容器的 `/data/audio`。**備份要資料庫（pg_dump）和這個資料夾一起**，做法與 Linux 主機的權限設定見 `docs/chant-audio.md`。
 
 常用指令（都在 repo 根目錄跑）：
 
@@ -81,7 +83,7 @@ cd frontend && npm run dev   # http://localhost:5173（VITE_PORT），/api 代�
 ## 測試
 
 ```bash
-cd backend && ./mvnw test     # 單元測試 + Testcontainers 整合測試（需要 Docker）
+cd backend && ./mvnw test     # 單元測試 + Testcontainers 整合測試（需要 Docker 與 ffmpeg；在容器裡跑的做法見 docs/chant-audio.md）
 cd frontend && npm test       # vitest
 cd frontend && npm run build  # 含 tsc 型別檢查
 ```
@@ -109,6 +111,8 @@ E2E_BASE_URL=http://127.0.0.1:47190 npm run e2e  # 指到另外起的測試環�
 | `SERVER_ADDRESS` | 本機：所有介面；Docker：`127.0.0.1` | 後端綁定的位址（Docker 版是 host port 綁的位址），設 `127.0.0.1` 只允許本機連線、`0.0.0.0` 開放區網 |
 | `VITE_PORT` | `5173` | Vite dev server 自己的 port（只有 `npm run dev` 用），不能和 `PORT` 相同 |
 | `TEMPLE_ADMIN_USERNAME` / `TEMPLE_ADMIN_PASSWORD` | `admin` / `admin123` | 使用者表為空時建立的管理員 |
+| `TEMPLE_AUDIO_DIR` | `~/temple-admin-audio` | 頌經錄音的音檔資料夾（原始錄音、片頭片尾、匯出的 MP3）。Docker 版是主機上 bind mount 到容器 `/data/audio` 的資料夾；要另外備份，見 `docs/chant-audio.md` |
+| `TEMPLE_FFMPEG` / `TEMPLE_FFPROBE` | `ffmpeg` / `ffprobe` | 不用 Docker 時 ffmpeg 的位置（`brew install ffmpeg` 後在 PATH 上就不用設） |
 | `TEMPLE_PDF_CHANNELS` | `chrome,msedge`（Docker：`chromium`） | 轉 PDF 用的瀏覽器（Playwright channel），依序嘗試機器上已安裝的 Chrome、Edge；`chromium` 是 Playwright 內附的 Chromium（映像裡已裝）。都沒有時「下載 PDF」會提示改用瀏覽器列印 |
 
 資料庫時區請設為 `Asia/Taipei`（`docker-compose.yml` 已設定），應用層所有日期一律由程式指定，不依賴資料庫預設。

@@ -1,4 +1,6 @@
-import { api } from './client'
+import { api, errorOf } from './client'
+import { putFile } from './upload'
+import type { ChantJob, ChantPeaks, ChantSettings, ChantSlot, ChantUploadResult, ChantYear, EditList } from './types'
 import type { ApplicationForm, AuditView, BaguaCards, Cards, ChantList, ClosingView, ConfigView, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, Role, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
@@ -158,4 +160,45 @@ export const admin = {
     form.append('file', file)
     return api<MailingImportReport>(`/api/admin/mailing-import?commit=${commit}`, { method: 'POST', form })
   },
+}
+
+const slotPath = (year: number, slot: string) => `/api/chant/years/${year}/slots/${encodeURIComponent(slot)}`
+const fileQuery = (file: File) => `filename=${encodeURIComponent(file.name)}&lastModified=${file.lastModified}`
+
+/** 頌經錄音。音檔處理都在後端 ffmpeg；這裡只有上傳、設定、剪輯清單與下載網址。 */
+export const chant = {
+  year: (year: number) => api<ChantYear>(`/api/chant/years/${year}`),
+  upload: (year: number, slot: string, file: File, onProgress: (f: number) => void, signal?: AbortSignal) =>
+    putFile<ChantUploadResult>(`${slotPath(year, slot)}/recordings?${fileQuery(file)}`, file, onProgress, signal),
+  uploadPart: (year: number, slot: string, part: 'intro' | 'outro', file: File, onProgress: (f: number) => void) =>
+    putFile<ChantSlot>(`${slotPath(year, slot)}/${part}?${fileQuery(file)}`, file, onProgress),
+  clearPart: (year: number, slot: string, part: 'intro' | 'outro', version: number) =>
+    api<ChantSlot>(`${slotPath(year, slot)}/${part}?version=${version}`, { method: 'DELETE' }),
+  settings: (year: number, slot: string, version: number, s: ChantSettings) =>
+    api<ChantSlot>(`${slotPath(year, slot)}/settings`, { method: 'PUT', json: { version, ...s } }),
+  reorder: (year: number, slot: string, version: number, segmentIds: number[]) =>
+    api<ChantSlot>(`${slotPath(year, slot)}/order`, { method: 'PUT', json: { version, segmentIds } }),
+  autoOrder: (year: number, slot: string, version: number) =>
+    api<ChantSlot>(`${slotPath(year, slot)}/auto-order`, { method: 'POST', json: { version } }),
+  edit: (segmentId: number, version: number, edit: EditList) =>
+    api<ChantSlot>(`/api/chant/segments/${segmentId}/edit`, { method: 'PUT', json: { version, edit } }),
+  remove: (segmentId: number, version: number) => api<ChantSlot>(`/api/chant/segments/${segmentId}?version=${version}`, { method: 'DELETE' }),
+  peaks: (assetId: number) => api<ChantPeaks>(`/api/chant/assets/${assetId}/peaks`),
+  previewUrl: (assetId: number) => `/api/chant/assets/${assetId}/preview`,
+  originalUrl: (assetId: number) => `/api/chant/assets/${assetId}/original`,
+  /** 剪完的時間軸上 atMs 前後各 5 秒的 MP3（照 edit 算，還沒存的也可以）。 */
+  clip: async (segmentId: number, edit: EditList, atMs: number, beforeMs = 5000, afterMs = 5000): Promise<Blob> => {
+    const res = await fetch(`/api/chant/segments/${segmentId}/clip`, {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ edit, atMs: Math.round(atMs), beforeMs, afterMs }),
+    })
+    if (!res.ok) throw await errorOf(res, '/api/chant/segments/clip')
+    return res.blob()
+  },
+  exportAll: (year: number, numericNames: boolean) => api<ChantJob>('/api/chant/exports', { method: 'POST', json: { year, slots: null, numericNames } }),
+  exportSlot: (year: number, slot: string, numericNames: boolean) =>
+    api<ChantJob>('/api/chant/exports', { method: 'POST', json: { year, slots: [slot], numericNames } }),
+  seams: (year: number, slot: string) => api<ChantJob>('/api/chant/seams', { method: 'POST', json: { year, slot } }),
+  job: (id: number) => api<ChantJob>(`/api/chant/jobs/${id}`),
+  fileUrl: (jobId: number, index: number, inline = false) => `/api/chant/jobs/${jobId}/files/${index}${inline ? '?inline=true' : ''}`,
 }
