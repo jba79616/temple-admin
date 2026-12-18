@@ -34,7 +34,8 @@ is_protected_project() {
 
 # ---------------------------------------------------------------- 全機測試鎖
 # temple-admin 自己的鎖（不跟別的專案共用）：~/.cache/temple-admin-test.lock 是一個目錄，
-# mkdir 成功＝拿到（原子操作）；裡面的 owner 檔記 pid、行程啟動時間、在跑什麼。
+# mkdir 成功＝拿到（原子操作）；裡面的 owner.json 記 {"pid", "start"（ps -o lstart=）, "what", "since"}。
+# 別的腳本照這個格式拿、放，就排在同一個隊裡（reprint 的 withlock.sh 也是這個格式）。
 # 持有者行程已不在（pid 不存在或啟動時間對不上，避免 pid 被重用）就當殘留清掉。
 # 拿到的行程結束（正常、失敗、Ctrl-C、kill）時由 trap 釋放；kill -9 留下的殘留下一個人會清掉。
 TEMPLE_TEST_LOCK="${TEMPLE_TEST_LOCK:-$HOME/.cache/temple-admin-test.lock}"
@@ -42,10 +43,14 @@ LOCK_HELD=0
 
 proc_started() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//;s/ *$//'; }
 
-lock_owner_field() { sed -n "s/^$1=//p" "$TEMPLE_TEST_LOCK/owner" 2>/dev/null | head -1; }
+lock_owner_field() {
+  python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get(sys.argv[2]) or "")
+except Exception: pass' "$TEMPLE_TEST_LOCK/owner.json" "$1" 2>/dev/null
+}
 
 lock_describe() {
-  if [ -s "$TEMPLE_TEST_LOCK/owner" ]; then
+  if [ -s "$TEMPLE_TEST_LOCK/owner.json" ]; then
     printf 'pid %s：%s（%s 開始）' "$(lock_owner_field pid)" "$(lock_owner_field what)" "$(lock_owner_field since)"
   else
     printf '（持有者資訊寫入中）'
@@ -55,7 +60,7 @@ lock_describe() {
 # 回傳 0＝殘留已清掉，可以馬上再試
 lock_clear_stale() {
   local pid started age
-  if [ ! -s "$TEMPLE_TEST_LOCK/owner" ]; then
+  if [ ! -s "$TEMPLE_TEST_LOCK/owner.json" ]; then
     [ -d "$TEMPLE_TEST_LOCK" ] || return 0
     age=$(( $(date +%s) - $(stat -f %m "$TEMPLE_TEST_LOCK" 2>/dev/null || date +%s) ))
     if [ "$age" -gt 10 ]; then
@@ -64,8 +69,9 @@ lock_clear_stale() {
     fi
     return 1
   fi
-  pid=$(lock_owner_field pid); started=$(lock_owner_field started)
-  if [ -z "$pid" ] || [ "$(proc_started "$pid")" != "$started" ]; then
+  pid=$(lock_owner_field pid); started=$(lock_owner_field start)
+  [ -n "$pid" ] || return 1   # 讀不懂就不清，寧可多等
+  if [ "$(proc_started "$pid")" != "$started" ]; then
     say "鎖的持有者 $(lock_describe) 已經不在，清掉"
     rm -rf "$TEMPLE_TEST_LOCK"; return 0
   fi
@@ -86,8 +92,8 @@ lock_acquire() {
   t0=$(date +%s); last=$(( t0 - 30 ))
   while :; do
     if mkdir "$TEMPLE_TEST_LOCK" 2>/dev/null; then
-      printf 'pid=%s\nstarted=%s\nwhat=%s\nsince=%s\ncwd=%s\n' "$$" "$(proc_started $$)" "$what" \
-        "$(date '+%m-%d %H:%M:%S')" "$ROOT" > "$TEMPLE_TEST_LOCK/owner"
+      python3 -c 'import json,sys; print(json.dumps({"pid": int(sys.argv[1]), "start": sys.argv[2], "what": sys.argv[3],
+"since": sys.argv[4]}, ensure_ascii=False))' "$$" "$(proc_started $$)" "$what" "$(date +%H:%M:%S)" > "$TEMPLE_TEST_LOCK/owner.json"
       LOCK_HELD=1
       now=$(date +%s)
       [ "$now" -gt "$t0" ] && say "拿到全機測試鎖（等了 $(( now - t0 ))s）" || say "拿到全機測試鎖"

@@ -75,10 +75,11 @@ bin/test-env.sh down scan
 `~/.cache/temple-admin-test.lock`（temple-admin 自己的，不跟別的專案共用）。`full`、`--heavy`、`--e2e`、
 `bin/build-image.sh` 真的要 build 時會先拿鎖，跑完（含失敗、Ctrl-C）釋放。
 
-- 鎖是一個目錄：`mkdir` 成功就是拿到；裡面的 `owner` 檔記 `pid`、`started`（`ps -o lstart=`）、`what`、`since`、`cwd`。
+- 鎖是一個目錄：`mkdir` 成功就是拿到；裡面的 `owner.json` 記 `{"pid", "start"（ps -o lstart=）, "what", "since"}`。
 - 拿不到就每 2 秒再試，每 30 秒印一次在等誰。持有者的 pid 不在了（或啟動時間對不上）就當殘留清掉；
-  沒有 `owner` 檔超過 10 秒也當殘留。
-- 看誰拿著：`cat ~/.cache/temple-admin-test.lock/owner`。別的腳本要排同一個隊，照上面的格式拿、放就好。
+  沒有 `owner.json` 超過 10 秒也當殘留；`owner.json` 讀不懂就不清，寧可多等。
+- 看誰拿著：`cat ~/.cache/temple-admin-test.lock/owner.json`。別的腳本（例如手寫的 withlock.sh）要排同一個隊，
+  照這個格式拿、放就好；用完一定要釋放。
 
 ### 跟 block-full-tests hook 的關係
 
