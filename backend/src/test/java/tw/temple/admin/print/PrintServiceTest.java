@@ -36,6 +36,9 @@ import tw.temple.admin.print.PrintService.BaguaCard;
 import tw.temple.admin.print.PrintService.BaguaCards;
 import tw.temple.admin.print.PrintService.Card;
 import tw.temple.admin.print.PrintService.Cards;
+import tw.temple.admin.print.PrintService.ChantList;
+import tw.temple.admin.print.PrintService.ChantPerson;
+import tw.temple.admin.print.PrintService.ChantSheet;
 import tw.temple.admin.print.PrintService.FormHousehold;
 import tw.temple.admin.print.PrintService.FormPerson;
 import tw.temple.admin.print.PrintService.FormScope;
@@ -681,6 +684,76 @@ class PrintServiceTest {
         assertThat(print.baguaCardsByOrder(wrong.getId()).cards()).extracting(BaguaCard::name).containsExactly("王只點燈");
         orders.voidOrder(wrong.getId(), "開錯", admin);
         assertThatThrownBy(() -> print.baguaCardsByOrder(wrong.getId())).hasMessageContaining("已作廢的單不能印八卦小卡");
+    }
+
+    private static List<String> chantNames(ChantList list, String title, Household... mine) {
+        List<Integer> numbers = java.util.Arrays.stream(mine).map(Household::getHouseholdNumber).toList();
+        return list.sheets().stream().filter(s -> s.title().equals(title)).findFirst().orElseThrow().people().stream()
+            .filter(p -> numbers.contains(p.householdNumber())).map(ChantPerson::name).toList();
+    }
+
+    @Test
+    void chantListHasASheetPerLampWithEachPersonOnceInSurnameStrokeOrder() {
+        User admin = users.findByUsername("admin").orElseThrow();
+        int year = config.currentYear();
+        Household first = households.create(new HouseholdInput("雲林縣", "元長鄉", "頌經路1號", null, null, null,
+            member("周戶長", "壬午", 9, true, 9, "未")), admin);
+        Household later = households.create(new HouseholdInput("雲林縣", "元長鄉", "頌經路2號", null, null, null,
+            member("周後戶", "丙子", 1, false, 1, "丑")), admin);
+        households.addMember(first.getId(), member("丁沒生辰", null, 3, false, null, "子"), admin);
+        households.addMember(first.getId(), member("周已刪", "乙亥", 1, false, 1, "子"), admin);
+        households.addMember(first.getId(), member("周取消", "乙亥", 1, false, 1, "子"), admin);
+        var views = households.detail(first.getId(), null).members();
+        Long headId = views.get(0).id();
+        Long blankId = views.get(1).id();
+        Long goneId = views.get(2).id();
+        Long cancelId = views.get(3).id();
+        Long laterId = households.detail(later.getId(), null).members().get(0).id();
+        var guangming = lightTypes.findByName("光明燈").orElseThrow();
+        var taisui = lightTypes.findByName("太歲燈").orElseThrow();
+        var caiku = lightTypes.findByName("補財庫").orElseThrow();
+        var taiyin = lightTypes.findByName("制太陰").orElseThrow();
+        orders.createCounter(new CreateOrderRequest(year, later.getId(), null, null, null,
+            List.of(new ItemInput(laterId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(laterId, caiku.getId(), ItemAction.ADD, null, null))), admin);
+        orders.createCounter(new CreateOrderRequest(year, first.getId(), null, null, null,
+            List.of(new ItemInput(blankId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, taisui.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, taiyin.getId(), ItemAction.ADD, null, null),
+                new ItemInput(headId, caiku.getId(), ItemAction.ADD, null, null),
+                new ItemInput(blankId, caiku.getId(), ItemAction.ADD, null, null),
+                new ItemInput(goneId, guangming.getId(), ItemAction.ADD, null, null),
+                new ItemInput(cancelId, guangming.getId(), ItemAction.ADD, null, null))), admin);
+        orders.createCounter(new CreateOrderRequest(year, first.getId(), null, null, null,
+            List.of(new ItemInput(cancelId, guangming.getId(), ItemAction.REMOVE, null, null))), admin);
+        households.deleteMember(goneId, "重複建檔", null, admin);
+
+        ChantList list = print.chantList(year);
+        assertThat(list.sheets()).extracting(ChantSheet::title).as("照範本的四張工作表").containsExactly("光明", "文昌", "太歲", "八卦");
+        assertThat(list.sheets()).extracting(ChantSheet::name).as("封面用燈種全名，八卦用系統裡的「八卦轉運斗」")
+            .containsExactly("光明燈", "文昌燈", "太歲燈", "八卦轉運斗");
+        assertThat(chantNames(list, "光明", first, later)).as("依姓氏筆畫（丁 2 畫、周 8 畫，同姓再比名字：戶 4 畫、後 9 畫），不是戶號；取消的燈與刪除的成員不列")
+            .containsExactly("丁沒生辰", "周戶長", "周後戶");
+        assertThat(chantNames(list, "太歲", first, later)).containsExactly("周戶長");
+        assertThat(chantNames(list, "文昌", first, later)).isEmpty();
+        assertThat(chantNames(list, "八卦", first, later)).as("安兩盞八卦斗的人只列一次").containsExactly("丁沒生辰", "周戶長", "周後戶");
+        for (ChantSheet sheet : list.sheets()) {
+            assertThat(sheet.people()).extracting(ChantPerson::number).as("每張從 1 起連號")
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, sheet.people().size()).boxed().toList());
+        }
+        ChantPerson head = list.sheets().get(0).people().stream().filter(p -> p.name().equals("周戶長")).findFirst().orElseThrow();
+        assertThat(head.ganzhi()).isEqualTo("壬午");
+        assertThat(head.leap()).isTrue();
+        assertThat(head.month()).isEqualTo((short) 9);
+        assertThat(head.day()).isEqualTo((short) 9);
+        assertThat(head.hour()).isEqualTo("未");
+        assertThat(head.gender()).isEqualTo("M");
+        assertThat(head.birthIncomplete()).isFalse();
+        ChantPerson blank = list.sheets().get(0).people().stream().filter(p -> p.name().equals("丁沒生辰")).findFirst().orElseThrow();
+        assertThat(blank.ganzhi()).as("空值原樣傳，前端留白").isNull();
+        assertThat(blank.birthIncomplete()).isTrue();
+        assertThat(chantNames(print.chantList(year - 1), "光明", first, later)).as("別的年度沒安就不列").isEmpty();
     }
 
     private static List<String> namesOf(Wenshu wenshu) {

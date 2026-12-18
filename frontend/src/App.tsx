@@ -23,6 +23,7 @@ const ApplicationFormPrint = lazyPage(() => import('./pages/print/ApplicationFor
 const LabelsPrint = lazyPage(() => import('./pages/print/LabelsPrint'))
 const WenshuPrint = lazyPage(() => import('./pages/print/WenshuPrint'))
 const BaguaCardsPrint = lazyPage(() => import('./pages/print/BaguaCardsPrint'))
+const ChantListPrint = lazyPage(() => import('./pages/print/ChantListPrint'))
 const ImportPage = lazyPage(() => import('./pages/ImportPage'))
 const ScanImportPage = lazyPage(() => import('./pages/scan/ScanImportPage'))
 const ScanBatchPage = lazyPage(() => import('./pages/scan/ScanBatchPage'))
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/print/labels" element={<LabelsPrint />} />
         <Route path="/print/wenshu" element={<WenshuPrint />} />
         <Route path="/print/bagua-cards" element={<BaguaCardsPrint />} />
+        <Route path="/print/chant-list" element={<ChantListPrint />} />
         <Route element={<Layout />}>
           <Route path="/" element={<SearchPage />} />
           <Route path="/registry" element={<RegistryPage />} />

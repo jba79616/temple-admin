@@ -1,7 +1,7 @@
 import { api, errorOf } from './client'
 import { putFile } from './upload'
 import type { ChantJob, ChantPeaks, ChantSettings, ChantSlot, ChantUploadResult, ChantYear, EditList } from './types'
-import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, RegisteredForm, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, RegisteredForm, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -13,6 +13,7 @@ export const households = {
   search: (q: string) => api<HouseholdSummary[]>(`/api/households?q=${encodeURIComponent(q)}`),
   get: (id: number, year?: number) => api<HouseholdDetail>(`/api/households/${id}${year ? `?year=${year}` : ''}`),
   byNumber: (householdNumber: number) => api<HouseholdSummary>(`/api/households/by-number/${householdNumber}`),
+  lastYear: (id: number) => api<LastYearView>(`/api/households/${id}/last-year`),
   create: (input: HouseholdInput) => api<HouseholdDetail>('/api/households', { method: 'POST', json: input }),
   update: (id: number, input: HouseholdInput) => api<HouseholdDetail>(`/api/households/${id}`, { method: 'PUT', json: input }),
   addMember: (id: number, input: MemberInput) => api<MemberView>(`/api/households/${id}/members`, { method: 'POST', json: input }),
@@ -120,6 +121,7 @@ export const print = {
   wenshu: (target: WenshuTarget) => api<Wenshu>(`/api/print/wenshu?${wenshuQuery(target)}`),
   wenshuBatches: (scope: FormScope, year: number) => api<WenshuBatch[]>(`/api/print/wenshu/batches?scope=${scope}&year=${year}`),
   baguaCards: (target: BaguaCardTarget) => api<BaguaCards>(`/api/print/bagua-cards?${baguaCardQuery(target)}`),
+  chantList: (year?: number) => api<ChantList>(`/api/print/chant-list${year ? `?year=${year}` : ''}`),
   applicationForm: (scope: FormScope, year?: number, from?: number, to?: number) =>
     api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`),
 }

@@ -16,6 +16,7 @@ import tw.temple.admin.household.HouseholdDtos.DeletedMemberView;
 import tw.temple.admin.household.HouseholdDtos.HouseholdDetail;
 import tw.temple.admin.household.HouseholdDtos.HouseholdInput;
 import tw.temple.admin.household.HouseholdDtos.HouseholdSummary;
+import tw.temple.admin.household.HouseholdDtos.LastYearView;
 import tw.temple.admin.household.HouseholdDtos.MemberInput;
 import tw.temple.admin.household.HouseholdDtos.MemberView;
 import tw.temple.admin.household.HouseholdDtos.RecordView;
@@ -125,6 +126,18 @@ public class HouseholdService {
             .toList();
         return new HouseholdDetail(h.getId(), h.getHouseholdNumber(), h.getCity(), h.getDistrict(), h.getAddress(), h.getPhone(),
             h.getContactNote(), h.getNotes(), h.getDouHeadName(), year, views, recordViews, deleted);
+    }
+
+    /**
+     * 戶頁「照去年」的資料：這戶現在在籍成員去年（{@code year} 的前一年）有效的燈。
+     * 已刪除的成員不列；成員今年才移進來的，去年在原戶安的也算。前端拿來帶成本次新增，不在這裡寫任何資料。
+     */
+    @Transactional(readOnly = true)
+    public LastYearView lastYear(Long id, Integer yearParam) {
+        get(id);
+        int lastYear = (yearParam == null ? config.currentYear() : yearParam) - 1;
+        List<Long> memberIds = members.findByHouseholdIdAndDeletedAtIsNullOrderBySortOrderAscIdAsc(id).stream().map(Member::getId).toList();
+        return new LastYearView(lastYear, records.activeRecordsOfMembers(memberIds, lastYear));
     }
 
     @Transactional(readOnly = true)

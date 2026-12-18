@@ -229,3 +229,46 @@ test('疏文名單: 天運 in the footer is this lunar year (the ceremony year),
   await expect(page).toHaveURL(/petitionYear=115/)
   if (await page.locator('.sheet').count()) await expect(page.locator('[data-petition-year]').first()).toHaveText('丙午')
 })
+
+test('頌經名冊: four lamps from the print hub, nine large rows a page in surname-stroke order, and the server PDF download works', async ({ page, context }) => {
+  test.setTimeout(240_000) // 115 年四種燈三百多頁，列印頁比單戶久
+  await page.goto('/print')
+  await page.locator('#chant-year').click()
+  await page.getByRole('option', { name: /民國 115 年/ }).click()
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: '八卦', exact: true }).click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toMatch(/\/print\/chant-list\?year=2026&sheet=BAGUA$/)
+  await expect(tab.locator('[data-chant-sheet="八卦"]').first()).toBeVisible()
+  expect(await tab.locator('[data-chant-sheet]:not([data-chant-sheet="八卦"])').count()).toBe(0)
+  await tab.close()
+
+  const api = await page.request.get('/api/print/chant-list?year=2026')
+  const list = await api.json() as { sheets: { title: string; people: { name: string }[] }[] }
+  expect(list.sheets.map((s) => s.title)).toEqual(['光明', '文昌', '太歲', '八卦'])
+
+  await page.goto('/print/chant-list?year=2026')
+  const sheets = page.locator('[data-chant-sheet]')
+  await expect(sheets.first()).toBeVisible()
+  const total = list.sheets.reduce((n, s) => n + Math.ceil(s.people.length / 9), 0)
+  expect(await sheets.count()).toBe(total)
+  for (const s of list.sheets.filter((x) => x.people.length > 0)) {
+    const first = page.locator(`[data-chant-sheet="${s.title}"]`).first()
+    await expect(first.locator('[data-chant-row]')).toHaveCount(Math.min(9, s.people.length))
+    // 每張從 1 編號，照 API 的姓氏筆畫順序
+    await expect(first.locator('[data-col="number"]').first()).toHaveText('1')
+    const names = await first.locator('[data-col="name"]').allTextContents()
+    expect(names.map((n) => n.replace(/　/g, ''))).toEqual(s.people.slice(0, 9).map((p) => p.name))
+  }
+  // 列高 49.5pt、姓名 36pt，跟 Excel 範本一樣
+  const row = page.locator('[data-chant-row]').first()
+  expect((await row.boundingBox())!.height).toBeCloseTo((49.5 / 72) * 96, 0)
+  expect(await row.locator('[data-col="name"]').evaluate((e) => getComputedStyle(e).fontSize)).toBe('48px')
+  await expect(page.locator('[data-print-toolbar]')).toContainText(`光明 ${list.sheets[0].people.length} 人`)
+
+  // 下載 PDF 用文昌一種（二十幾頁），整本三百多頁的轉檔另外用 API 產生
+  await page.goto(`/print/chant-list?year=2026&sheet=2`)
+  await expect(page.locator('[data-chant-sheet="文昌"]').first()).toBeVisible()
+  const download = page.waitForEvent('download', { timeout: 120_000 })
+  await page.getByRole('button', { name: '下載 PDF' }).click()
+  expect((await download).suggestedFilename()).toBe('頌經名冊 文昌 民國115年.pdf')
+})

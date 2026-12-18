@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { FileTextIcon, IdCardIcon, ScrollTextIcon, SquareIcon, TagIcon } from 'lucide-react'
+import { BookOpenTextIcon, FileTextIcon, IdCardIcon, ScrollTextIcon, SquareIcon, TagIcon } from 'lucide-react'
 import { lightTypes as lightTypesApi, print as printApi, type LightSelection } from '@/api'
 import type { LightType, PrintedCard } from '@/api/types'
 import { ErrorAlert, Page } from '@/components/Page'
@@ -55,6 +55,7 @@ export default function PrintPage() {
   const [types, setTypes] = useState<LightType[]>([])
   const [year, setYear] = useState(currentYear)
   const [formYear, setFormYear] = useState(currentYear - 1)
+  const [chantYear, setChantYear] = useState(currentYear)
   const [light, setLight] = useState('')
   const [error, setError] = useState('')
   const [asPdf, setAsPdf] = useState(false)
@@ -72,7 +73,7 @@ export default function PrintPage() {
       setLight((cur) => (cur !== '' || t.length === 0 ? cur : String(t.find((x) => x.taisui)?.id ?? t[0].id)))
     }).catch((e) => setError(e instanceof Error ? e.message : '讀取燈種失敗'))
   }, [])
-  useEffect(() => { setYear(currentYear); setFormYear(currentYear - 1) }, [currentYear])
+  useEffect(() => { setYear(currentYear); setFormYear(currentYear - 1); setChantYear(currentYear) }, [currentYear])
 
   const years = [currentYear, currentYear - 1, currentYear - 2]
   const formOptions = scannable ? `&scannable=1${hints ? '' : '&hints=0'}` : hints ? '&hints=1' : ''
@@ -181,6 +182,18 @@ export default function PrintPage() {
 
       <BaguaCardSection icon={<SquareIcon className="size-4" />} years={years} busy={pdf.busy} open={open} />
 
+      <Section icon={<BookOpenTextIcon className="size-4" />} title="頌經名冊"
+        description="錄頌經時師父照著念的名冊，照廟方原本的 Excel 範本：光明、文昌、太歲、八卦各一份，每份從 1 編號、從新的一頁開始，A4 橫印大字、一頁 9 人。依姓氏筆畫排序（同姓排在一起、複姓算一個姓），比較好念；八卦斗安幾盞都只列一次；生辰哪一格沒有就印「吉」（吉年、吉月、吉日、吉時生）。">
+        <div className="flex flex-wrap items-end gap-3">
+          <YearSelect id="chant-year" years={years} value={chantYear} onChange={setChantYear} />
+          <Button type="button" disabled={pdf.busy} onClick={() => open(`/print/chant-list?year=${chantYear}`)}>全部四種</Button>
+          {general.map((t) => (
+            <Button key={t.id} type="button" variant="outline" disabled={pdf.busy} onClick={() => open(`/print/chant-list?year=${chantYear}&sheet=${t.id}`)}>{t.shortName}</Button>
+          ))}
+          {hasBagua && <Button type="button" variant="outline" disabled={pdf.busy} onClick={() => open(`/print/chant-list?year=${chantYear}&sheet=BAGUA`)}>八卦</Button>}
+        </div>
+      </Section>
+
       <Section icon={<TagIcon className="size-4" />} title="帖子寄送標籤"
         description={<><Link to="/mailing" className="text-primary underline-offset-4 hover:underline">帖子名單</Link>裡標為寄送的收件人，依郵遞區號排序；A4 標籤紙一頁 18 張（2×9，105×33mm，照廟方原本的 Word 範本），連到戶的列印戶長與戶地址。</>}>
         <div><Button type="button" disabled={pdf.busy} onClick={() => open('/print/labels')}>帖子標籤</Button></div>
@@ -188,7 +201,7 @@ export default function PrintPage() {
 
       <Card size="sm" className="text-sm text-muted-foreground">
         <CardContent className="flex flex-col gap-2">
-          <p>安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張；八卦小卡 A4 直印一頁 18 張，裁成 5.8×4.5 公分。</p>
+          <p>安燈卡 A4 直印一頁 21 張；疏文 A4 橫印、一戶一張（超過 10 人接下一張）；申報單 A4 直印、一戶從新的一頁開始；制星補運文疏 A4 橫印直書、一人一張；八卦小卡 A4 直印一頁 18 張，裁成 5.8×4.5 公分；頌經名冊 A4 橫印一頁 9 人。</p>
           <p>列印對話框請關閉「頁首和頁尾」、邊界選「預設」、縮放 100%。單戶安燈卡從戶頁「印本戶安燈卡」或存檔後綠色橫幅的「列印本單安燈卡」列印，八卦小卡也一樣（「印本戶八卦小卡」「列印本單八卦小卡」）。</p>
         </CardContent>
       </Card>

@@ -84,6 +84,12 @@ export interface RecordView {
   unitPrice: number
 }
 
+/** 戶頁「照去年」：year 是去年；records 是這戶現在在籍成員那一年有效的燈。 */
+export interface LastYearView {
+  year: number
+  records: RecordView[]
+}
+
 export interface HouseholdDetail {
   id: number
   householdNumber: number
@@ -290,6 +296,37 @@ export interface NameList {
   title: string
   prayerMonth: string
   groups: HouseholdGroup[]
+}
+
+/** 頌經名冊的一列；生辰空值原樣傳，名冊上留白給人手寫。 */
+export interface ChantPerson {
+  number: number
+  householdNumber: number
+  name: string
+  gender: string | null
+  ganzhi: string | null
+  leap: boolean
+  month: number | null
+  day: number | null
+  hour: string | null
+  birthIncomplete: boolean
+}
+
+/** 名冊的一張（範本的一個工作表）：key 是燈種 id，八卦斗合成一張、key 是 BAGUA。 */
+export interface ChantSheet {
+  key: string
+  title: string
+  /** 封面用的全名：光明燈、文昌燈、太歲燈、八卦轉運斗 */
+  name: string
+  people: ChantPerson[]
+}
+
+export interface ChantList {
+  templeName: string
+  year: number
+  rocYear: number
+  ganzhiYear: string
+  sheets: ChantSheet[]
 }
 
 export interface Card {
