@@ -55,4 +55,6 @@ COPY --from=backend /app/snapshot-dependencies/ ./
 COPY --from=backend /app/application/ ./
 USER temple
 EXPOSE 8080
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+# Java 堆積最多用容器記憶體上限的 30%（docker-compose 的 mem_limit 4g → 約 1.2GB），其餘留給轉 PDF 的 Chromium 與 OpenCV。
+# 2026-12-19 實測：申報單（全部的人）828 頁伺服器 PDF 尖峰約 3.1GB、310 頁掃描辨識約 2.5GB，都在 4GB 內。
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=30", "org.springframework.boot.loader.launch.JarLauncher"]

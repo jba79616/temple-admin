@@ -52,6 +52,9 @@ services:
       - "${SERVER_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
     # Chromium 轉 PDF 用 /dev/shm，Docker 預設 64MB 太小。
     shm_size: 256m
+    # 記憶體上限（Docker VM 共 8GB）：Java 堆積用 30%（Dockerfile 的 -XX:MaxRAMPercentage=30，約 1.2GB），其餘給 Chromium 與 OpenCV。
+    # 實測尖峰：申報單（全部的人）828 頁 PDF 約 3.1GB、310 頁掃描辨識約 2.5GB。
+    mem_limit: 4g
     volumes:
       # 頌經錄音的音檔（原始錄音、片頭片尾、匯出的 MP3）放主機上的一般資料夾，不進資料庫：
       # Finder 看得到、Time Machine 會備份。預設 ~/temple-admin-audio，可在 .env 用 TEMPLE_AUDIO_DIR 改。
