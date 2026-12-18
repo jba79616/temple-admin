@@ -67,7 +67,7 @@ test('補印: newcomers show up as unprinted, a batch prints on the existing pag
   await expect(card).toContainText('3 張（3）')
 })
 
-test('補印的頌經名冊接著原名冊的序號編，封面多一行小字', async ({ page, context }) => {
+test('補印的頌經名冊接著原名冊的序號編，不印封面', async ({ page, context }) => {
   const name = `名冊${Date.now()}`
   const { householdNumber } = await lightUp(page, name)
   await page.goto('/print/reprint')
@@ -83,7 +83,9 @@ test('補印的頌經名冊接著原名冊的序號編，封面多一行小字',
 
   const [tab] = await Promise.all([context.waitForEvent('page'), pending.getByRole('button', { name: '列印頁' }).click()])
   await tab.waitForLoadState()
-  await expect(tab.locator('[data-chant-cover="光明"] [data-chant-cover-note]')).toHaveText(`補印　第 ${last + 1}～${last + 2} 號`)
+  await expect(tab.locator('[data-chant-cover]')).toHaveCount(0)
+  await expect(tab.locator('.sheet').first()).toHaveAttribute('data-chant-sheet', '光明')
+  await expect(tab.locator('[data-print-toolbar]')).toContainText(`光明 2 人（第 ${last + 1}～${last + 2} 號）`)
   await expect(tab.locator('[data-chant-sheet="光明"] [data-col="number"]').first()).toHaveText(String(last + 1))
   await tab.close()
   await pending.getByRole('button', { name: '放棄' }).click()

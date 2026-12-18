@@ -53,13 +53,13 @@ export function sheetsToPrint(list: ChantList, sheet: string | null): ChantSheet
   return sheet ? list.sheets.filter((s) => s.key === sheet) : list.sheets
 }
 
-/** 補印封面的小字：這份補印的序號範圍（重印已經在名冊上、沒存序號的人不算）。 */
-export function reprintNote(sheet: ChantSheet): string {
+/** 補印這份的序號範圍「第 1429～1432 號」，給工具列看（補印不印封面）；重印沒存序號的人不算，都沒有序號是空字串。 */
+export function numberRange(sheet: ChantSheet): string {
   const numbers = sheet.people.map((p) => p.number).filter((n): n is number => n !== null)
-  if (numbers.length === 0) return '補印'
+  if (numbers.length === 0) return ''
   const from = Math.min(...numbers)
   const to = Math.max(...numbers)
-  return from === to ? `補印　第 ${from} 號` : `補印　第 ${from}～${to} 號`
+  return from === to ? `第 ${from} 號` : `第 ${from}～${to} 號`
 }
 
 export default function ChantListPrint() {
@@ -87,12 +87,16 @@ export default function ChantListPrint() {
   if (!data) return <PrintMessage>載入中…</PrintMessage>
   if (sheet && sheets.length === 0) return <PrintMessage error>找不到這種燈的名冊</PrintMessage>
   // 每種燈前面一頁封面（沒人安的燈沒有名冊，也不印封面）；封面不編序號，序號照舊每種從 1 起
+  // 補印的一批不印封面（2026-12-19 主人決定），直接從名單頁開始，夾進原名冊接在最後一頁後面
   const pages = sheets.flatMap((s) => {
     const lists = pagesOf(s.people, CHANT.rowsPerPage).map((people) => ({ sheet: s, rows: people.map(chantRow) }))
-    return lists.length ? [{ sheet: s, rows: null }, ...lists] : []
+    return lists.length ? (batch ? lists : [{ sheet: s, rows: null }, ...lists]) : []
   })
   const lucky = sheets.reduce((n, s) => n + s.people.filter((p) => p.birthIncomplete).length, 0)
-  const counts = sheets.map((s) => `${s.title} ${s.people.length} 人`).join('、')
+  const counts = sheets.map((s) => {
+    const range = batch ? numberRange(s) : ''
+    return `${s.title} ${s.people.length} 人${range ? `（${range}）` : ''}`
+  }).join('、')
 
   return (
     <PrintRoot page={CHANT.page}>
@@ -101,12 +105,6 @@ export default function ChantListPrint() {
         <div key={i} data-chant-sheet={p.sheet.title} className={sheetClass(i === pages.length - 1, 'overflow-hidden')}
           style={{ width: mm(CHANT.sheetWidth), height: mm(CHANT.sheetHeight), paddingTop: mm(CHANT.padTop), paddingLeft: mm(CHANT.padX), paddingRight: mm(CHANT.padX) }}>
           {p.rows.map((r, ri) => <Row key={r.number || `n${ri}`} r={r} />)}
-        </div>
-      ) : batch ? (
-        <div key={i} data-chant-cover={p.sheet.title} className={sheetClass(i === pages.length - 1, 'flex flex-col items-center justify-center overflow-hidden whitespace-nowrap font-bold leading-none')}
-          style={{ width: mm(CHANT.sheetWidth), height: mm(CHANT.sheetHeight), gap: mm(CHANT.coverNoteGap) }}>
-          <div style={{ fontSize: `${CHANT.coverPt}pt` }}>{coverTitle(data.rocYear, p.sheet)}</div>
-          <div data-chant-cover-note="" style={{ fontSize: `${CHANT.coverNotePt}pt` }}>{reprintNote(p.sheet)}</div>
         </div>
       ) : (
         <div key={i} data-chant-cover={p.sheet.title} className={sheetClass(i === pages.length - 1, 'flex items-center justify-center overflow-hidden whitespace-nowrap font-bold leading-none')}

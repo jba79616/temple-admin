@@ -140,24 +140,25 @@ describe('補印的一批', () => {
     ],
   }
 
-  it('印這批的人，序號接續原名冊，封面照原本加一行小字「補印」與號數', async () => {
+  it('印這批的人，序號接續原名冊；不印封面，直接從名單頁開始（主人 2026-12-19）', async () => {
     chantListByBatch.mockResolvedValue(supplement)
     await renderAt('/print/chant-list?batch=12')
     expect(chantListByBatch).toHaveBeenCalledWith(12)
     expect(chantList).not.toHaveBeenCalled()
-    expect(papers()).toEqual(['封面光明', '光明', '封面八卦', '八卦'])
-    expect(covers()[0].textContent).toBe('115年光明燈善信名冊補印　第 1433～1434 號')
-    expect(covers()[0].querySelector('[data-chant-cover-note]')!.textContent).toBe('補印　第 1433～1434 號')
+    expect(covers()).toHaveLength(0)
+    expect(papers()).toEqual(['光明', '八卦'])
     const numbers = sheets()[0].querySelectorAll('[data-col="number"]')
     expect(Array.from(numbers, (n) => n.textContent)).toEqual(['1433', '1434'])
-    expect(covers()[1].textContent, '上線前印的名冊沒存序號，重印時序號留白').toBe('115年八卦轉運斗善信名冊補印')
-    expect(sheets()[1].querySelector('[data-col="number"]')!.textContent).toBe('')
-    expect(container.textContent).toContain('頌經名冊 補印第 12 批')
+    expect(sheets()[1].querySelector('[data-col="number"]')!.textContent, '上線前印的名冊沒存序號，重印時序號留白').toBe('')
+    const toolbar = container.querySelector('[data-print-toolbar]')!.textContent
+    expect(toolbar).toContain('頌經名冊 補印第 12 批')
+    expect(toolbar).toContain('光明 2 人（第 1433～1434 號）、八卦 1 人 · 2 張')
     expect(document.title).toBe('頌經名冊 補印第12批 民國115年')
   })
 
-  it('整年名冊的封面沒有小字', async () => {
+  it('整年名冊照舊每份前面一頁封面', async () => {
     await renderAt('/print/chant-list?year=2026')
-    expect(container.querySelector('[data-chant-cover-note]')).toBeNull()
+    expect(papers()[0]).toBe('封面光明')
+    expect(covers().map((c) => c.textContent)).toEqual(['115年光明燈善信名冊', '115年太歲燈善信名冊', '115年八卦轉運斗善信名冊'])
   })
 })
