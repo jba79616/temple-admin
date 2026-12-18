@@ -113,15 +113,6 @@ cd backend && ./mvnw spring-boot:run   # 音檔放 ~/temple-admin-audio（TEMPLE
 
 ## 測試
 
-- `./mvnw test` 需要 ffmpeg（`ChantAudioTest` 用 ffmpeg 產生合成音，量 loudnorm 後的響度、間隔與交叉淡化的長度、檔名與 ID3、權限）。沒有 ffmpeg 時測試會**失敗**，不會跳過。在容器裡跑時先裝 ffmpeg，例如：
-
-  ```bash
-  docker build -t temple-test:jdk25-ffmpeg - <<'EOF'
-  FROM eclipse-temurin:25-jdk
-  RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
-  EOF
-  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal \
-    --add-host host.docker.internal:host-gateway -v "$PWD/backend:/src" -v "$HOME/.m2:/root/.m2" -w /src temple-test:jdk25-ffmpeg ./mvnw test
-  ```
+- 後端測試需要 ffmpeg（`ChantAudioTest` 用 ffmpeg 產生合成音，量 loudnorm 後的響度、間隔與交叉淡化的長度、檔名與 ID3、權限）。沒有 ffmpeg 時測試會**失敗**，不會跳過。用 `bin/run-tests.sh` 跑就好：它在 `temple-test-jdk` 映像（`tools/test-image/Dockerfile`，JDK 25＋ffmpeg）裡跑、限 1 顆 CPU，見 `docs/testing.md`。
 
 - Playwright：`e2e/chant.spec.ts`（上傳三段音量不同的合成音、排序、匯出、下載並量響度）。合成音由測試自己用 ffmpeg 產生，跑的機器要有 ffmpeg。

@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-do_or_say() { if [ "$DRY" = 1 ]; then say "（dry-run）$*"; else "$@"; fi; }
+do_or_say() { if [ "$DRY" = 1 ]; then say "（dry-run）$*" >&2; else "$@"; fi; }
 
 need_name() {
   [ -n "$NAME" ] || die "要給臨時環境一個名字，例如 bin/test-env.sh $CMD reprint"
@@ -130,7 +130,7 @@ cmd_up() {
     do_or_say compose exec -T postgres psql -q -U temple -d temple -c "update users set password_hash='$hash' where username='admin'"
   fi
   do_or_say compose up -d --wait
-  say "起好了：http://127.0.0.1:${PORT}（admin / admin123），DB 127.0.0.1:${PG_PORT}；用完一定要 bin/test-env.sh down $NAME"
+  [ "$DRY" = 1 ] || say "起好了：http://127.0.0.1:${PORT}（admin / admin123），DB 127.0.0.1:${PG_PORT}；用完一定要 bin/test-env.sh down $NAME"
 }
 
 # remove_project <專案名>：刪掉這個專案的所有容器（含匿名 volume）與網路；具名 volume 一律不動

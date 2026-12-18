@@ -82,17 +82,23 @@ cd frontend && npm run dev   # http://localhost:5173（VITE_PORT），/api 代�
 
 ## 測試
 
+一律用 `bin/run-tests.sh`（限 CPU、只跑相關的；規則與原理見 `docs/testing.md`，給 AI worker 的規則在 `AGENTS.md`）：
+
 ```bash
-cd backend && ./mvnw test     # 單元測試 + Testcontainers 整合測試（需要 Docker 與 ffmpeg；在容器裡跑的做法見 docs/chant-audio.md）
-cd frontend && npm test       # vitest
-cd frontend && npm run build  # 含 tsc 型別檢查
+bin/run-tests.sh related --dry-run   # 看會跑什麼
+bin/run-tests.sh related             # 日常：依 git diff 只跑相關的後端測試類別（Docker，--cpus 1）、vitest related、tsc
+bin/run-tests.sh full                # 推送前：全套（全機排隊拿鎖 ~/.cache/temple-admin-test.lock）
 ```
 
-端對端冒煙測試（Playwright，會真的開單、建戶，**只能對測試資料庫跑**，不要指到正式環境）：
+後端測試在 Docker 裡跑（JDK 25＋ffmpeg 的 `temple-test-jdk` 映像，含 Testcontainers 整合測試），本機不用裝 Java。
+
+端對端冒煙測試（Playwright，會真的開單、建戶，**只能對測試資料庫跑**，不要指到正式環境）要先起臨時環境：
 
 ```bash
 cd frontend && npx playwright install chromium   # 第一次
-E2E_BASE_URL=http://127.0.0.1:47190 npm run e2e  # 指到另外起的測試環境；帳密 E2E_USER / E2E_PASSWORD，預設 admin / admin123
+bin/test-env.sh app && bin/test-env.sh up e2e --app                   # 臨時後端 http://127.0.0.1:47190（cpus 1）
+E2E_BASE_URL=http://127.0.0.1:47190 bin/run-tests.sh full --e2e       # 帳密 E2E_USER / E2E_PASSWORD，預設 admin / admin123
+bin/test-env.sh down e2e                                              # 用完即停
 ```
 
 前端元件用 shadcn/ui（`frontend/components.json`，style radix-vega）；要加元件在 `frontend/` 跑 `npx shadcn@latest add <元件>`，檔案放在 `src/components/ui`。

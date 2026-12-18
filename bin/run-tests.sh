@@ -148,12 +148,14 @@ select_backend_tests() {
   done
 }
 
-# 有別的 Maven 測試容器在跑就等（兩個各 1 CPU 就把 VM 的 2 顆吃滿了）
+# 有別的 Maven／JDK 測試容器在跑就等（兩個各 1 CPU 就把 VM 的 2 顆吃滿了）
 wait_other_mvn() {
   local t0 last now others
   t0=$(date +%s); last=$(( t0 - 30 ))
   while :; do
-    others=$(docker ps --format '{{.Names}}' | grep '^temple-test-mvn-' | grep -vx "$MVN_CONTAINER" || true)
+    # 自己的 temple-test-mvn-*，或別人手動用 JDK／Maven 映像起的測試容器
+    others=$(docker ps --format '{{.Names}}|{{.Image}}' | grep -v "^$MVN_CONTAINER|" |
+      grep -E '^temple-test-mvn-|\|(temple-test-jdk|eclipse-temurin|maven):' | cut -d'|' -f1 || true)
     [ -z "$others" ] && return 0
     now=$(date +%s)
     if [ $(( now - last )) -ge 30 ]; then
