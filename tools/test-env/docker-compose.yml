@@ -1,0 +1,56 @@
+# 臨時測試環境：空的（或還原一份 dump 的）postgres＋後端，給 Playwright、掃描辨識、手動驗證用。
+# 不要直接 docker compose up；用 bin/test-env.sh up <名字>（專案名 temple-test-<名字>、選 port、掛載、等健康檢查）。
+# 每個容器 cpus: 1＋記憶體上限：Kiri 的 Docker VM 只有 2 顆 CPU、8GB，正式後端 temple-backend 占 4GB 上限。
+# 沒有具名 volume：資料在容器的匿名 volume，bin/test-env.sh down 時一起刪掉。正式的 temple_pg_data 不會被碰到。
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: temple
+      POSTGRES_USER: temple
+      POSTGRES_PASSWORD: temple
+      TZ: Asia/Taipei
+      PGTZ: Asia/Taipei
+    command: ["postgres", "-c", "timezone=Asia/Taipei"]
+    ports:
+      - "127.0.0.1:${TEST_PG_PORT:?}:5432"
+    volumes:
+      - ${TEST_DUMP_DIR:?}:/dump:ro
+    labels:
+      tw.temple.test-env: ${TEST_ENV_NAME:?}
+    cpus: 1
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "temple", "-d", "temple", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    # 預設沿用正式在用的 temple-admin:latest 映像（不 build）；程式改動用 --app 掛載這個 worktree 打包好的 jar，見 bin/test-env.sh
+    image: ${TEST_IMAGE:-temple-admin:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/temple
+      DB_USER: temple
+      DB_PASSWORD: temple
+      PORT: "8080"
+      SERVER_ADDRESS: ""
+      TEMPLE_PDF_CHANNELS: chromium
+      TEMPLE_ADMIN_USERNAME: admin
+      TEMPLE_ADMIN_PASSWORD: admin123
+      TEMPLE_AUDIO_DIR: /data/audio
+      TEMPLE_SCAN_DIR: /data/scans
+    ports:
+      - "127.0.0.1:${TEST_PORT:?}:8080"
+    shm_size: 256m
+    volumes:
+      - ${TEST_DATA_DIR:?}/audio:/data/audio
+      - ${TEST_DATA_DIR:?}/scans:/data/scans
+    labels:
+      tw.temple.test-env: ${TEST_ENV_NAME:?}
+    cpus: 1
+    # 正式是 4g；臨時環境預設 2g（Java 堆積 30% ≈ 600MB）。要印全部的人的 PDF 或整疊掃描辨識時用 TEST_MEMORY=4g
+    mem_limit: ${TEST_MEMORY:-2g}

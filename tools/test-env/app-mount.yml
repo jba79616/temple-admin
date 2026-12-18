@@ -1,0 +1,6 @@
+# bin/test-env.sh up --app 才會加上：把 worktree 打包好的程式（backend/target/test-env-app，Spring Boot 解開的 launcher 版面）
+# 唯讀掛到 /app，蓋掉映像裡的程式。映像只提供 JRE、Chromium、字型、ffmpeg，改程式不用重 build 映像。
+services:
+  backend:
+    volumes:
+      - ${TEST_APP_DIR:?}:/app:ro
