@@ -1,7 +1,7 @@
 import { api, errorOf } from './client'
 import { putFile } from './upload'
 import type { ChantJob, ChantPeaks, ChantSettings, ChantSlot, ChantUploadResult, ChantYear, EditList } from './types'
-import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintedCard, RebuildReport, RegisteredForm, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintBatch, PrintKind, PrintedCard, RebuildReport, RegisteredForm, ReprintFilter, ReprintSummary, ReprintUnit, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -122,6 +122,11 @@ export const print = {
   wenshuBatches: (scope: FormScope, year: number) => api<WenshuBatch[]>(`/api/print/wenshu/batches?scope=${scope}&year=${year}`),
   baguaCards: (target: BaguaCardTarget) => api<BaguaCards>(`/api/print/bagua-cards?${baguaCardQuery(target)}`),
   chantList: (year?: number) => api<ChantList>(`/api/print/chant-list${year ? `?year=${year}` : ''}`),
+  cardsByBatch: (batch: number) => api<Cards>(`/api/print/cards?batch=${batch}`),
+  baguaCardsByBatch: (batch: number) => api<BaguaCards>(`/api/print/bagua-cards?batch=${batch}`),
+  wenshuByBatch: (batch: number) => api<Wenshu>(`/api/print/wenshu?batch=${batch}`),
+  nameListsByBatch: (batch: number) => api<NameList[]>(`/api/print/name-list/batch?batch=${batch}`),
+  chantListByBatch: (batch: number) => api<ChantList>(`/api/print/chant-list?batch=${batch}`),
   applicationForm: (scope: FormScope, year?: number, from?: number, to?: number) =>
     api<ApplicationForm>(`/api/print/application-form?scope=${scope}${year ? `&year=${year}` : ''}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`),
 }
@@ -147,6 +152,28 @@ export const scan = {
   confirm: (id: number, req: ConfirmRequest) => api<ConfirmResult>(`/api/scan/drafts/${id}/confirm`, { method: 'POST', json: req }),
   skip: (id: number) => api<DraftSummary>(`/api/scan/drafts/${id}/skip`, { method: 'POST' }),
   reopen: (id: number) => api<DraftSummary>(`/api/scan/drafts/${id}/reopen`, { method: 'POST' }),
+}
+
+export function reprintQuery(year: number, filter: ReprintFilter): string {
+  const q = new URLSearchParams({ year: String(year), mode: filter.mode })
+  if (filter.mode === 'REGISTERED') {
+    if (filter.from) q.set('from', filter.from)
+    if (filter.to) q.set('to', filter.to)
+  }
+  if (filter.mode === 'HOUSEHOLD' && filter.households?.length) q.set('households', filter.households.join(','))
+  return q.toString()
+}
+
+export const reprint = {
+  summary: (year: number, filter: ReprintFilter) => api<ReprintSummary>(`/api/reprint?${reprintQuery(year, filter)}`),
+  units: (year: number, kind: PrintKind, filter: ReprintFilter) => api<ReprintUnit[]>(`/api/reprint/units?${reprintQuery(year, filter)}&kind=${kind}`),
+  create: (year: number, kinds: PrintKind[], filter: ReprintFilter, excluded: Partial<Record<PrintKind, string[]>>) =>
+    api<PrintBatch[]>('/api/reprint/batches', { method: 'POST', json: { year, kinds, filter, excluded } }),
+  printed: (id: number) => api<PrintBatch>(`/api/reprint/batches/${id}/printed`, { method: 'POST' }),
+  undo: (id: number) => api<PrintBatch>(`/api/reprint/batches/${id}/undo`, { method: 'POST' }),
+  discard: (id: number) => api<void>(`/api/reprint/batches/${id}`, { method: 'DELETE' }),
+  markAll: (year: number, kind: PrintKind) => api<PrintBatch>('/api/reprint/mark-all', { method: 'POST', json: { year, kind } }),
+  withdrawn: (itemIds: number[]) => api<{ withdrawn: number }>('/api/reprint/withdrawn', { method: 'POST', json: { itemIds } }),
 }
 
 export const mailing = {

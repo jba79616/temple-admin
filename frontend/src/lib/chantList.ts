@@ -29,7 +29,7 @@ export function chantMarker(_person: Pick<ChantPerson, 'gender'>): string {
 
 export function chantRow(p: ChantPerson): ChantRow {
   return {
-    number: String(p.number),
+    number: p.number === null ? '' : String(p.number),
     marker: chantMarker(p),
     name: p.name,
     year: p.ganzhi ?? UNKNOWN,

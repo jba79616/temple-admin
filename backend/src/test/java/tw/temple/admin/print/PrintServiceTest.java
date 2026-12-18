@@ -331,7 +331,7 @@ class PrintServiceTest {
         Card first = ofOrder.cards().get(0);
         assertThat(first.name()).isEqualTo("吳先印");
 
-        assertThat(print.markCardsPrinted(List.of(printed(first)))).isEqualTo(1);
+        assertThat(print.markCardsPrinted(List.of(printed(first)), null)).isEqualTo(1);
 
         assertThat(unprintedNames(year, guangming.getId())).contains("吳後來").doesNotContain("吳先印");
         assertThat(print.cardsByYear(year, guangming.getId(), null, false).cards()).extracting(Card::name).contains("吳先印", "吳後來");
@@ -341,17 +341,17 @@ class PrintServiceTest {
 
         orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
             List.of(new ItemInput(firstId, guangming.getId(), ItemAction.REMOVE, null, null))), admin);
-        assertThat(print.markCardsPrinted(List.of(printed(first)))).isZero();
+        assertThat(print.markCardsPrinted(List.of(printed(first)), null)).isZero();
         orders.createCounter(new CreateOrderRequest(year, h.getId(), null, null, null,
             List.of(new ItemInput(firstId, guangming.getId(), ItemAction.ADD, null, null))), admin);
         assertThat(unprintedNames(year, guangming.getId())).contains("吳先印", "吳後來");
-        assertThat(print.markCardsPrinted(List.of(printed(first)))).as("開著的舊頁面不能標掉重點後的新卡").isZero();
+        assertThat(print.markCardsPrinted(List.of(printed(first)), null)).as("開著的舊頁面不能標掉重點後的新卡").isZero();
         assertThat(unprintedNames(year, guangming.getId())).contains("吳先印");
         Cards ofOriginal = print.cardsByOrder(order.getId());
         assertThat(ofOriginal.cards()).as("原單那盞燈已經被別張單重點").extracting(Card::name).containsExactly("吳後來");
         assertThat(ofOriginal.excludedCount()).isEqualTo(1);
 
-        assertThatThrownBy(() -> print.markCardsPrinted(List.of())).hasMessageContaining("沒有要標記的卡片");
+        assertThatThrownBy(() -> print.markCardsPrinted(List.of(), null)).hasMessageContaining("沒有要標記的卡片");
     }
 
     @Test
@@ -380,7 +380,7 @@ class PrintServiceTest {
         assertThat(ofOriginal.cards()).as("原單的光明燈已被更正單取消").isEmpty();
         assertThat(ofOriginal.excludedCount()).isEqualTo(1);
 
-        assertThat(print.markCardsPrinted(List.of(printed(added)))).isEqualTo(1);
+        assertThat(print.markCardsPrinted(List.of(printed(added)), null)).isEqualTo(1);
         assertThat(unprintedNames(year, wenchang.getId())).doesNotContain("鄭換燈");
     }
 

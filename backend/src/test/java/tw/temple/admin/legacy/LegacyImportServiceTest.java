@@ -32,6 +32,8 @@ import tw.temple.admin.order.OrderKind;
 import tw.temple.admin.order.PaymentKind;
 import tw.temple.admin.order.PaymentRepository;
 import tw.temple.admin.print.PrintService;
+import tw.temple.admin.reprint.PrintKind;
+import tw.temple.admin.reprint.PrintMarks;
 import tw.temple.admin.user.User;
 import tw.temple.admin.user.UserRepository;
 
@@ -55,6 +57,7 @@ class LegacyImportServiceTest {
         """;
 
     @Autowired LegacyImportService service;
+    @Autowired PrintMarks printMarks;
     @Autowired HouseholdRepository households;
     @Autowired MemberRepository members;
     @Autowired LightTypeRepository lightTypes;
@@ -158,7 +161,10 @@ class LegacyImportServiceTest {
         LightType bagua = lightTypes.findByLegacyCode("bagua").orElseThrow();
         LightType wenchang = lightTypes.findByName("文昌燈").orElseThrow();
         var baguaRecord = records.findByMemberIdAndLightTypeIdAndYear(dengHe.getId(), bagua.getId(), 2023).orElseThrow();
-        assertThat(baguaRecord.getCardPrintedAt()).as("舊系統的卡早就印過").isNotNull();
+        for (PrintKind kind : PrintKind.values()) {
+            assertThat(printMarks.printedRecords(2023, kind)).as("舊系統的年度每種單子都早就印過：" + kind).contains(baguaRecord.getId());
+        }
+        assertThat(printMarks.chantLast(2023, PrintKind.BAGUA_SHEET)).as("名冊的號數往後加，之後補印接著編").isPositive();
         assertThat(baguaRecord.isActive()).isTrue();
         assertThat(baguaRecord.getUnitPrice()).isEqualTo(500);
         var wenchangRecord = records.findByMemberIdAndLightTypeIdAndYear(dengHe.getId(), wenchang.getId(), 2024).orElseThrow();

@@ -95,20 +95,27 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 export default function NameListPrint() {
   const [params, setParams] = useSearchParams()
-  const [data, setData] = useState<NameList | null>(null)
+  const [lists, setLists] = useState<NameList[] | null>(null)
   const [error, setError] = useState('')
   const year = params.get('year')
   const lightTypeId = params.get('lightTypeId')
   const category = params.get('category')
+  /** 補印頁產生的一批：一般燈一種一份、八卦斗一份，只列這批的人 */
+  const batch = params.get('batch')
+  const data = lists?.[0] ?? null
 
   useEffect(() => {
+    if (batch) {
+      printApi.nameListsByBatch(Number(batch)).then(setLists).catch((e) => setError(e.message))
+      return
+    }
     const sel = lightSelectionFrom(new URLSearchParams({ ...(lightTypeId ? { lightTypeId } : {}), ...(category ? { category } : {}) }))
     if (!sel) {
       setError('網址缺少燈種或分類')
       return
     }
-    printApi.nameList(sel, year ? Number(year) : undefined).then(setData).catch((e) => setError(e.message))
-  }, [year, lightTypeId, category])
+    printApi.nameList(sel, year ? Number(year) : undefined).then((d) => setLists([d])).catch((e) => setError(e.message))
+  }, [year, lightTypeId, category, batch])
 
   /** 下載 PDF 時伺服器的瀏覽器會自己重算今天，跨午夜、跨年或沒有農曆資料時和預覽不同，所以把預設的天運年寫進網址（同文疏頁）。 */
   const thisYear = useMemo(() => lunarDateOf(new Date()).year, [])
@@ -128,17 +135,25 @@ export default function NameListPrint() {
   }
 
   useEffect(() => {
+    if (batch) {
+      document.title = data ? `疏文 補印第${batch}批 民國${data.rocYear}年` : '疏文'
+      return
+    }
     document.title = data ? `${data.lightTypeName}疏文 民國${data.rocYear}年` : '疏文'
-  }, [data])
+  }, [data, batch])
 
   if (error) return <PrintMessage error>{error}</PrintMessage>
-  if (!data) return <PrintMessage>載入中…</PrintMessage>
-  const total = data.groups.reduce((s, g) => s + g.rows.length, 0)
-  const pages = data.groups.flatMap((g) => chunk(g.rows, ROWS_PER_PAGE).map((rows) => ({ group: g, rows })))
+  if (!lists) return <PrintMessage>載入中…</PrintMessage>
+  if (!data) return <PrintMessage>這批沒有要印的疏文</PrintMessage>
+  const total = lists.reduce((n, l) => n + l.groups.reduce((s, g) => s + g.rows.length, 0), 0)
+  const households = lists.reduce((n, l) => n + l.groups.length, 0)
+  const pages = lists.flatMap((list) => list.groups.flatMap((g) => chunk(g.rows, ROWS_PER_PAGE).map((rows) => ({ list, group: g, rows }))))
+  const title = batch ? `疏文 補印第 ${batch} 批` : `${data.lightTypeName}疏文`
+  const kinds = batch ? `${lists.map((l) => l.lightTypeName).join('、')} · ` : ''
 
   return (
     <PrintRoot page={SHUWEN.page}>
-      <PrintToolbar title={`${data.lightTypeName}疏文`} info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${total} 人 · ${data.groups.length} 戶 · ${pages.length} 張`}>
+      <PrintToolbar title={title} info={`${kinds}民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${total} 人 · ${households} 戶 · ${pages.length} 張`}>
         <label className="inline-flex items-center gap-1 text-sm" title="辦法會那年的干支，預設今天的農曆年；可以打數字">
           <span className="font-medium">天運</span>
           <ImeInput className="h-7 w-[4.5em] bg-background px-1.5" value={typedPetitionYear} normalize={toDatePart} onValue={setPetitionYear} aria-label="天運年" />
@@ -148,7 +163,7 @@ export default function NameListPrint() {
       {pages.map((p, i) => (
         <div key={i} className={sheetClass(i === pages.length - 1, cn('relative overflow-hidden leading-none whitespace-nowrap'))}
           style={{ width: mm(SHUWEN.sheetWidth), height: mm(SHUWEN.sheetHeight) }}>
-          <Page data={data} group={p.group} rows={p.rows} petitionYear={petitionYear} />
+          <Page data={p.list} group={p.group} rows={p.rows} petitionYear={petitionYear} />
         </div>
       ))}
       {pages.length === 0 && <PrintMessage>這一年沒有人點這種燈</PrintMessage>}

@@ -7,7 +7,7 @@ import { printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
 import { BAGUA_CARD as L, mm, pt } from './layout'
-import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
+import { BatchExcludedNotice, PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
 export const GRID: CardGrid = cardGrid({ width: L.paperWidth, height: L.paperHeight }, { width: L.cardWidth, height: L.cardHeight }, L.minMargin)
 
@@ -129,13 +129,15 @@ export default function BaguaCardsPrint() {
   const orderId = params.get('orderId')
   const householdId = params.get('householdId')
   const year = params.get('year')
+  const batch = params.get('batch')
 
   useEffect(() => {
     setData(null)
-    printApi.baguaCards(targetOf(orderId, householdId, year)).then(setData).catch((e) => setError(e.message))
-  }, [orderId, householdId, year])
+    const req = batch ? printApi.baguaCardsByBatch(Number(batch)) : printApi.baguaCards(targetOf(orderId, householdId, year))
+    req.then(setData).catch((e) => setError(e.message))
+  }, [orderId, householdId, year, batch])
 
-  const heading = !data ? '' : data.householdNumber === null ? (orderId ? `單據 #${orderId} 新增` : '全部') : `第 ${data.householdNumber} 戶${orderId ? ' 本單新增' : ''}`
+  const heading = !data ? '' : batch ? `補印第 ${batch} 批` : data.householdNumber === null ? (orderId ? `單據 #${orderId} 新增` : '全部') : `第 ${data.householdNumber} 戶${orderId ? ' 本單新增' : ''}`
   useEffect(() => {
     document.title = data ? `八卦小卡 ${heading} 民國${rocYear(data.year)}年` : '八卦小卡'
   }, [data, heading])
@@ -147,7 +149,8 @@ export default function BaguaCardsPrint() {
   return (
     <PrintRoot page={L.page}>
       <PrintToolbar title="八卦小卡" info={`${heading} · 民國 ${rocYear(data.year)} 年 · ${data.cards.length} 張 · ${pages.length} 頁（A4 一頁 ${GRID.perPage} 張，裁成 ${L.cardWidth}×${L.cardHeight}mm）`} />
-      {data.excludedCount > 0 && (
+      {batch && data.excludedCount > 0 && <BatchExcludedNotice count={data.excludedCount} unit="張" />}
+      {!batch && data.excludedCount > 0 && (
         <PrintNotice>本單另有 {data.excludedCount} 項八卦斗未列入：已取消、成員已刪除，或後來被其他單據異動過。仍有效的請到該成員目前所在戶的戶頁按「印本戶八卦小卡」補印。</PrintNotice>
       )}
       {pages.length === 0 && <PrintMessage>沒有可印的八卦小卡</PrintMessage>}

@@ -7,15 +7,20 @@ import { printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { CARDS, mm, pt } from './layout'
 import MarkPrintedButton, { printedCardsOf } from './MarkPrintedButton'
-import { PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
+import { BatchExcludedNotice, PrintMessage, PrintNotice, PrintRoot, PrintToolbar, sheetClass } from './PrintFrame'
 
 export default function CardsPrint() {
   const [params] = useSearchParams()
   const [data, setData] = useState<Cards | null>(null)
   const [error, setError] = useState('')
   const unprintedOnly = params.get('unprinted') === 'true'
+  const batch = params.get('batch')
 
   useEffect(() => {
+    if (batch) {
+      printApi.cardsByBatch(Number(batch)).then(setData).catch((e) => setError(e.message))
+      return
+    }
     const orderId = params.get('orderId')
     const householdId = params.get('householdId')
     const year = params.get('year') ? Number(params.get('year')) : undefined
@@ -28,10 +33,10 @@ export default function CardsPrint() {
       : householdId ? printApi.cardsByHousehold(Number(householdId), year)
         : printApi.cardsByYear(sel!, year, unprintedOnly)
     req.then(setData).catch((e) => setError(e.message))
-  }, [params, unprintedOnly])
+  }, [params, unprintedOnly, batch])
 
   const orderId = params.get('orderId')
-  const heading = data?.lightTypeName
+  const heading = batch ? `補印第 ${batch} 批` : data?.lightTypeName
     ?? (!data ? '' : data.householdNumber === null ? `單據 #${orderId} 新增` : `第 ${data.householdNumber} 戶${orderId ? ' 本單新增' : ''}`)
   useEffect(() => {
     document.title = data ? `安燈卡 ${heading}${unprintedOnly ? ' 未印' : ''} 民國${rocYear(data.year)}年` : '安燈卡'
@@ -45,9 +50,11 @@ export default function CardsPrint() {
   return (
     <PrintRoot page={CARDS.page}>
       <PrintToolbar title="安燈卡" info={`${heading}${unprintedOnly ? ' · 還沒印過的' : ''} · 民國 ${rocYear(data.year)} 年 · ${data.cards.length} 張 · ${pages.length} 頁`}>
-        <MarkPrintedButton cards={printedCardsOf(data.cards)} onError={(message) => toast.error(message)} />
+        {batch ? <span className="text-muted-foreground">印好後回補印頁按「印好了」</span>
+          : <MarkPrintedButton cards={printedCardsOf(data.cards)} onError={(message) => toast.error(message)} />}
       </PrintToolbar>
-      {data.excludedCount > 0 && (
+      {batch && data.excludedCount > 0 && <BatchExcludedNotice count={data.excludedCount} unit="張" />}
+      {!batch && data.excludedCount > 0 && (
         <PrintNotice>本單另有 {data.excludedCount} 盞燈未列入：已取消、成員已刪除，或後來被其他單據異動過。仍有效的燈請到該成員目前所在戶的戶頁按「印本戶安燈卡」補印。</PrintNotice>
       )}
       {pages.length === 0 && <PrintMessage>{unprintedOnly ? '沒有還沒印過的卡片' : '沒有可印的卡片'}</PrintMessage>}

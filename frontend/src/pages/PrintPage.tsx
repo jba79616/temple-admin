@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { BookOpenTextIcon, FileTextIcon, IdCardIcon, ScrollTextIcon, SquareIcon, TagIcon } from 'lucide-react'
-import { lightTypes as lightTypesApi, print as printApi, type LightSelection } from '@/api'
-import type { LightType, PrintedCard } from '@/api/types'
+import { BookOpenTextIcon, CopyPlusIcon, FileTextIcon, IdCardIcon, ScrollTextIcon, SquareIcon, TagIcon } from 'lucide-react'
+import { lightTypes as lightTypesApi, print as printApi, reprint as reprintApi, type LightSelection } from '@/api'
+import type { LightType, PrintedCard, ReprintSummary } from '@/api/types'
 import { ErrorAlert, Page } from '@/components/Page'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -66,6 +66,15 @@ export default function PrintPage() {
   const [hints, setHints] = useState(true)
   const [downloadedCards, setDownloadedCards] = useState<PrintedCard[] | null>(null)
   const pdf = usePdfDownload(setError)
+  const [unprinted, setUnprinted] = useState<ReprintSummary | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    reprintApi.summary(currentYear, { mode: 'UNPRINTED' }).then((s) => !cancelled && setUnprinted(s)).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [currentYear])
 
   useEffect(() => {
     lightTypesApi.list().then((t) => {
@@ -130,6 +139,19 @@ export default function PrintPage() {
           </span>
         </CardContent>
       </Card>
+
+      <Section icon={<CopyPlusIcon className="size-4" />} title="補印"
+        description="整年印完以後陸續來登記的人：安燈卡、八卦小卡、文疏、疏文、頌經名冊一次補印還沒印過的，名冊接續原本的序號；也能用登記日期或戶號找人重印。">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild><Link to="/print/reprint">開補印頁</Link></Button>
+          {unprinted && (
+            <span className="text-sm text-muted-foreground" data-unprinted-summary="">
+              民國 {unprinted.rocYear} 年還沒印：{unprinted.kinds.map((k) => `${k.label} ${k.unprinted} ${k.unit}`).join('、')}
+              {unprinted.withdrawals.length > 0 && `；有 ${unprinted.withdrawals.length} 張取消了但已印過，要抽掉`}
+            </span>
+          )}
+        </div>
+      </Section>
 
       <Section icon={<IdCardIcon className="size-4" />} title="安燈卡與疏文"
         description="印好後在列印頁按「已印好，標記這批」，下次就只會印之後新來的。印壞要重印就取消勾選；單戶補印到戶頁按「印本戶安燈卡」。疏文不受影響，照樣印整年。">

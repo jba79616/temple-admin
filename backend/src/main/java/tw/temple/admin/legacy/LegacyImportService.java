@@ -43,6 +43,7 @@ import tw.temple.admin.legacy.MysqlDumpParser.Table;
 import tw.temple.admin.light.LightType;
 import tw.temple.admin.light.LightTypeRepository;
 import tw.temple.admin.order.AnnualLightRecord;
+import tw.temple.admin.reprint.PrintMarks;
 import tw.temple.admin.order.AnnualLightRecordRepository;
 import tw.temple.admin.order.ItemAction;
 import tw.temple.admin.order.LightOrder;
@@ -134,6 +135,8 @@ public class LegacyImportService {
         int addressesSplit;
         int addressesPartial;
         int addressesUnparsed;
+        /** 這次新建的燈，最後一起標成各種單子都已印。 */
+        final List<AnnualLightRecord> imported = new ArrayList<>();
 
         Counts toCounts() {
             return new Counts(people, deleted, households, householdsCreated, householdsUpdated, membersCreated, membersUpdated,
@@ -181,10 +184,12 @@ public class LegacyImportService {
     private final ConfigService config;
     private final TempleClock clock;
     private final EntityManager em;
+    private final PrintMarks printMarks;
 
     public LegacyImportService(HouseholdRepository households, MemberRepository members, LightTypeRepository lightTypes,
                                LightOrderRepository orders, LightOrderItemRepository items, PaymentRepository payments,
-                               AnnualLightRecordRepository records, ConfigService config, TempleClock clock, EntityManager em) {
+                               AnnualLightRecordRepository records, ConfigService config, TempleClock clock, EntityManager em,
+                               PrintMarks printMarks) {
         this.households = households;
         this.members = members;
         this.lightTypes = lightTypes;
@@ -195,6 +200,7 @@ public class LegacyImportService {
         this.config = config;
         this.clock = clock;
         this.em = em;
+        this.printMarks = printMarks;
     }
 
     @Transactional
@@ -223,6 +229,7 @@ public class LegacyImportService {
         Map<Integer, Member> membersByLegacyId = writeMembers(plans, householdsByNumber, issues, tally);
         writeRecords(plans, years, householdsByNumber, membersByLegacyId, types, prices, actor, tally);
         em.flush();
+        printMarks.markLegacy(tally.imported, actor.getId());
         if (commit) {
             resetHouseholdNumberSequence();
         } else {
@@ -649,8 +656,8 @@ public class LegacyImportService {
     private void writeLamp(ImportOrder order, Member m, LightType type, int price, User actor, Tally tally) {
         LightOrderItem item = items.save(new LightOrderItem(orderOf(order, actor, tally), m, type, ItemAction.ADD, price, null));
         AnnualLightRecord record = new AnnualLightRecord(order.year, m, type, order.household, price, item);
-        record.markCardPrinted(clock.now());
         records.save(record);
+        tally.imported.add(record);
         order.due += price;
         tally.items++;
     }

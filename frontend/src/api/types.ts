@@ -300,7 +300,8 @@ export interface NameList {
 
 /** 頌經名冊的一列；生辰空值原樣傳，名冊上留白給人手寫。 */
 export interface ChantPerson {
-  number: number
+  /** 補印時是記在名冊上的序號；上線前印的名冊沒存序號，重印那些人時是 null */
+  number: number | null
   householdNumber: number
   name: string
   gender: string | null
@@ -716,6 +717,96 @@ export interface ChantUploadResult { slot: ChantSlot; segmentId: number | null; 
 export interface ChantSettings { joinMode: JoinMode; gapMs: number; fadeMs: number; crossfadeMs: number }
 
 export interface ChantPeaks { pointsPerSecond: number; peaks: number[] }
+
+// ---- 補印（/api/reprint）----
+
+/** 補印記錄的單子種類：安燈卡、八卦小卡、制星補運文疏一盞一張；疏文、頌經名冊一人一列 */
+export type PrintKind = 'CARD' | 'BAGUA_CARD' | 'WENSHU' | 'NAME_LIST' | 'CHANT'
+/** 找人方式：還沒印的；燈的登記日期在區間內；戶號 */
+export type ReprintMode = 'UNPRINTED' | 'REGISTERED' | 'HOUSEHOLD'
+
+export interface ReprintFilter {
+  mode: ReprintMode
+  /** 西元 ISO 日期 */
+  from?: string
+  to?: string
+  /** 戶號，可以好幾戶 */
+  households?: number[]
+}
+
+export interface ReprintKindSummary {
+  kind: PrintKind
+  label: string
+  /** 張或人 */
+  unit: string
+  /** 照找人方式找到的 */
+  matched: number
+  /** 其中還沒印的 */
+  unprinted: number
+}
+
+export interface ReprintUnit {
+  key: string
+  sheet: string | null
+  householdNumber: number
+  name: string
+  light: string
+  registeredOn: string | null
+  printedAt: string | null
+  chantNumber: number | null
+}
+
+export interface ChantSheetInfo {
+  key: string
+  title: string
+  lastNumber: number
+}
+
+export interface Withdrawal {
+  kind: PrintKind
+  kindLabel: string
+  householdNumber: number
+  name: string
+  light: string
+  chantNumber: number | null
+  printedAt: string | null
+  reason: string
+  itemIds: number[]
+}
+
+export type PrintBatchSource = 'INITIAL' | 'LEGACY' | 'PAGE' | 'REPRINT' | 'ALL'
+export type PrintBatchStatus = 'PENDING' | 'PRINTED' | 'UNDONE'
+
+export interface PrintBatch {
+  id: number
+  year: number
+  kind: PrintKind
+  kindLabel: string
+  unit: string
+  source: PrintBatchSource
+  status: PrintBatchStatus
+  description: string | null
+  createdAt: string
+  createdBy: string | null
+  printedAt: string | null
+  printedBy: string | null
+  undoneAt: string | null
+  count: number
+  newCount: number
+  chantFrom: number | null
+  chantTo: number | null
+  /** 不能取消已印標記的原因 */
+  undoBlocked: string | null
+}
+
+export interface ReprintSummary {
+  year: number
+  rocYear: number
+  kinds: ReprintKindSummary[]
+  chantSheets: ChantSheetInfo[]
+  withdrawals: Withdrawal[]
+  batches: PrintBatch[]
+}
 // ---------- 申報單掃描匯入 ----------
 
 /** 紙上的矩形（mm，A4 左上角為原點） */

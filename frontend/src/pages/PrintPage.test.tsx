@@ -6,11 +6,12 @@ import { browser } from '../lib/pdf'
 import { buttonByText, click, flush, mount, type Mounted } from '../testing/dom'
 import PrintPage from './PrintPage'
 
-const api = vi.hoisted(() => ({ types: vi.fn(), cardsByYear: vi.fn(), batches: vi.fn() }))
+const api = vi.hoisted(() => ({ types: vi.fn(), cardsByYear: vi.fn(), batches: vi.fn(), unprinted: vi.fn() }))
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
   lightTypes: { list: api.types },
   print: { cardsByYear: api.cardsByYear, wenshuBatches: api.batches, markCardsPrinted: vi.fn() },
+  reprint: { summary: api.unprinted },
 }))
 vi.mock('../lib/config', () => ({ useConfig: () => ({ currentYear: 2026, configs: [{ key: 'prayer_month', value: '十' }] }) }))
 
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
   api.types.mockResolvedValue([{ id: 1, category: 'GENERAL', name: '光明燈', shortName: '光明', price: 300, taisui: false, sortOrder: 1, active: true, legacyCode: null }])
   api.batches.mockResolvedValue([])
+  api.unprinted.mockResolvedValue({ year: 2026, rocYear: 115, kinds: [{ kind: 'CARD', label: '安燈卡', unit: '張', matched: 3, unprinted: 3 }], chantSheets: [], withdrawals: [], batches: [] })
   api.cardsByYear.mockImplementation(async () => {
     order.push(`ids (tab ${tab.location.href ? 'already pointed at the PDF' : 'still blank'})`)
     return { cards: [{ recordId: 1, orderItemId: 2 }, { recordId: 3, orderItemId: 4 }] }

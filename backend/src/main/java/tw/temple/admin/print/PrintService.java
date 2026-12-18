@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tw.temple.admin.calendar.Ganzhi;
 import tw.temple.admin.calendar.Taisui;
 import tw.temple.admin.common.ApiException;
-import tw.temple.admin.config.TempleClock;
 import tw.temple.admin.household.Household;
 import tw.temple.admin.household.HouseholdRepository;
 import tw.temple.admin.household.Member;
@@ -32,6 +31,8 @@ import tw.temple.admin.order.LightOrderItem;
 import tw.temple.admin.order.LightOrderItemRepository;
 import tw.temple.admin.order.LightOrderRepository;
 import tw.temple.admin.order.OrderKind;
+import tw.temple.admin.reprint.PrintKind;
+import tw.temple.admin.reprint.PrintMarks;
 import tw.temple.admin.systemconfig.ConfigService;
 
 @Service
@@ -131,8 +132,9 @@ public class PrintService {
      * 頌經名冊的一列：序號從 1 起算（每種燈各自編號，照姓氏筆畫的順序）。生辰原樣傳，空值由前端印「吉」（吉年、吉月、吉日、吉時生）。
      * gender 先傳著，給名冊第二欄（範本留的窄欄，用途還在問主人，可能是信士／信女）之後要填時用。
      * birthIncomplete：干支、月、日、時任何一格是空的。
+     * 補印時 number 是這人記在名冊上的序號；上線前印的名冊沒存序號，重印那些人時是 null。
      */
-    public record ChantPerson(int number, Integer householdNumber, String name, String gender, String ganzhi, boolean leap,
+    public record ChantPerson(Integer number, Integer householdNumber, String name, String gender, String ganzhi, boolean leap,
                               Short month, Short day, String hour, boolean birthIncomplete) {
     }
 
@@ -179,11 +181,11 @@ public class PrintService {
     private final LightOrderRepository orders;
     private final LightOrderItemRepository items;
     private final ConfigService config;
-    private final TempleClock clock;
+    private final PrintMarks marks;
 
     public PrintService(AnnualLightRecordRepository records, MemberRepository members, HouseholdRepository households,
                         LightTypeRepository lightTypes, LightOrderRepository orders, LightOrderItemRepository items,
-                        ConfigService config, TempleClock clock) {
+                        ConfigService config, PrintMarks marks) {
         this.records = records;
         this.members = members;
         this.households = households;
@@ -191,13 +193,17 @@ public class PrintService {
         this.orders = orders;
         this.items = items;
         this.config = config;
-        this.clock = clock;
+        this.marks = marks;
     }
 
     public NameList nameList(Integer yearParam, Long lightTypeId, LightCategory category) {
         int year = yearParam == null ? config.currentYear() : yearParam;
         Selection sel = select(lightTypeId, category);
-        Map<Household, Collection<Member>> grouped = litByHousehold(sortedRecords(year, sel::matches));
+        return nameListOf(year, sel, sortedRecords(year, sel::matches));
+    }
+
+    private NameList nameListOf(int year, Selection sel, List<AnnualLightRecord> sorted) {
+        Map<Household, Collection<Member>> grouped = litByHousehold(sorted);
         List<HouseholdGroup> groups = grouped.entrySet().stream()
             .map(e -> new HouseholdGroup(e.getKey().getHouseholdNumber(), e.getValue().stream().map(this::toRow).toList()))
             .toList();
@@ -208,7 +214,8 @@ public class PrintService {
     public Cards cardsByYear(Integer yearParam, Long lightTypeId, LightCategory category, boolean unprintedOnly) {
         int year = yearParam == null ? config.currentYear() : yearParam;
         Selection sel = select(lightTypeId, category);
-        List<Card> cards = sortedRecords(year, r -> sel.matches(r) && (!unprintedOnly || r.getCardPrintedAt() == null)).stream()
+        Set<Long> printed = unprintedOnly ? marks.printedRecords(year, PrintKind.CARD) : Set.of();
+        List<Card> cards = sortedRecords(year, r -> sel.matches(r) && !printed.contains(r.getId())).stream()
             .map(this::toCard)
             .toList();
         return new Cards(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), sel.label(), null, cards, 0);
@@ -309,13 +316,14 @@ public class PrintService {
         return numbers.size() == 1 ? numbers.get(0) : null;
     }
 
+    /** 標記記在通用的列印紀錄（V13，原本是 card_printed_at），規則不變：燈有效、明細對得上才標。 */
     @Transactional
-    public int markCardsPrinted(List<PrintedCard> cards) {
+    public int markCardsPrinted(List<PrintedCard> cards, Long userId) {
         if (cards == null || cards.isEmpty()) {
             throw ApiException.badRequest("沒有要標記的卡片");
         }
-        return records.markCardPrinted(cards.stream().map(PrintedCard::recordId).toArray(Long[]::new),
-            cards.stream().map(PrintedCard::orderItemId).toArray(Long[]::new), clock.now());
+        return marks.markFromPage(PrintKind.CARD, cards.stream().map(PrintedCard::recordId).toList(),
+            cards.stream().map(PrintedCard::orderItemId).toList(), userId);
     }
 
     /**
@@ -387,22 +395,140 @@ public class PrintService {
 
     /** 同一人只列一次，再依姓氏筆畫排、編序號。 */
     private static List<ChantPerson> chantPeople(List<AnnualLightRecord> sorted) {
+        List<ChantPerson> rows = new ArrayList<>();
+        for (AnnualLightRecord r : chantSorted(sorted)) {
+            rows.add(chantPerson(rows.size() + 1, r));
+        }
+        return rows;
+    }
+
+    /** 同一人只留第一盞，依姓氏筆畫排；姓名一樣的再依戶號、成員順序。 */
+    private static List<AnnualLightRecord> chantSorted(List<AnnualLightRecord> sorted) {
         Map<Long, AnnualLightRecord> first = new LinkedHashMap<>();
         for (AnnualLightRecord r : sorted) {
             first.putIfAbsent(r.getMember().getId(), r);
         }
-        List<AnnualLightRecord> byName = first.values().stream()
+        return first.values().stream()
             .sorted(Comparator.comparing((AnnualLightRecord r) -> r.getMember().getName(), StrokeOrder.NAMES).thenComparing(BY_HOUSEHOLD_MEMBER_LIGHT))
             .toList();
-        List<ChantPerson> rows = new ArrayList<>();
-        for (AnnualLightRecord r : byName) {
-            Member m = r.getMember();
-            boolean incomplete = m.getBirthGanzhi() == null || m.getBirthMonth() == null || m.getBirthDay() == null
-                || m.getBirthHourBranch() == null;
-            rows.add(new ChantPerson(rows.size() + 1, r.getHousehold().getHouseholdNumber(), m.getName(), m.getGender(), m.getBirthGanzhi(),
-                m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(), incomplete));
+    }
+
+    private static ChantPerson chantPerson(Integer number, AnnualLightRecord r) {
+        Member m = r.getMember();
+        boolean incomplete = m.getBirthGanzhi() == null || m.getBirthMonth() == null || m.getBirthDay() == null
+            || m.getBirthHourBranch() == null;
+        return new ChantPerson(number, r.getHousehold().getHouseholdNumber(), m.getName(), m.getGender(), m.getBirthGanzhi(),
+            m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(), incomplete);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 補印（ReprintService）：照一批記下來的燈印，版面、排序跟整年的列印頁一樣
+
+    /** 補印的安燈卡：戶號、成員順序、燈種順序。excludedCount 是這批裡後來被取消或成員刪除、不印的張數。 */
+    public Cards cardsOf(int year, List<AnnualLightRecord> batch, int excludedCount) {
+        List<Card> cards = batch.stream().sorted(BY_HOUSEHOLD_MEMBER_LIGHT).map(this::toCard).toList();
+        return new Cards(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), null, null, cards, excludedCount);
+    }
+
+    public BaguaCards baguaCardsOf(int year, List<AnnualLightRecord> batch, int excludedCount) {
+        return baguaCardsOf(year, null, batch.stream().sorted(BY_HOUSEHOLD_MEMBER_LIGHT).toList(), excludedCount);
+    }
+
+    public Wenshu wenshuOf(int year, List<AnnualLightRecord> batch) {
+        return wenshuOf(null, year, batch.stream().sorted(BY_HOUSEHOLD_MEMBER_LIGHT).toList());
+    }
+
+    /** 補印的疏文：一般燈一種一份、八卦斗一份，只列這批的人，一樣一戶一張；沒人的燈種不出。 */
+    public List<NameList> nameListsOf(int year, List<AnnualLightRecord> batch) {
+        List<AnnualLightRecord> sorted = batch.stream().sorted(BY_HOUSEHOLD_MEMBER_LIGHT).toList();
+        List<NameList> lists = new ArrayList<>();
+        for (Selection sel : sheetSelections()) {
+            List<AnnualLightRecord> lit = sorted.stream().filter(sel::matches).toList();
+            if (!lit.isEmpty()) {
+                lists.add(nameListOf(year, sel, lit));
+            }
         }
-        return rows;
+        return lists;
+    }
+
+    /**
+     * 補印的頌經名冊：只列這批的人，序號用記在名冊上的號（numbers：燈的 id → 序號），依序號排；沒有號的（上線前印的）排最後。
+     * 沒人的那一份不出（也就沒有封面）。
+     */
+    public ChantList chantListOf(int year, List<AnnualLightRecord> batch, Map<Long, Integer> numbers) {
+        List<ChantSheet> sheets = new ArrayList<>();
+        Map<String, List<AnnualLightRecord>> order = chantOrder(batch);
+        for (Selection sel : sheetSelections()) {
+            String key = sel.type() != null ? String.valueOf(sel.type().getId()) : LightCategory.BAGUA.name();
+            List<AnnualLightRecord> people = order.getOrDefault(key, List.of());
+            if (people.isEmpty()) {
+                continue;
+            }
+            List<ChantPerson> rows = people.stream()
+                .map(r -> chantPerson(numberOf(r, batch, numbers), r))
+                .sorted(Comparator.comparing(ChantPerson::number, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+            sheets.add(sel.type() != null
+                ? new ChantSheet(key, sel.type().getShortName(), sel.type().getName(), rows)
+                : new ChantSheet(key, "八卦", BAGUA_LABEL, rows));
+        }
+        return new ChantList(config.get(ConfigService.TEMPLE_NAME), year, Ganzhi.roc(year), Ganzhi.ofYear(year), sheets);
+    }
+
+    /** 這人在這份名冊的號：八卦斗安好幾盞時任何一盞記了號就用它。 */
+    private static Integer numberOf(AnnualLightRecord person, List<AnnualLightRecord> batch, Map<Long, Integer> numbers) {
+        Integer own = numbers.get(person.getId());
+        if (own != null) {
+            return own;
+        }
+        String sheet = PrintKind.sheetOf(person);
+        return batch.stream()
+            .filter(r -> r.getMember().getId().equals(person.getMember().getId()) && PrintKind.sheetOf(r).equals(sheet))
+            .map(r -> numbers.get(r.getId()))
+            .filter(java.util.Objects::nonNull)
+            .findFirst().orElse(null);
+    }
+
+    /**
+     * 頌經名冊的順序：每份（一般燈的燈種 id、八卦斗 BAGUA）一人一筆，依姓氏筆畫，跟整年名冊 chantList 同一套。
+     * 補印新加的人照這個順序接著編號；「整份名冊印好了」照這個順序從 1 記。
+     */
+    public Map<String, List<AnnualLightRecord>> chantOrder(List<AnnualLightRecord> recs) {
+        List<AnnualLightRecord> sorted = recs.stream().sorted(BY_HOUSEHOLD_MEMBER_LIGHT).toList();
+        Map<String, List<AnnualLightRecord>> out = new LinkedHashMap<>();
+        for (Selection sel : sheetSelections()) {
+            String key = sel.type() != null ? String.valueOf(sel.type().getId()) : LightCategory.BAGUA.name();
+            List<AnnualLightRecord> lit = sorted.stream().filter(sel::matches).toList();
+            if (!lit.isEmpty()) {
+                out.put(key, chantSorted(lit));
+            }
+        }
+        return out;
+    }
+
+    /** 份的順序：一般燈依燈種順序，最後八卦斗。 */
+    private List<Selection> sheetSelections() {
+        List<Selection> out = new ArrayList<>();
+        for (LightType type : lightTypes.findAllByOrderBySortOrderAscIdAsc()) {
+            if (type.getCategory() == LightCategory.GENERAL) {
+                out.add(new Selection(type, null));
+            }
+        }
+        out.add(new Selection(null, LightCategory.BAGUA));
+        return out;
+    }
+
+    /** 名冊、疏文的份名（工作表名：光明、文昌、太歲、八卦）。 */
+    public Map<String, String> sheetTitles() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Selection sel : sheetSelections()) {
+            if (sel.type() != null) {
+                out.put(String.valueOf(sel.type().getId()), sel.type().getShortName());
+            } else {
+                out.put(LightCategory.BAGUA.name(), "八卦");
+            }
+        }
+        return out;
     }
 
     /** 單戶：這戶該年有效的八卦斗，一盞一張；沒安斗的成員不印。 */

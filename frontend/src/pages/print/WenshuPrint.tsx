@@ -241,6 +241,8 @@ export default function WenshuPrint() {
   const scope = batch?.scope
   const from = batch?.range?.from
   const to = batch?.range?.to
+  /** 補印頁產生的一批（跟上面依戶號分的批次不同） */
+  const reprintBatch = positiveInt(params, 'batch')
 
   useEffect(() => {
     setError('')
@@ -248,18 +250,19 @@ export default function WenshuPrint() {
     const target: WenshuTarget | null = scope && year
       ? { scope, year, from, to }
       : householdId ? { householdId, year: year ?? undefined } : null
-    if (!target) {
+    if (!target && !reprintBatch) {
       setError('網址的列印範圍或戶不對')
       return
     }
     let cancelled = false
-    printApi.wenshu(target)
+    const req = reprintBatch ? printApi.wenshuByBatch(reprintBatch) : printApi.wenshu(target!)
+    req
       .then((d) => !cancelled && setData(d))
       .catch((e) => !cancelled && setError(e.message))
     return () => {
       cancelled = true
     }
-  }, [scope, year, from, to, householdId])
+  }, [scope, year, from, to, householdId, reprintBatch])
 
   const today: LunarDate = useMemo(() => lunarDateOf(new Date()), [])
 
@@ -279,7 +282,7 @@ export default function WenshuPrint() {
   const yearsDiffer = !!ritual.year && !!petition.year && ritual.year !== petition.year
   const temple = { name: data?.templeName ?? '', address: data?.templeAddress ?? '' }
 
-  const heading = !data ? '' : batch ? batchHeading(batch) : data.householdNumber === null ? '' : `第 ${data.householdNumber} 戶`
+  const heading = !data ? '' : reprintBatch ? `補印第 ${reprintBatch} 批` : batch ? batchHeading(batch) : data.householdNumber === null ? '' : `第 ${data.householdNumber} 戶`
   useEffect(() => {
     document.title = data ? `制星補運文疏 ${heading}`.trim() : '制星補運文疏'
   }, [data, heading])
@@ -326,12 +329,12 @@ export default function WenshuPrint() {
       </div>
       <div data-wenshu-preview="" className="min-h-0 flex-1 overflow-auto bg-[#E5E7EB] px-4 py-px print:overflow-visible print:bg-transparent print:p-0">
         {data.sheets.map((p, i) => (
-          <div key={p.recordId} data-label={sheetLabel(p, !!batch)} className={sheetClass(i === data.sheets.length - 1, 'wenshu-sheet overflow-hidden')}
+          <div key={p.recordId} data-label={sheetLabel(p, !!batch || !!reprintBatch)} className={sheetClass(i === data.sheets.length - 1, 'wenshu-sheet overflow-hidden')}
             style={{ width: mm(WENSHU.sheetWidth), height: mm(WENSHU.sheetHeight), padding: `${mm(WENSHU.padY)} ${mm(WENSHU.padX)}` }}>
             <Sheet person={p} temple={temple} ritual={ritual} petition={petition} />
           </div>
         ))}
-        {data.sheets.length === 0 && <PrintMessage>{batch ? '這個範圍沒有安八卦斗' : '這戶這年沒有安八卦斗'}</PrintMessage>}
+        {data.sheets.length === 0 && <PrintMessage>{reprintBatch ? '這批沒有要印的文疏' : batch ? '這個範圍沒有安八卦斗' : '這戶這年沒有安八卦斗'}</PrintMessage>}
       </div>
     </PrintRoot>
   )

@@ -185,4 +185,6 @@ export const CHANT = {
   cellPadX: 0.5, cellPadBottom: 0.6,
   /** 每種燈前面的封面「115年光明燈善信名冊」：最長的「115年八卦轉運斗善信名冊」54pt 約 225mm，放得進可印寬度 */
   coverPt: 54,
+  /** 補印的封面在大字下面加一行小字「補印　第 1433～1440 號」，夾進原名冊時看得出從哪裡接 */
+  coverNotePt: 20, coverNoteGap: 12,
 } as const

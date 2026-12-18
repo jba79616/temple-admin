@@ -7,8 +7,8 @@ import type { ChantList, ChantPerson } from '../../api/types'
 import ChantListPrint from './ChantListPrint'
 import { CHANT } from './layout'
 
-const { chantList } = vi.hoisted(() => ({ chantList: vi.fn() }))
-vi.mock('../../api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api')>()), print: { chantList } }))
+const { chantList, chantListByBatch } = vi.hoisted(() => ({ chantList: vi.fn(), chantListByBatch: vi.fn() }))
+vi.mock('../../api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api')>()), print: { chantList, chantListByBatch } }))
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -123,5 +123,41 @@ describe('ChantListPrint', () => {
   it('says so when the requested lamp is unknown', async () => {
     await renderAt('/print/chant-list?year=2026&sheet=99')
     expect(container.querySelector('.error')?.textContent).toBe('找不到這種燈的名冊')
+  })
+})
+
+describe('補印的一批', () => {
+  const supplement: ChantList = {
+    ...list,
+    sheets: [
+      { key: '1', title: '光明', name: '光明燈', people: [
+        { number: 1433, householdNumber: 9, name: '丁後來', gender: 'M', ganzhi: '甲子', leap: false, month: 1, day: 1, hour: '子', birthIncomplete: false },
+        { number: 1434, householdNumber: 8, name: '龔後來', gender: 'F', ganzhi: null, leap: false, month: null, day: null, hour: null, birthIncomplete: true },
+      ] },
+      { key: 'BAGUA', title: '八卦', name: '八卦轉運斗', people: [
+        { number: null, householdNumber: 2, name: '舊名冊', gender: 'F', ganzhi: '乙丑', leap: false, month: 2, day: 2, hour: '丑', birthIncomplete: false },
+      ] },
+    ],
+  }
+
+  it('印這批的人，序號接續原名冊，封面照原本加一行小字「補印」與號數', async () => {
+    chantListByBatch.mockResolvedValue(supplement)
+    await renderAt('/print/chant-list?batch=12')
+    expect(chantListByBatch).toHaveBeenCalledWith(12)
+    expect(chantList).not.toHaveBeenCalled()
+    expect(papers()).toEqual(['封面光明', '光明', '封面八卦', '八卦'])
+    expect(covers()[0].textContent).toBe('115年光明燈善信名冊補印　第 1433～1434 號')
+    expect(covers()[0].querySelector('[data-chant-cover-note]')!.textContent).toBe('補印　第 1433～1434 號')
+    const numbers = sheets()[0].querySelectorAll('[data-col="number"]')
+    expect(Array.from(numbers, (n) => n.textContent)).toEqual(['1433', '1434'])
+    expect(covers()[1].textContent, '上線前印的名冊沒存序號，重印時序號留白').toBe('115年八卦轉運斗善信名冊補印')
+    expect(sheets()[1].querySelector('[data-col="number"]')!.textContent).toBe('')
+    expect(container.textContent).toContain('頌經名冊 補印第 12 批')
+    expect(document.title).toBe('頌經名冊 補印第12批 民國115年')
+  })
+
+  it('整年名冊的封面沒有小字', async () => {
+    await renderAt('/print/chant-list?year=2026')
+    expect(container.querySelector('[data-chant-cover-note]')).toBeNull()
   })
 })

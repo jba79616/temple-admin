@@ -44,6 +44,11 @@ export function PrintNotice({ children }: { children: ReactNode }) {
   return <div data-print-notice="" className="border-b border-warning/40 bg-warning-soft px-4 py-2 font-system text-sm leading-normal text-warning-foreground print:hidden">{children}</div>
 }
 
+/** 補印的一批：產生之後燈被取消或成員刪除的不印，提醒一下。 */
+export function BatchExcludedNotice({ count, unit }: { count: number; unit: string }) {
+  return <PrintNotice>這批另有 {count} {unit}沒有印：產生這批之後燈被取消或成員已刪除。</PrintNotice>
+}
+
 /** 載入中、錯誤或沒有資料時的訊息；error 時加上 error class 讓伺服器轉 PDF 能回報原因。 */
 export function PrintMessage({ error, children }: { error?: boolean; children: ReactNode }) {
   return <div className={cn('page p-6 font-system text-sm', error ? 'error text-destructive' : 'text-muted-foreground')}>{children}</div>

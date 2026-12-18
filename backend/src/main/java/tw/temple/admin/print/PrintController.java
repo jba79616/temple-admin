@@ -29,6 +29,10 @@ import tw.temple.admin.print.PrintService.NameList;
 import tw.temple.admin.print.PrintService.PrintedCard;
 import tw.temple.admin.print.PrintService.Wenshu;
 import tw.temple.admin.print.PrintService.WenshuBatch;
+import tw.temple.admin.reprint.PrintKind;
+import tw.temple.admin.reprint.ReprintService;
+import tw.temple.admin.reprint.ReprintService.BatchPrint;
+import tw.temple.admin.user.CurrentUser;
 
 @RestController
 @RequestMapping("/api/print")
@@ -36,10 +40,21 @@ public class PrintController {
 
     private final PrintService service;
     private final PdfService pdfService;
+    private final CurrentUser currentUser;
+    private final ReprintService reprint;
 
-    public PrintController(PrintService service, PdfService pdfService) {
+    public PrintController(PrintService service, PdfService pdfService, CurrentUser currentUser, ReprintService reprint) {
         this.service = service;
         this.pdfService = pdfService;
+        this.currentUser = currentUser;
+        this.reprint = reprint;
+    }
+
+    /** 補印頁產生的一批疏文：一般燈一種一份、八卦斗一份，只列這批的人。 */
+    @GetMapping("/name-list/batch")
+    public List<NameList> nameListBatch(@RequestParam long batch) {
+        BatchPrint b = reprint.forPrint(batch, PrintKind.NAME_LIST);
+        return service.nameListsOf(b.year(), b.records());
     }
 
     @GetMapping("/name-list")
@@ -54,7 +69,12 @@ public class PrintController {
     @GetMapping("/cards")
     public Cards cards(@RequestParam(required = false) Integer year, @RequestParam(required = false) Long lightTypeId,
                        @RequestParam(required = false) LightCategory category, @RequestParam(required = false) Long orderId,
-                       @RequestParam(required = false) Long householdId, @RequestParam(defaultValue = "false") boolean unprinted) {
+                       @RequestParam(required = false) Long householdId, @RequestParam(defaultValue = "false") boolean unprinted,
+                       @RequestParam(required = false) Long batch) {
+        if (batch != null) {
+            BatchPrint b = reprint.forPrint(batch, PrintKind.CARD);
+            return service.cardsOf(b.year(), b.records(), b.excluded());
+        }
         if (orderId != null) {
             return service.cardsByOrder(orderId);
         }
@@ -64,10 +84,14 @@ public class PrintController {
         return service.cardsByYear(year, lightTypeId, category, unprinted);
     }
 
-    /** 八卦小卡：整年、單戶（householdId）或單張單據（orderId），一位成員安的一項八卦斗一張。 */
+    /** 八卦小卡：整年、單戶（householdId）、單張單據（orderId）或補印的一批（batch），一位成員安的一項八卦斗一張。 */
     @GetMapping("/bagua-cards")
     public BaguaCards baguaCards(@RequestParam(required = false) Integer year, @RequestParam(required = false) Long orderId,
-                                 @RequestParam(required = false) Long householdId) {
+                                 @RequestParam(required = false) Long householdId, @RequestParam(required = false) Long batch) {
+        if (batch != null) {
+            BatchPrint b = reprint.forPrint(batch, PrintKind.BAGUA_CARD);
+            return service.baguaCardsOf(b.year(), b.records(), b.excluded());
+        }
         if (orderId != null) {
             return service.baguaCardsByOrder(orderId);
         }
@@ -77,15 +101,19 @@ public class PrintController {
         return service.baguaCardsByYear(year);
     }
 
-    /** 頌經名冊：該年光明、文昌、太歲、八卦各一張，錄頌經時照著念。 */
+    /** 頌經名冊：該年光明、文昌、太歲、八卦各一張，錄頌經時照著念；batch 是補印的一批，序號接續原名冊。 */
     @GetMapping("/chant-list")
-    public ChantList chantList(@RequestParam(required = false) Integer year) {
+    public ChantList chantList(@RequestParam(required = false) Integer year, @RequestParam(required = false) Long batch) {
+        if (batch != null) {
+            BatchPrint b = reprint.forPrint(batch, PrintKind.CHANT);
+            return service.chantListOf(b.year(), b.records(), b.numbers());
+        }
         return service.chantList(year);
     }
 
     @PostMapping("/cards/printed")
     public Map<String, Integer> markCardsPrinted(@RequestBody MarkPrintedRequest req) {
-        return Map.of("marked", service.markCardsPrinted(req.cards()));
+        return Map.of("marked", service.markCardsPrinted(req.cards(), currentUser.get().getId()));
     }
 
     @GetMapping("/application-form")
@@ -100,7 +128,12 @@ public class PrintController {
     public Wenshu wenshu(@RequestParam(required = false) FormScope scope, @RequestParam(required = false) Integer year,
                          @RequestParam(required = false) Long householdId,
                          @RequestParam(name = "from", required = false) Integer fromNumber,
-                         @RequestParam(name = "to", required = false) Integer toNumber) {
+                         @RequestParam(name = "to", required = false) Integer toNumber,
+                         @RequestParam(required = false) Long batch) {
+        if (batch != null) {
+            BatchPrint b = reprint.forPrint(batch, PrintKind.WENSHU);
+            return service.wenshuOf(b.year(), b.records());
+        }
         if (scope != null) {
             return service.wenshuByScope(scope, year, fromNumber, toNumber);
         }

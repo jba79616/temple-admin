@@ -263,7 +263,6 @@ CREATE TABLE annual_light_records (
   unit_price         INT     NOT NULL,
   is_active          BOOLEAN NOT NULL DEFAULT TRUE,
   last_order_item_id BIGINT  REFERENCES light_order_items(id),
-  card_printed_at    TIMESTAMPTZ,              -- 安燈卡標記已印的時間，NULL 是還沒印
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (member_id, light_type_id, year)
@@ -396,6 +395,7 @@ CREATE TRIGGER trg_audit_logs_immutable
   - 燈被取消後又重新點上（換燈種的更正、作廢後恢復），`card_printed_at` 清回 NULL，算新卡再印一次。重建狀態表只修單價時不清。
   - 標記用一句批次 UPDATE（id 與明細 id 用陣列參數傳），不動 `version` 也不動 `updated_at`，不會讓櫃台同時開著的單撞上樂觀鎖；實體加 `@DynamicUpdate`，存檔時不會把載入時的舊值蓋回去。
   - V8 migration 把 2026 年以前的燈都標成已印，舊資料匯入建的燈也直接標成已印，免得第一次用就整年重印。
+  - 2026-12-19 起已印紀錄改存在通用的 `print_batches`／`print_batch_items`（V13，見下方「補印」），`card_printed_at` 轉進去後拿掉；規則、按鈕、回傳的張數都沒變。
   - 資料改了不會自動重印；在戶頁按「印本戶安燈卡」補印這戶該年所有有效的燈。依單據列印（存檔後橫幅、單據頁、開更正單成功橫幅）只印那張單新增、現在還由它啟用的燈；後來被取消或被別張單重點的不印，回傳未列入的盞數讓頁面提示。兩者印完都可以標記。
 
 ```
@@ -407,6 +407,22 @@ CREATE TRIGGER trg_audit_logs_immutable
 └──────────┘ └──────────┘ └──────────┘
             ... × 7 列 ...
 ```
+
+### 補印（2026-12-19）
+
+廟方安燈是陸續登記的，整年印完之後來的人要補印各種單子。列印首頁最上面「補印」進 `/print/reprint`。
+
+- **記什麼**：每種單子印過誰（`print_batches` 一次列印一批、`print_batch_items` 一批裡的一盞燈，V13）。種類：安燈卡（CARD）、八卦小卡（BAGUA_CARD）、制星補運文疏（WENSHU）一盞燈一張；疏文（NAME_LIST）、頌經名冊（CHANT）一人一列——一般燈一種一份、八卦斗合成一份，同一人安幾盞斗只算一列。
+- **算印過**：那一批是 PRINTED、這筆沒被重點作廢（`superseded_at`）、沒被抽掉（`withdrawn_at`）。不看燈是誰建的（櫃台、更正、作廢恢復、之後的掃描匯入都一樣），沒有標記就是還沒印。
+- **流程**：選年度（民國年）→ 找人：「還沒印的」（預設）、「依登記日期重印」（燈的 `light_orders.registered_on`，含已印的）、「依戶號重印」（可好幾戶）→ 每種顯示人數、可以展開名單取消勾選 → 「產生補印」每種一批（PENDING，還不算印過）→ 開原本的列印頁（網址多帶 `batch=<id>`）或下載伺服器 PDF → 印好了按「印好了」才記成已印（PRINTED）。不在開列印頁時自動記：列印對話框取消、卡紙都分不出來。
+- **卡紙、印壞**：列印紀錄裡按「取消已印標記」（UNDONE），這批的人回到還沒印；或按「重印」照同一批再開一次列印頁（不另外記）。還沒按「印好了」的批可以「放棄」（刪掉）。上線時轉入、舊資料匯入的批不能取消。
+- **頌經名冊序號**：`chant_counters` 記每年每份用到第幾號。補印的人在這一批裡依姓氏筆畫排，從下一號接著編（例如光明燈原名冊到 1432 號，補印從 1433 起）；已經在名冊上的人重印時用原本的號。按「印好了」時檢查序號還是接著上次的，中間有別批先印好就要放棄重產，免得兩批同號。名冊只能從最後一批取消（序號才接得回去）。補印的封面照原本「115年光明燈善信名冊」，下面加一行 20pt 小字「補印　第 1433～1440 號」，夾進原名冊時看得出從哪一號接。
+- **整份重印**：整年名冊頁照舊每份從 1 編、不受補印影響。整份重印後在補印頁按「整份名冊已印好…」：照整年名冊現在的順序從 1 重新記每人的號、原本記的號作廢，之後補印從最後一號接。不按的話，原本記的號（原名冊＋補印）照舊有效。
+- **全部標成已印**：在整年列印頁印了、沒在補印頁記的，按「全部標成已印…」把這種單子還沒印的都標起來（名冊是上面的「整份名冊已印好」）。
+- **燈取消要抽掉**：燈被取消（作廢、改單）或成員在印好之後才刪，但單子已經印過的，補印頁列在「請抽掉」，抽掉（名冊劃掉那一號）後勾起來按「已抽掉」。疏文、名冊一人一列：這人在那一份還有別盞有效的燈（例如八卦斗取消一盞、還有一盞）就不用抽。
+- **重點**：燈取消後又點回來，安燈卡、八卦小卡、文疏的舊標記作廢（`annual_light_records.is_active` 由 false 變 true 的 trigger），算新的一張要再印，跟原本 `card_printed_at` 的規則一樣；重建狀態表只修單價不算。疏文、名冊不作廢：沒抽掉的話人還在名冊上，不用補；抽掉了才算還沒印。
+- **初始化（V13）**：安燈卡照 `card_printed_at` 轉入（同一個時間標的算一批），「只印還沒印過的」結果不變。115 年（2026）以前其他四種跟安燈卡一樣算已印（安燈卡已印、燈有效、成員沒刪的；115 年櫃台補登、安燈卡還沒印的 7 盞其他單子也算沒印，補印頁看得到）；名冊序號當年沒存，每份只記到第幾號（份內人數）。116 年以後照實際，沒有紀錄就是還沒印。
+- 端點：`GET /api/reprint?year=&mode=UNPRINTED|REGISTERED|HOUSEHOLD&from=&to=&households=`（每種的人數、名冊編到幾號、要抽掉的、列印紀錄）、`GET /api/reprint/units?...&kind=`（名單）、`POST /api/reprint/batches`、`POST /api/reprint/batches/{id}/printed`、`POST /api/reprint/batches/{id}/undo`、`DELETE /api/reprint/batches/{id}`、`POST /api/reprint/mark-all`、`POST /api/reprint/withdrawn`。列印資料：`/api/print/cards?batch=`、`/bagua-cards?batch=`、`/wenshu?batch=`、`/chant-list?batch=`、`/name-list/batch?batch=`（疏文一次回多份）。
 
 ### 八卦小卡（2026-12-11）
 

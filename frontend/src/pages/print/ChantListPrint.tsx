@@ -53,23 +53,35 @@ export function sheetsToPrint(list: ChantList, sheet: string | null): ChantSheet
   return sheet ? list.sheets.filter((s) => s.key === sheet) : list.sheets
 }
 
+/** 補印封面的小字：這份補印的序號範圍（重印已經在名冊上、沒存序號的人不算）。 */
+export function reprintNote(sheet: ChantSheet): string {
+  const numbers = sheet.people.map((p) => p.number).filter((n): n is number => n !== null)
+  if (numbers.length === 0) return '補印'
+  const from = Math.min(...numbers)
+  const to = Math.max(...numbers)
+  return from === to ? `補印　第 ${from} 號` : `補印　第 ${from}～${to} 號`
+}
+
 export default function ChantListPrint() {
   const [params] = useSearchParams()
   const [data, setData] = useState<ChantList | null>(null)
   const [error, setError] = useState('')
   const year = params.get('year')
   const sheet = params.get('sheet')
+  /** 補印頁產生的一批：只列這批的人，序號接續原名冊 */
+  const batch = params.get('batch')
 
   useEffect(() => {
-    printApi.chantList(year ? Number(year) : undefined).then(setData).catch((e) => setError(e.message))
-  }, [year])
+    const req = batch ? printApi.chantListByBatch(Number(batch)) : printApi.chantList(year ? Number(year) : undefined)
+    req.then(setData).catch((e) => setError(e.message))
+  }, [year, batch])
 
   const sheets = data ? sheetsToPrint(data, sheet) : []
   const titles = sheets.map((s) => s.title).join('')
   useEffect(() => {
     if (!data) return
-    document.title = `頌經名冊${sheet && titles ? ` ${titles}` : ''} 民國${data.rocYear}年`
-  }, [data, sheet, titles])
+    document.title = `頌經名冊${batch ? ` 補印第${batch}批` : ''}${sheet && titles ? ` ${titles}` : ''} 民國${data.rocYear}年`
+  }, [data, sheet, titles, batch])
 
   if (error) return <PrintMessage error>{error}</PrintMessage>
   if (!data) return <PrintMessage>載入中…</PrintMessage>
@@ -84,11 +96,17 @@ export default function ChantListPrint() {
 
   return (
     <PrintRoot page={CHANT.page}>
-      <PrintToolbar title="頌經名冊" info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${counts} · ${pages.length} 張${lucky ? ` · 生辰補「吉」${lucky} 列` : ''}`} />
+      <PrintToolbar title={batch ? `頌經名冊 補印第 ${batch} 批` : '頌經名冊'} info={`民國 ${rocYear(data.year)} 年 ${data.ganzhiYear} · ${counts} · ${pages.length} 張${lucky ? ` · 生辰補「吉」${lucky} 列` : ''}`} />
       {pages.map((p, i) => p.rows ? (
         <div key={i} data-chant-sheet={p.sheet.title} className={sheetClass(i === pages.length - 1, 'overflow-hidden')}
           style={{ width: mm(CHANT.sheetWidth), height: mm(CHANT.sheetHeight), paddingTop: mm(CHANT.padTop), paddingLeft: mm(CHANT.padX), paddingRight: mm(CHANT.padX) }}>
-          {p.rows.map((r) => <Row key={r.number} r={r} />)}
+          {p.rows.map((r, ri) => <Row key={r.number || `n${ri}`} r={r} />)}
+        </div>
+      ) : batch ? (
+        <div key={i} data-chant-cover={p.sheet.title} className={sheetClass(i === pages.length - 1, 'flex flex-col items-center justify-center overflow-hidden whitespace-nowrap font-bold leading-none')}
+          style={{ width: mm(CHANT.sheetWidth), height: mm(CHANT.sheetHeight), gap: mm(CHANT.coverNoteGap) }}>
+          <div style={{ fontSize: `${CHANT.coverPt}pt` }}>{coverTitle(data.rocYear, p.sheet)}</div>
+          <div data-chant-cover-note="" style={{ fontSize: `${CHANT.coverNotePt}pt` }}>{reprintNote(p.sheet)}</div>
         </div>
       ) : (
         <div key={i} data-chant-cover={p.sheet.title} className={sheetClass(i === pages.length - 1, 'flex items-center justify-center overflow-hidden whitespace-nowrap font-bold leading-none')}
@@ -96,7 +114,7 @@ export default function ChantListPrint() {
           {coverTitle(data.rocYear, p.sheet)}
         </div>
       ))}
-      {pages.length === 0 && <PrintMessage>這一年沒有人安燈</PrintMessage>}
+      {pages.length === 0 && <PrintMessage>{batch ? '這批沒有要印的人' : '這一年沒有人安燈'}</PrintMessage>}
     </PrintRoot>
   )
 }
