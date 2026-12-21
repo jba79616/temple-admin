@@ -8,10 +8,17 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.options.Cookie;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSDictionary;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -34,6 +41,8 @@ public class PdfService implements DisposableBean {
     private static final Set<String> PRINT_ROUTES = Set.of("/print/cards", "/print/name-list", "/print/application-form", "/print/labels",
         "/print/wenshu", "/print/bagua-cards", "/print/chant-list");
     private static final Pattern QUERY = Pattern.compile("[\\w&=%.-]*");
+    /** 這些列印頁的 PDF 要照原尺寸印（貼紙對位），打開列印時對話框預設 100%、不縮放 */
+    private static final Set<String> ACTUAL_SIZE_ROUTES = Set.of("/print/labels");
 
     public record Pdf(byte[] bytes, String title) {
     }
@@ -74,7 +83,7 @@ public class PdfService implements DisposableBean {
                 }
                 page.evaluate("() => document.fonts.ready");
                 byte[] bytes = page.pdf(new Page.PdfOptions().setPreferCSSPageSize(true).setPrintBackground(true));
-                return new Pdf(bytes, page.title());
+                return new Pdf(printsAtActualSize(path) ? withoutPrintScaling(bytes) : bytes, page.title());
             } catch (TimeoutError e) {
                 log.warn("列印頁 {} 沒有在時限內畫出來", path);
                 throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "列印頁面載入逾時，請改用瀏覽器列印");
@@ -83,6 +92,35 @@ public class PdfService implements DisposableBean {
                 reset();
                 throw new ApiException(HttpStatus.BAD_GATEWAY, "PDF 轉檔失敗，請再試一次或改用瀏覽器列印");
             }
+        }
+    }
+
+    /** 帖子標籤（含同一條路由的校正頁）：滿版貼紙，縮放就對不準 */
+    static boolean printsAtActualSize(String path) {
+        int q = path.indexOf('?');
+        return ACTUAL_SIZE_ROUTES.contains(q < 0 ? path : path.substring(0, q));
+    }
+
+    /**
+     * 在文件目錄的 ViewerPreferences 加上 /PrintScaling /None（PDF 規格：列印對話框預設不縮放，Acrobat、Chrome 的 PDF 檢視器照這個設定），
+     * Chrome 原本寫的 /DisplayDocTitle 等設定保留。用增量儲存：原本的位元組一個不動，只在檔尾補上新的目錄，頁面內容與原本完全一樣。
+     */
+    static byte[] withoutPrintScaling(byte[] pdf) {
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            COSDictionary catalog = doc.getDocumentCatalog().getCOSObject();
+            COSDictionary prefs = catalog.getCOSDictionary(COSName.VIEWER_PREFERENCES);
+            if (prefs == null) {
+                prefs = new COSDictionary();
+                catalog.setItem(COSName.VIEWER_PREFERENCES, prefs);
+            }
+            prefs.setName(COSName.getPDFName("PrintScaling"), "None");
+            prefs.setNeedToBeUpdated(true);
+            catalog.setNeedToBeUpdated(true);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(pdf.length + 1024);
+            doc.saveIncremental(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("PDF 加上不縮放設定失敗", e);
         }
     }
 

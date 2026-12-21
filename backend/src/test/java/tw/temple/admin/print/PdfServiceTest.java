@@ -1,9 +1,18 @@
 package tw.temple.admin.print;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSDictionary;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -40,5 +49,62 @@ class PdfServiceTest {
         assertThatThrownBy(() -> sut.render(path, Map.of()))
             .isInstanceOf(ApiException.class)
             .hasMessageContaining("尚未就緒");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/print/labels", "/print/labels?calibration=1"})
+    void labelPdfsPrintAtActualSize(String path) {
+        assertThat(PdfService.printsAtActualSize(path)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/print/cards?year=2026", "/print/name-list?year=2026", "/print/application-form?scope=LIT&year=2025",
+        "/print/wenshu?scope=BAGUA&year=2026", "/print/bagua-cards?year=2027", "/print/chant-list?year=2026"})
+    void otherPdfsAreLeftAlone(String path) {
+        assertThat(PdfService.printsAtActualSize(path)).isFalse();
+    }
+
+    /** 跟 Chrome 轉出來的一樣：目錄裡已有 ViewerPreferences /DisplayDocTitle true */
+    private static byte[] chromeLikePdf() throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage(PDRectangle.A4));
+            COSDictionary prefs = new COSDictionary();
+            prefs.setName(COSName.TYPE, "ViewerPreferences");
+            prefs.setBoolean(COSName.getPDFName("DisplayDocTitle"), true);
+            doc.getDocumentCatalog().getCOSObject().setItem(COSName.VIEWER_PREFERENCES, prefs);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    @Test
+    void labelPdfAsksForNoPrintScalingAndKeepsDisplayDocTitleAndTheOriginalBytes() throws Exception {
+        byte[] original = chromeLikePdf();
+        byte[] patched = PdfService.withoutPrintScaling(original);
+
+        // 增量儲存：原本的位元組原封不動，頁面內容不會變
+        assertThat(Arrays.copyOf(patched, original.length)).isEqualTo(original);
+        try (PDDocument doc = Loader.loadPDF(patched)) {
+            COSDictionary prefs = doc.getDocumentCatalog().getCOSObject().getCOSDictionary(COSName.VIEWER_PREFERENCES);
+            assertThat(prefs.getNameAsString(COSName.getPDFName("PrintScaling"))).isEqualTo("None");
+            assertThat(prefs.getBoolean(COSName.getPDFName("DisplayDocTitle"), false)).isTrue();
+            assertThat(doc.getNumberOfPages()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void addsViewerPreferencesWhenThePdfHasNone() throws Exception {
+        byte[] original;
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage(PDRectangle.A4));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            original = out.toByteArray();
+        }
+        try (PDDocument doc = Loader.loadPDF(PdfService.withoutPrintScaling(original))) {
+            COSDictionary prefs = doc.getDocumentCatalog().getCOSObject().getCOSDictionary(COSName.VIEWER_PREFERENCES);
+            assertThat(prefs.getNameAsString(COSName.getPDFName("PrintScaling"))).isEqualTo("None");
+        }
     }
 }
