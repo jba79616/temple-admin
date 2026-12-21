@@ -40,12 +40,12 @@ export function cardLayout(card: BaguaCard) {
   }
 }
 
-/** 生辰：資料黑字、「年」「月」「日」「時生」紅字（原卡預印的欄位名）。 */
+/** 生辰：資料（干支、月、日、時辰、補上的「吉」）紅字，「年」「月」「日」「時生」黑字（2026-12-21 主人要求對調）。 */
 function Birth({ parts }: { parts: BirthPart[] }) {
   return parts.map((p, i) => (
     <span key={i} className={cn(i > 0 && 'ml-[0.3em]')}>
-      {p.value}
-      <span style={red}>{p.label}</span>
+      <span data-birth-value="" style={red}>{p.value}</span>
+      <span data-birth-label="">{p.label}</span>
     </span>
   ))
 }

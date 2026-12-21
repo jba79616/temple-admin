@@ -200,7 +200,7 @@ export function fitAddress(cityDistrict: string, street: string, o: Omit<FitOpti
 // ---------------------------------------------------------------------------
 // 生辰與住址
 
-/** 生辰一段：value 是資料（黑字），label 是「年」「月」「日」「時生」（紅字，像原卡預印的欄位名）。 */
+/** 生辰一段：value 是資料（紅字），label 是「年」「月」「日」「時生」（黑字）。 */
 export interface BirthPart {
   value: string
   label: string

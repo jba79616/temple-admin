@@ -80,6 +80,17 @@ describe('BaguaCardsPrint', () => {
     expect(text).toContain('福德村福德路140巷57號')
   })
 
+  it('prints the birth data in red and 年／月／日／時生 in black (owner, 2026-12-21)', async () => {
+    baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫', { hour: null })]))
+    await renderAt('/print/bagua-cards?householdId=1439&year=2027')
+    const values = Array.from(container.querySelectorAll<HTMLElement>('[data-birth-value]'))
+    const labels = Array.from(container.querySelectorAll<HTMLElement>('[data-birth-label]'))
+    expect(values.map((v) => v.textContent)).toEqual(['辛酉', '3', '1', '吉'])
+    expect(labels.map((l) => l.textContent)).toEqual(['年', '月', '日', '時生'])
+    expect(new Set(values.map((v) => v.style.color))).toEqual(new Set(['rgb(208, 18, 27)']))
+    expect(labels.every((l) => l.style.color === '')).toBe(true)
+  })
+
   it('prints only the horizontal card: Arabic house numbers, no 直書／橫書 switch in the toolbar', async () => {
     baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫')]))
     // 舊網址帶 style=vertical 也一樣印橫書
