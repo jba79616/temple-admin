@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigView, MailingView } from '../../api/types'
 import { cellPaddingTop, edgeShifts } from '@/lib/labelEdge'
+import { marksKey } from '@/lib/labelReprint'
+import { compareForMail } from '@/lib/mailing'
 import { SAVE_DELAY_MS } from './LabelOffsetControls'
 import LabelsPrint from './LabelsPrint'
 
@@ -12,7 +14,9 @@ const { list, update, reload } = vi.hoisted(() => ({ list: vi.fn(), update: vi.f
 vi.mock('@/api', () => ({ mailing: { list }, configs: { update } }))
 const state = vi.hoisted(() => ({ role: 'ADMIN', configs: [] as ConfigView[], loaded: true, loadError: '' }))
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ me: { role: state.role } }) }))
-vi.mock('@/lib/config', () => ({ useConfig: () => ({ configs: state.configs, loaded: state.loaded, loadError: state.loadError, reload }) }))
+vi.mock('@/lib/config', () => ({ useConfig: () => ({ configs: state.configs, loaded: state.loaded, loadError: state.loadError, reload, currentYear: 2027, yearLabel: '民國 116 年 丁未' }) }))
+const { ask } = vi.hoisted(() => ({ ask: vi.fn() }))
+vi.mock('@/components/confirm', () => ({ useConfirm: () => ask }))
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean
@@ -36,6 +40,7 @@ function Search() {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() }, configurable: true })
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -396,5 +401,98 @@ describe('帖子標籤的長地址', () => {
     expect(longest.querySelector('span')!.style.fontSize).toBe('15pt')
     // 地址框高度不跟著字級變，姓名的位置每張一樣
     expect(new Set(addrs.map((a) => a.style.height))).toEqual(new Set(['36pt']))
+  })
+})
+
+describe('補印印壞的', () => {
+  /** 名單照寄送順序排好後的 id（測試資料的地址排序跟 id 不一定一樣） */
+  const ordered = () => Array.from({ length: 20 }, (_, i) => recipient(i + 1)).sort(compareForMail).map((r) => r.id)
+  const stored = () => JSON.parse(localStorage.getItem(marksKey(2027)) ?? '[]') as number[]
+  const markCell = (id: number) => container.querySelector<HTMLButtonElement>(`[data-label-mark-cell="${id}"]`)!
+  const names = (sheet: HTMLElement) => [...sheet.querySelectorAll<HTMLElement>('[data-label-cell]')].map((c) => (c.dataset.labelBlank !== undefined ? null : c.lastElementChild!.textContent))
+
+  it('整份標籤的工具列按「標記印壞的」進到標記模式，格子標出第幾頁、第幾排、左右', async () => {
+    await renderAt('/print/labels')
+    await act(async () => button('標記印壞的')!.click())
+    expect(search).toBe('?mark=1')
+    expect(container.querySelector('[data-label-marker]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-label-mark-page]')).toHaveLength(2)
+    const ids = ordered()
+    expect(markCell(ids[0]).getAttribute('aria-label')).toBe(`第 1 頁 第 1 排 左 收件人${ids[0]}`)
+    expect(markCell(ids[17]).getAttribute('aria-label')).toBe(`第 1 頁 第 9 排 右 收件人${ids[17]}`)
+    expect(markCell(ids[18]).getAttribute('aria-label')).toBe(`第 2 頁 第 1 排 左 收件人${ids[18]}`)
+  })
+
+  it('點格子標記、再點取消；存在 localStorage（依年度），重新整理還在', async () => {
+    await renderAt('/print/labels?mark=1')
+    const ids = ordered()
+    await act(async () => markCell(ids[17]).click())
+    await act(async () => markCell(ids[0]).click())
+    expect(markCell(ids[0]).getAttribute('aria-pressed')).toBe('true')
+    expect(stored()).toEqual([ids[17], ids[0]])
+    expect(container.querySelector('[data-label-mark-count]')!.textContent).toBe('已標記 2 張')
+    // 已標記清單依整份的順序
+    const listed = [...container.querySelectorAll('[data-label-marked-list] li')].map((li) => li.textContent)
+    expect(listed[0]).toContain('第 1 頁 第 1 排 左')
+    expect(listed[1]).toContain('第 1 頁 第 9 排 右')
+
+    await act(async () => markCell(ids[17]).click())
+    expect(stored()).toEqual([ids[0]])
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    await renderAt('/print/labels?mark=1')
+    expect(markCell(ids[0]).getAttribute('aria-pressed')).toBe('true')
+    expect(localStorage.getItem(marksKey(2026))).toBeNull()
+  })
+
+  it('用姓名或地址搜尋後標記；清單裡可一張張移除，也可全部清除', async () => {
+    await renderAt('/print/labels?mark=1')
+    const box = container.querySelector<HTMLInputElement>('input[aria-label="搜尋姓名或地址"]')!
+    await type(box, '收件人7')
+    const results = container.querySelector('[data-label-search-results]')!
+    expect(results.textContent).toContain('收件人7')
+    await act(async () => [...results.querySelectorAll('button')].find((b) => b.textContent === '標記')!.click())
+    expect(stored()).toEqual([7])
+
+    await type(box, '某路12號')
+    await act(async () => [...container.querySelector('[data-label-search-results]')!.querySelectorAll('button')].find((b) => b.textContent === '標記')!.click())
+    expect(stored()).toEqual([7, 12])
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="移除 收件人7"]')!.click())
+    expect(stored()).toEqual([12])
+
+    ask.mockResolvedValue(true)
+    await act(async () => button('全部清除')!.click())
+    expect(ask).toHaveBeenCalled()
+    expect(localStorage.getItem(marksKey(2027))).toBeNull()
+  })
+
+  it('預覽只印標記的：網址帶 id 與起始格（伺服器轉 PDF 看不到 localStorage）', async () => {
+    const ids = ordered()
+    localStorage.setItem(marksKey(2027), JSON.stringify([ids[3], ids[1]]))
+    await renderAt('/print/labels?mark=1&start=5')
+    expect(container.querySelector('[data-label-reprint-summary]')!.textContent).toBe('2 張，前面空 4 格，共 1 頁')
+    await act(async () => button('預覽／列印標記的')!.click())
+    expect(search).toBe(`?only=${ids[1]}.${ids[3]}&start=5`)
+    expect(sheets()).toHaveLength(1)
+    expect(names(sheets()[0])).toEqual([null, null, null, null, `收件人${ids[1]}`, `收件人${ids[3]}`])
+  })
+
+  it('只印標記的：前面留空、依整份順序排，第 1／9 排避邊跟整份一樣；不認得的 id 提醒不印', async () => {
+    const ids = ordered()
+    await renderAt(`/print/labels?only=${ids[5]}.999.${ids[2]}.${ids[9]}&start=17`)
+    const pages = sheets()
+    expect(pages).toHaveLength(2)
+    expect(names(pages[0]).slice(16)).toEqual([`收件人${ids[2]}`, `收件人${ids[5]}`])
+    expect(names(pages[1])).toEqual([`收件人${ids[9]}`])
+    expect(container.querySelector('[data-print-notice]')!.textContent).toContain('1 張標記已不在寄送名單')
+    const edges = edgeShifts(7, 0)
+    const pad = (sheet: HTMLElement, i: number) => sheet.querySelectorAll<HTMLElement>('[data-label-cell]')[i].style.padding.split(' ')[0]
+    expect(pad(pages[0], 16)).toBe(`${cellPaddingTop(16, edges)}mm`)
+    expect(pad(pages[1], 0)).toBe(`${cellPaddingTop(0, edges)}mm`)
+    expect(cellPaddingTop(16, edges)).toBeLessThan(4.6)
+    expect(cellPaddingTop(0, edges)).toBeGreaterThan(4.6)
+    expect(document.title).toBe('帖子標籤補印 3 張')
   })
 })
