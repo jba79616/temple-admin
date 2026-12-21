@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, PrinterIcon, Undo2Icon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,6 +20,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { GENDER_LABELS, GENDER_ORDER, withGender, type CardGender } from '@/lib/baguaCard'
 import { useConfig } from '@/lib/config'
 import { usePdfDownload } from '@/lib/pdf'
 import { batchCountText, batchPrintPath, chantRangeText, filterReady, KIND_HINTS, parseHouseholds, SOURCE_LABELS } from '@/lib/reprint'
@@ -209,13 +211,13 @@ export default function ReprintPage() {
     setWithdrawPick(new Set())
   }
 
-  function open(b: PrintBatch) {
-    window.open(batchPrintPath(b, prayerMonth), '_blank', 'noopener')
+  function open(b: PrintBatch, gender?: CardGender) {
+    window.open(withGender(batchPrintPath(b, prayerMonth), gender), '_blank', 'noopener')
   }
 
-  function download(b: PrintBatch) {
+  function download(b: PrintBatch, gender?: CardGender) {
     setError('')
-    return pdf.download(batchPrintPath(b, prayerMonth))
+    return pdf.download(withGender(batchPrintPath(b, prayerMonth), gender))
   }
 
   const pending = summary?.batches.filter((b) => b.status === 'PENDING') ?? []
@@ -356,7 +358,7 @@ export default function ReprintPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">待印</CardTitle>
-            <CardDescription>開列印頁或下載 PDF 印出來，確定都印好了再按「印好了」。{pdf.busy && (pdf.notice ?? '伺服器轉檔中，請稍候…')}</CardDescription>
+            <CardDescription>開列印頁或下載 PDF 印出來，確定都印好了再按「印好了」。{pending.some((b) => b.kind === 'BAGUA_CARD') && '八卦小卡男女用不同顏色的紙，男、女各印一份（有性別未填的另印一份），都印好再按。'}{pdf.busy && (pdf.notice ?? '伺服器轉檔中，請稍候…')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
@@ -381,8 +383,17 @@ export default function ReprintPage() {
                     <TableCell className="text-right tabular-nums">{batchCountText(b)}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-2">
-                        <Button type="button" size="sm" variant="outline" onClick={() => open(b)}><PrinterIcon />列印頁</Button>
-                        <Button type="button" size="sm" variant="outline" disabled={pdf.busy} onClick={() => download(b)}><DownloadIcon />PDF</Button>
+                        {b.kind === 'BAGUA_CARD' ? (
+                          <>
+                            <GenderMenu label="列印頁" icon={<PrinterIcon />} onPick={(g) => open(b, g)} />
+                            <GenderMenu label="PDF" icon={<DownloadIcon />} disabled={pdf.busy} onPick={(g) => download(b, g)} />
+                          </>
+                        ) : (
+                          <>
+                            <Button type="button" size="sm" variant="outline" onClick={() => open(b)}><PrinterIcon />列印頁</Button>
+                            <Button type="button" size="sm" variant="outline" disabled={pdf.busy} onClick={() => download(b)}><DownloadIcon />PDF</Button>
+                          </>
+                        )}
                         <Button type="button" size="sm" disabled={busy !== null} onClick={() => markPrinted(b)}>印好了</Button>
                         <Button type="button" size="sm" variant="ghost" disabled={busy !== null} onClick={() => discard(b)}>放棄</Button>
                       </div>
@@ -482,7 +493,9 @@ export default function ReprintPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-2">
-                        {(b.source === 'REPRINT') && <Button type="button" size="sm" variant="ghost" onClick={() => open(b)}><PrinterIcon />重印</Button>}
+                        {b.source === 'REPRINT' && (b.kind === 'BAGUA_CARD'
+                          ? <GenderMenu label="重印" icon={<PrinterIcon />} variant="ghost" onPick={(g) => open(b, g)} />
+                          : <Button type="button" size="sm" variant="ghost" onClick={() => open(b)}><PrinterIcon />重印</Button>)}
                         {b.status === 'PRINTED' && (b.undoBlocked ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -554,5 +567,31 @@ function UnitList({ kind, list, excluded, onExcluded }: {
         </TableBody>
       </Table>
     </div>
+  )
+}
+
+/** 八卦小卡男女用不同顏色的紙：列印頁、PDF 先選男、女或性別未填，各印一份；整批都印好了才按「印好了」。 */
+function GenderMenu({ label, icon, variant = 'outline', disabled, onPick }: {
+  label: string
+  icon: ReactNode
+  variant?: 'outline' | 'ghost'
+  disabled?: boolean
+  onPick: (gender: CardGender) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" variant={variant} disabled={disabled}>{icon}{label}<ChevronDownIcon /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">男女分開印</DropdownMenuLabel>
+        {GENDER_ORDER.map((g) => (
+          <Fragment key={g}>
+            {g === 'NONE' && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={() => onPick(g)}>{GENDER_LABELS[g]}</DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

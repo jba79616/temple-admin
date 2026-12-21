@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { GENDER_LABELS, withGender, type CardGender } from '@/lib/baguaCard'
 import { useConfig } from '@/lib/config'
 import { parseWholeNumber, wholeNumberError } from '@/lib/numbers'
 import { YearSelect } from '../PrintPage'
@@ -20,8 +21,8 @@ type Props = {
   open: (path: string) => void
 }
 
-export function baguaCardsPath(target: BaguaCardTarget): string {
-  return `/print/bagua-cards?${baguaCardQuery(target)}`
+export function baguaCardsPath(target: BaguaCardTarget, gender?: CardGender): string {
+  return withGender(`/print/bagua-cards?${baguaCardQuery(target)}`, gender)
 }
 
 /** 列印首頁的「八卦小卡」：選年度、全部或單戶。 */
@@ -68,7 +69,7 @@ export default function BaguaCardSection({ icon, years, busy, open }: Props) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">{icon}八卦小卡</CardTitle>
         <CardDescription>
-          一位成員安的一項八卦斗印一張，印項目名、姓名、生辰、住址（成員沒填住址用戶的）。A4 一頁 18 張（3 欄 × 6 列），沿淡灰線裁成 5.8×4.5 公分；順序同安燈卡：戶號、成員順序、斗型順序。
+          一位成員安的一項八卦斗印一張，印項目名、姓名、生辰、住址（成員沒填住址用戶的）。A4 一頁 18 張（3 欄 × 6 列），沿淡灰線裁成 5.8×4.5 公分；順序同安燈卡：戶號、成員順序、斗型順序。男女用不同顏色的紙，分開印成兩份，各從第一格排起；成員沒填性別的另印一份「性別未填」（沒有就不用印）。
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -90,7 +91,10 @@ export default function BaguaCardSection({ icon, years, busy, open }: Props) {
               <Input id="bagua-card-household" inputMode="numeric" className="w-28" value={householdText} onChange={(e) => setHouseholdText(e.target.value)} />
             </Field>
           )}
-          <Button type="button" disabled={busy || !target} onClick={() => target && open(baguaCardsPath(target))}>八卦小卡</Button>
+          {(['M', 'F'] as const).map((g) => (
+            <Button key={g} type="button" disabled={busy || !target} onClick={() => target && open(baguaCardsPath(target, g))}>八卦小卡（{GENDER_LABELS[g]}）</Button>
+          ))}
+          <Button type="button" variant="outline" disabled={busy || !target} onClick={() => target && open(baguaCardsPath(target, 'NONE'))}>{GENDER_LABELS.NONE}</Button>
         </div>
         {scope === 'HOUSEHOLD' && <p className="text-sm text-muted-foreground" role="status">{householdStatus()}</p>}
       </CardContent>

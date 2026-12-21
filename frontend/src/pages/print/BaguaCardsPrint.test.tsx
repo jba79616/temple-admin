@@ -16,7 +16,7 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const card = (recordId: number, name: string, typeName: string, extra: Partial<BaguaCard> = {}): BaguaCard => ({
-  recordId, householdNumber: 636, typeName, name, ganzhi: '辛酉', leap: false, month: 3, day: 1, hour: '辰',
+  recordId, householdNumber: 636, typeName, name, gender: 'M', ganzhi: '辛酉', leap: false, month: 3, day: 1, hour: '辰',
   cityDistrict: '嘉義縣新港鄉', street: '福德村福德路140巷57號', ...extra,
 })
 
@@ -80,6 +80,17 @@ describe('BaguaCardsPrint', () => {
     expect(text).toContain('福德村福德路140巷57號')
   })
 
+  it('prints the birth data in red and 年／月／日／時生 in black (owner, 2026-12-21)', async () => {
+    baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫', { hour: null })]))
+    await renderAt('/print/bagua-cards?householdId=1439&year=2027')
+    const values = Array.from(container.querySelectorAll<HTMLElement>('[data-birth-value]'))
+    const labels = Array.from(container.querySelectorAll<HTMLElement>('[data-birth-label]'))
+    expect(values.map((v) => v.textContent)).toEqual(['辛酉', '3', '1', '吉'])
+    expect(labels.map((l) => l.textContent)).toEqual(['年', '月', '日', '時生'])
+    expect(new Set(values.map((v) => v.style.color))).toEqual(new Set(['rgb(208, 18, 27)']))
+    expect(labels.every((l) => l.style.color === '')).toBe(true)
+  })
+
   it('prints only the horizontal card: Arabic house numbers, no 直書／橫書 switch in the toolbar', async () => {
     baguaCards.mockResolvedValue(data([card(1, '陳俊文', '補財庫')]))
     // 舊網址帶 style=vertical 也一樣印橫書
@@ -96,6 +107,47 @@ describe('BaguaCardsPrint', () => {
     await renderAt('/print/bagua-cards?orderId=4025')
     expect(baguaCards).toHaveBeenCalledWith({ orderId: 4025 })
     expect(container.textContent).toContain('本單另有 2 項八卦斗未列入')
+  })
+
+  describe('男女分開印（男女用不同顏色的紙）', () => {
+    const mixed = [
+      ...Array.from({ length: 19 }, (_, i) => card(100 + i, `男生${i}`, '制天狗')),
+      ...Array.from({ length: 2 }, (_, i) => card(200 + i, `女生${i}`, '制太陰', { gender: 'F' })),
+      card(300, '沒填寫', '補財庫', { gender: null }),
+    ].sort((a, b) => a.recordId % 7 - b.recordId % 7)
+    const namesOn = (sheet: Element) => Array.from(cardsOn(sheet), (c) => c.querySelector('[data-name]')!.textContent)
+
+    it('prints only women from the first cell when the URL asks for 女, and names the file after it', async () => {
+      baguaCards.mockResolvedValue(data(mixed, { householdNumber: null }))
+      await renderAt('/print/bagua-cards?year=2027&gender=F')
+      const sheets = container.querySelectorAll('[data-bagua-sheet]')
+      expect(sheets).toHaveLength(1)
+      expect(namesOn(sheets[0])).toEqual(['女生0', '女生1'])
+      expect(container.textContent).toContain('全部 · 女 · 民國 116 年 · 2 張 · 1 頁')
+      expect(document.title).toBe('八卦小卡 全部 女 民國116年')
+    })
+
+    it('prints 性別未填 on its own, and says so when there is none', async () => {
+      baguaCards.mockResolvedValue(data(mixed))
+      await renderAt('/print/bagua-cards?householdId=1439&year=2027&gender=NONE')
+      expect(namesOn(container.querySelector('[data-bagua-sheet]')!)).toEqual(['沒填寫'])
+
+      act(() => root.unmount())
+      root = createRoot(container)
+      baguaCards.mockResolvedValue(data(mixed.filter((c) => c.gender)))
+      await renderAt('/print/bagua-cards?householdId=1439&year=2027&gender=NONE')
+      expect(container.querySelector('[data-bagua-sheet]')).toBeNull()
+      expect(container.textContent).toContain('沒有性別未填的八卦小卡')
+    })
+
+    it('without a gender, starts men, women and 性別未填 each on a new sheet so no sheet mixes them', async () => {
+      baguaCards.mockResolvedValue(data(mixed))
+      await renderAt('/print/bagua-cards?householdId=1439&year=2027')
+      const sheets = Array.from(container.querySelectorAll('[data-bagua-sheet]'))
+      expect(sheets.map((s) => cardsOn(s).length)).toEqual([18, 1, 2, 1])
+      expect(sheets.map((s) => new Set(namesOn(s).map((n) => n![0])))).toEqual([new Set(['男']), new Set(['男']), new Set(['女']), new Set(['沒'])])
+      expect(container.textContent).toContain('22 張 · 4 頁 · 男 19 張 2 頁、女 2 張 1 頁、性別未填 1 張 1 頁，各從新的一頁開始')
+    })
   })
 
   it('says so when there is nothing to print', async () => {

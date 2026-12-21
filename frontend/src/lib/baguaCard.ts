@@ -44,6 +44,29 @@ export function cardGrid(paper: { width: number; height: number }, card: { width
   return rotated.perPage > flat.perPage ? rotated : flat
 }
 
+// ---------------------------------------------------------------------------
+// 男女分開印：男女用不同顏色的紙，同一張紙上不能混
+
+/** 網址的 gender：男、女、性別未填 */
+export type CardGender = 'M' | 'F' | 'NONE'
+
+export const GENDER_ORDER: CardGender[] = ['M', 'F', 'NONE']
+export const GENDER_LABELS: Record<CardGender, string> = { M: '男', F: '女', NONE: '性別未填' }
+
+export const genderOf = (card: Pick<BaguaCard, 'gender'>): CardGender => card.gender ?? 'NONE'
+
+export function parseGender(value: string | null): CardGender | null {
+  return value === 'M' || value === 'F' || value === 'NONE' ? value : null
+}
+
+/** 列印頁網址加上性別；不帶就男、女、性別未填各從新的一頁開始印在同一份裡。 */
+export const withGender = (path: string, gender?: CardGender) => (gender ? `${path}&gender=${gender}` : path)
+
+/** 照男、女、性別未填分組，組內維持原本的順序；沒有卡片的組不列。 */
+export function groupsByGender<T extends Pick<BaguaCard, 'gender'>>(cards: T[]): { gender: CardGender; cards: T[] }[] {
+  return GENDER_ORDER.map((gender) => ({ gender, cards: cards.filter((c) => genderOf(c) === gender) })).filter((g) => g.cards.length > 0)
+}
+
 export function pagesOf<T>(cards: T[], perPage: number): T[][] {
   const pages: T[][] = []
   for (let i = 0; i < cards.length; i += perPage) pages.push(cards.slice(i, i + perPage))
@@ -177,7 +200,7 @@ export function fitAddress(cityDistrict: string, street: string, o: Omit<FitOpti
 // ---------------------------------------------------------------------------
 // 生辰與住址
 
-/** 生辰一段：value 是資料（黑字），label 是「年」「月」「日」「時生」（紅字，像原卡預印的欄位名）。 */
+/** 生辰一段：value 是資料（紅字），label 是「年」「月」「日」「時生」（黑字）。 */
 export interface BirthPart {
   value: string
   label: string

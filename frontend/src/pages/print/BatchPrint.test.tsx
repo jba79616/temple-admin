@@ -59,7 +59,7 @@ describe('補印的一批用原本的列印頁', () => {
 
   it('八卦小卡', async () => {
     const cards: BaguaCards = { templeName: '無極聖殿', year: 2027, rocYear: 116, householdNumber: null, excludedCount: 0,
-      cards: [{ recordId: 1, householdNumber: 3, typeName: '制劍鋒', name: '陳補印', ganzhi: null, leap: false, month: null, day: null, hour: null, cityDistrict: '', street: '' }] }
+      cards: [{ recordId: 1, householdNumber: 3, typeName: '制劍鋒', name: '陳補印', gender: 'F', ganzhi: null, leap: false, month: null, day: null, hour: null, cityDistrict: '', street: '' }] }
     api.baguaCardsByBatch.mockResolvedValue(cards)
     await renderAt('/print/bagua-cards?batch=5')
     expect(api.baguaCardsByBatch).toHaveBeenCalledWith(5)

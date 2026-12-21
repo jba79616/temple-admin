@@ -86,18 +86,18 @@ test('print pages use the cached Kai font and do not pull the UI fonts @mobile @
   expect([...new Set(fonts)]).toEqual(['LXGWWenKaiTC-Regular.woff2 max-age=2592000, public'])
 })
 
-test('八卦小卡: one card per bagua on A4 sheets of 18, and the server PDF download works', async ({ page, context }) => {
+test('八卦小卡: men and women print separately, one card per bagua on A4 sheets of 18, and the server PDF download works', async ({ page, context }) => {
   await page.goto('/print')
   await page.locator('#bagua-card-scope').click()
   await page.getByRole('option', { name: '輸入戶號印單戶' }).click()
   await page.locator('#bagua-card-household').fill('636')
   await expect(page.getByText('第 636 戶，戶長 陳俊文')).toBeVisible()
-  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: '八卦小卡', exact: true }).click()])
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: '八卦小卡（男）' }).click()])
   await tab.waitForLoadState()
-  expect(tab.url()).toMatch(/\/print\/bagua-cards\?householdId=1439&year=\d+$/)
+  expect(tab.url()).toMatch(/\/print\/bagua-cards\?householdId=1439&year=\d+&gender=M$/)
   await tab.close()
 
-  await page.goto('/print/bagua-cards?householdId=1439&year=2026')
+  await page.goto('/print/bagua-cards?householdId=1439&year=2026&gender=M')
   const sheets = page.locator('[data-bagua-sheet]')
   await expect(sheets.first()).toBeVisible()
   const cards = await page.locator('[data-bagua-card]').count()
@@ -113,7 +113,7 @@ test('八卦小卡: one card per bagua on A4 sheets of 18, and the server PDF do
   await expect(page.getByRole('button', { name: '直書' })).toHaveCount(0)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: '下載 PDF' }).click()
-  expect((await download).suggestedFilename()).toBe('八卦小卡 第 636 戶 民國115年.pdf')
+  expect((await download).suggestedFilename()).toBe('八卦小卡 第 636 戶 男 民國115年.pdf')
 })
 
 test('制星補運文疏: one sheet per bagua lamp with its name in red, one believer title by gender, and dates in Chinese numerals', async ({ page, context }) => {
