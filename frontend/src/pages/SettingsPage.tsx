@@ -16,17 +16,17 @@ import { Separator } from '@/components/ui/separator'
 import OffsetInput, { OFFSET_HINT } from '@/components/OffsetInput'
 import { useAuth } from '@/lib/auth'
 import { useConfig } from '@/lib/config'
-import { OFFSET_KEYS, offsetFromConfig, offsetText, parseOffset } from '@/lib/labelOffset'
+import { EDGE_HINT, EDGE_KEY, EDGE_MIN, edgeFromConfig, OFFSET_KEYS, offsetFromConfig, offsetText, parseEdge, parseOffset } from '@/lib/labelOffset'
 import { ganzhiOfYear, rocYear } from '@/lib/roc'
 import { lunarMonthText } from '@/lib/wenshu'
 
 const RELATIONS = ['值', '沖', '刑', '害', '破']
 const LABELS: Record<string, string> = {
   current_year: '目前安燈年度', temple_name: '寺廟名稱（列印用）', temple_address: '寺廟地址', taisui_relations: '犯太歲的關係', prayer_month: '祈福文月份',
-  label_offset_y: '帖子標籤上下位移', label_offset_x: '帖子標籤左右位移',
+  label_offset_y: '帖子標籤上下位移', label_offset_x: '帖子標籤左右位移', label_edge_margin: '帖子標籤邊緣安全距離',
   scan_retention_days: '掃描檔保留天數',
 }
-/** 兩個位移合成一欄「帖子標籤位置微調」，畫在先出現的那個 key（設定照 key 排序）的位置 */
+/** 兩個位移與邊緣安全距離合成一欄「帖子標籤位置微調」，畫在先出現的那個 key（設定照 key 排序）的位置 */
 const OFFSET_FIELD_LABEL = '帖子標籤位置微調'
 
 
@@ -54,7 +54,11 @@ function FieldLabel_({ config }: { config: ConfigView }) {
   return <>{label}{hint && <span className="font-normal text-muted-foreground">{hint}</span>}</>
 }
 
-const isOffset = (key: string) => key === OFFSET_KEYS.y || key === OFFSET_KEYS.x
+const isOffset = (key: string) => key === OFFSET_KEYS.y || key === OFFSET_KEYS.x || key === EDGE_KEY
+type LabelField = 'y' | 'edge' | 'x'
+const LABEL_FIELD_KEYS: Record<LabelField, string> = { ...OFFSET_KEYS, edge: EDGE_KEY }
+const LABEL_FIELD_PARSE: Record<LabelField, (text: string) => number> = { y: parseOffset, x: parseOffset, edge: parseEdge }
+const LABEL_FIELD_SAVED: Record<LabelField, (value: string | undefined) => number> = { y: offsetFromConfig, x: offsetFromConfig, edge: edgeFromConfig }
 
 const yearText = (year: number) => `民國 ${rocYear(year)} 年（${ganzhiOfYear(year)}）`
 
@@ -116,17 +120,19 @@ function YearSetting({ saved, isAdmin, onSave }: { saved: number; isAdmin: boole
 }
 
 /**
- * 帖子標籤位置微調：上下、左右兩個 mm 數字欄（跟帖子標籤列印頁工具列同一個元件），按「儲存」才存。
+ * 帖子標籤位置微調：上下位移、邊緣安全距離、左右位移三個 mm 數字欄（跟帖子標籤列印頁工具列同一個元件），按「儲存」才存。
  * 只有 ADMIN 能改；所有電腦與伺服器轉 PDF 共用。
  */
 function LabelOffsetSetting({ draft, saved, isAdmin, onChange, onSave }: {
-  draft: { y: string; x: string }; saved: { y: number; x: number }; isAdmin: boolean
-  onChange: (axis: 'y' | 'x', text: string) => void; onSave: () => void
+  draft: Record<LabelField, string>; saved: Record<LabelField, number>; isAdmin: boolean
+  onChange: (field: LabelField, text: string) => void; onSave: () => void
 }) {
   const y = parseOffset(draft.y)
   const x = parseOffset(draft.x)
-  const valid = !Number.isNaN(y) && !Number.isNaN(x)
-  const changed = valid && (y !== saved.y || x !== saved.x)
+  const edge = parseEdge(draft.edge)
+  const offsetValid = !Number.isNaN(y) && !Number.isNaN(x)
+  const valid = offsetValid && !Number.isNaN(edge)
+  const changed = valid && (y !== saved.y || x !== saved.x || edge !== saved.edge)
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -136,15 +142,23 @@ function LabelOffsetSetting({ draft, saved, isAdmin, onChange, onSave }: {
           mm<span className="text-muted-foreground">（正數往下）</span>
         </span>
         <span className="flex items-center gap-2 whitespace-nowrap">
+          邊緣安全距離
+          <OffsetInput id="cfg-label_edge_margin" label="邊緣安全距離（公釐，第一排與最後一排的內容離紙邊至少這麼遠）" value={draft.edge} fallback={saved.edge} min={EDGE_MIN} parse={parseEdge}
+            disabled={!isAdmin} onChange={(v) => onChange('edge', v)} />
+          mm
+        </span>
+        <span className="flex items-center gap-2 whitespace-nowrap">
           左右位移
           <OffsetInput id="cfg-label_offset_x" label="左右位移（公釐，正數往右）" value={draft.x} fallback={saved.x} disabled={!isAdmin} onChange={(v) => onChange('x', v)} />
           mm<span className="text-muted-foreground">（正數往右）</span>
         </span>
         {isAdmin && <Button type="button" variant="outline" className={SAVE} onClick={onSave} disabled={!changed}>儲存</Button>}
       </div>
-      {!valid && <FieldError>{OFFSET_HINT}</FieldError>}
+      {!offsetValid && <FieldError>{OFFSET_HINT}</FieldError>}
+      {Number.isNaN(edge) && <FieldError>{EDGE_HINT}</FieldError>}
       <FieldDescription>
         {'整頁標籤一起平移，每格大小不變；所有電腦與下載的 PDF 都套用。要填多少，用「列印 → 帖子標籤」的「印校正頁」對光量；標籤列印頁的工具列上也能直接改。'}
+        {'邊緣安全距離只移第一排（往下）和最後一排（往上），讓內容離紙張上下緣至少這麼遠，避開印表機印不到的邊；其他排不動。'}
       </FieldDescription>
     </>
   )
@@ -220,10 +234,12 @@ export default function SettingsPage() {
     setError('')
     setMessage('')
     try {
-      for (const axis of ['y', 'x'] as const) {
-        const key = OFFSET_KEYS[axis]
-        const value = parseOffset(draft[key] ?? '')
-        if (value === offsetFromConfig(serverValues.current[key])) continue
+      for (const field of ['y', 'edge', 'x'] as const) {
+        const key = LABEL_FIELD_KEYS[field]
+        // 還沒有這筆設定（後端沒跑到 V14）就不送
+        if (!(key in serverValues.current)) continue
+        const value = LABEL_FIELD_PARSE[field](draft[key] ?? '')
+        if (value === LABEL_FIELD_SAVED[field](serverValues.current[key])) continue
         const updated = await api.update(key, offsetText(value))
         setDraft((prev) => ({ ...prev, [key]: updated.value }))
       }
@@ -264,9 +280,9 @@ export default function SettingsPage() {
                   : <FieldLabel htmlFor={`cfg-${c.key}`} className="gap-2"><FieldLabel_ config={c} /></FieldLabel>}
                 {isOffset(c.key) ? (
                   <LabelOffsetSetting isAdmin={isAdmin}
-                    draft={{ y: draft[OFFSET_KEYS.y] ?? '0', x: draft[OFFSET_KEYS.x] ?? '0' }}
-                    saved={{ y: offsetFromConfig(serverValues.current[OFFSET_KEYS.y]), x: offsetFromConfig(serverValues.current[OFFSET_KEYS.x]) }}
-                    onChange={(axis, text) => setDraft({ ...draft, [OFFSET_KEYS[axis]]: text })} onSave={saveOffsets} />
+                    draft={{ y: draft[OFFSET_KEYS.y] ?? '0', x: draft[OFFSET_KEYS.x] ?? '0', edge: draft[EDGE_KEY] ?? offsetText(edgeFromConfig(undefined)) }}
+                    saved={{ y: LABEL_FIELD_SAVED.y(serverValues.current[OFFSET_KEYS.y]), x: LABEL_FIELD_SAVED.x(serverValues.current[OFFSET_KEYS.x]), edge: LABEL_FIELD_SAVED.edge(serverValues.current[EDGE_KEY]) }}
+                    onChange={(field, text) => setDraft({ ...draft, [LABEL_FIELD_KEYS[field]]: text })} onSave={saveOffsets} />
                 ) : c.key === 'current_year' && Number(c.value) ? (
                   <YearSetting saved={Number(c.value)} isAdmin={isAdmin} onSave={(year) => save(c.key, String(year))} />
                 ) : c.key === 'prayer_month' ? (

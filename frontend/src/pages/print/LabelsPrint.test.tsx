@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigView, MailingView } from '../../api/types'
+import { cellPaddingTop, edgeShifts } from '@/lib/labelEdge'
 import { SAVE_DELAY_MS } from './LabelOffsetControls'
 import LabelsPrint from './LabelsPrint'
 
@@ -71,7 +72,7 @@ async function renderAt(url: string) {
 
 const sheets = () => [...container.querySelectorAll<HTMLElement>('.sheet')]
 const grid = (sheet: HTMLElement) => sheet.querySelector<HTMLElement>('.grid')!
-const input = (axis: 'y' | 'x') => container.querySelector<HTMLInputElement>(`#label-offset-${axis}`)!
+const input = (axis: 'y' | 'x' | 'edge') => container.querySelector<HTMLInputElement>(`#label-offset-${axis}`)!
 const status = () => container.querySelector('[data-label-offset-status]')!.textContent
 const button = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name)
 
@@ -280,7 +281,8 @@ describe('帖子標籤的版面', () => {
     await renderAt('/print/labels')
     const cells = [...container.querySelectorAll<HTMLElement>('[data-label-cell]')]
     expect(cells).toHaveLength(20)
-    const cell = cells[0]
+    // 第 2～8 排不受邊緣安全距離影響
+    const cell = cells[2]
     expect(cell.className).not.toContain('justify-center')
     expect(cell.style.padding).toBe('4.6mm 5.4mm 0px 0px')
     const [addr, name] = [...cell.children] as HTMLElement[]
@@ -294,6 +296,83 @@ describe('帖子標籤的版面', () => {
     expect(addr.querySelector('span')!.style.fontSize).toBe('15pt')
     expect(name.textContent).toMatch(/^收件人\d+$/)
     expect(name.style.marginTop).toBe('5pt')
+  })
+})
+
+describe('邊緣安全距離', () => {
+  const cells = () => [...container.querySelectorAll<HTMLElement>('[data-label-cell]')]
+  const paddingTop = (cell: HTMLElement) => cell.style.padding.split(' ')[0]
+  const warning = () => container.querySelector('[data-label-edge-warning]')?.textContent ?? ''
+
+  it('預設 7mm：每頁第 1 排整組往下、第 9 排整組往上，第 2～8 排與左右、字級都不動', async () => {
+    const { top, bottom } = edgeShifts(7, 0)
+    expect(top.mm).toBeGreaterThan(0)
+    expect(bottom.mm).toBeGreaterThan(0)
+    await renderAt('/print/labels')
+    expect(input('edge').value).toBe('7')
+    const all = cells()
+    // 第一頁 18 張、第二頁 2 張（也是第 1 排）
+    const pad = all.map(paddingTop)
+    const first = `${cellPaddingTop(0, { top, bottom })}mm`
+    const last = `${cellPaddingTop(17, { top, bottom })}mm`
+    expect(parseFloat(first)).toBeCloseTo(4.6 + top.mm, 3)
+    expect(parseFloat(last)).toBeCloseTo(4.6 - bottom.mm, 3)
+    expect(pad.slice(0, 2)).toEqual([first, first])
+    expect(new Set(pad.slice(2, 16))).toEqual(new Set(['4.6mm']))
+    expect(pad.slice(16, 18)).toEqual([last, last])
+    expect(pad.slice(18)).toEqual(pad.slice(0, 2))
+    for (const c of all) expect(c.style.padding.endsWith(' 5.4mm 0px 0px')).toBe(true)
+    expect(warning()).toBe('')
+  })
+
+  it('跟上下位移疊加：整頁往下 1mm 時第一排少移 1mm、最後一排多移 1mm', async () => {
+    state.configs = [...offsets('1', '0'), cfg('label_edge_margin', '7')]
+    await renderAt('/print/labels')
+    const shifts = edgeShifts(7, 1)
+    expect(shifts.top.px).toBe(edgeShifts(7, 0).top.px - 4)
+    expect(shifts.bottom.px).toBe(edgeShifts(7, 0).bottom.px + 4)
+    expect(paddingTop(cells()[0])).toBe(`${cellPaddingTop(0, shifts)}mm`)
+    expect(paddingTop(cells()[17])).toBe(`${cellPaddingTop(17, shifts)}mm`)
+    expect(grid(sheets()[0]).style.transform).toBe('translate(0mm, 1mm)')
+  })
+
+  it('設成 0 就跟原本一樣；工具列改了馬上移、停手後存到 label_edge_margin', async () => {
+    vi.useFakeTimers()
+    state.configs = [...offsets('0', '0'), cfg('label_edge_margin', '0')]
+    await renderAt('/print/labels')
+    expect(new Set(cells().map(paddingTop))).toEqual(new Set(['4.6mm']))
+    await type(input('edge'), '7.5')
+    expect(paddingTop(cells()[0])).not.toBe('4.6mm')
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS + 10) })
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('label_edge_margin', '7.5')
+  })
+
+  it('負數、超過 10 框變紅、不存；上下鍵停在 0', async () => {
+    vi.useFakeTimers()
+    state.configs = [...offsets('0', '0'), cfg('label_edge_margin', '0.5')]
+    await renderAt('/print/labels')
+    await press(input('edge'), 'ArrowDown')
+    await press(input('edge'), 'ArrowDown')
+    expect(input('edge').value).toBe('0')
+    await type(input('edge'), '-1')
+    expect(input('edge').getAttribute('aria-invalid')).toBe('true')
+    expect(status()).toContain('邊緣安全距離請填 0 到 10')
+    await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS * 2) })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('安全距離大到貼紙格擋住時提醒實際剩多少，內容不超出格子', async () => {
+    state.configs = [...offsets('0', '0'), cfg('label_edge_margin', '10')]
+    await renderAt('/print/labels')
+    expect(warning()).toContain('最後一排離下緣只剩')
+    expect(parseFloat(paddingTop(cells()[17]))).toBeCloseTo(4.6 - 17 * 25.4 / 96, 3)
+  })
+
+  it('校正頁的工具列也有這一欄，跟上下位移放在一起', async () => {
+    await renderAt('/print/labels?calibration=1')
+    const fields = [...container.querySelectorAll('[data-label-offset] input')].map((e) => e.id)
+    expect(fields).toEqual(['label-offset-y', 'label-offset-edge', 'label-offset-x'])
   })
 })
 

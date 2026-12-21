@@ -39,6 +39,13 @@ export const LABELS = {
   addrMinPt: 11, addrFitStep: 0.5, addrFitSlack: 0.6,
   /** 地址框下面空 5pt 後姓名 22pt 置中（原本 10pt，收緊才能讓兩行地址的上下留白都有 5mm 以上） */
   nameMarginTopPt: 5, namePt: 22, nameLineHeight: 1.3,
+  /**
+   * 算內容離紙邊多遠用的字型量（em，霞鶩文楷 TC）：行框照 hhea 上 0.928、下 0.256 排；
+   * 墨跡最高 0.849（中文與英數字）、最低 −0.128（中文），取 0.85、0.13，任何地址、姓名的墨跡都不會超出。
+   */
+  fontAscentEm: 0.928, fontDescentEm: 0.256, inkAscentEm: 0.85, inkDescentEm: 0.13,
+  /** 每格的 1px 虛線框（列印時透明）：格子 overflow-hidden 從框內裁，內容要留在框內 */
+  cellBorder: 25.4 / 96,
 } as const
 
 /**

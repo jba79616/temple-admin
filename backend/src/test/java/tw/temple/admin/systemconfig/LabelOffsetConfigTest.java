@@ -28,7 +28,7 @@ import tw.temple.admin.user.Role;
 import tw.temple.admin.user.UserRepository;
 import tw.temple.admin.user.UserService;
 
-/** 帖子標籤位移：V10 的預設值、ADMIN 讀寫與檢查、STAFF 只能讀（跟設定頁其他設定同一條規則）。 */
+/** 帖子標籤位移（V10）與邊緣安全距離（V14）：預設值、ADMIN 讀寫與檢查、STAFF 只能讀（跟設定頁其他設定同一條規則）。 */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -51,6 +51,7 @@ class LabelOffsetConfigTest {
         for (String key : new String[] {ConfigService.LABEL_OFFSET_Y, ConfigService.LABEL_OFFSET_X}) {
             save(admin, key, "0").andExpect(status().isOk());
         }
+        save(admin, ConfigService.LABEL_EDGE_MARGIN, "7").andExpect(status().isOk());
     }
 
     private MockHttpSession login(String username, String password) throws Exception {
@@ -95,6 +96,40 @@ class LabelOffsetConfigTest {
         save(admin, ConfigService.LABEL_OFFSET_Y, "2").andExpect(status().isOk());
         save(admin, ConfigService.LABEL_OFFSET_Y, typed).andExpect(status().isBadRequest());
         assertThat(stored(ConfigService.LABEL_OFFSET_Y)).isEqualTo("2");
+    }
+
+    @Test
+    void migrationAddsTheEdgeMarginAtSevenMillimetres() throws Exception {
+        assertThat(stored(ConfigService.LABEL_EDGE_MARGIN)).isEqualTo("7");
+        mvc.perform(get("/api/configs").session(admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.key == 'label_edge_margin')].value").value(hasItem("7")))
+            .andExpect(jsonPath("$[?(@.key == 'label_edge_margin')].description").value(hasItem(containsString("離紙邊"))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7,7", "6.5,6.5", "7.0,7", "0,0", "10,10", "' 8 ',8", "+5,5"})
+    void adminSavesTheEdgeMarginInItsShortestForm(String typed, String saved) throws Exception {
+        save(admin, ConfigService.LABEL_EDGE_MARGIN, typed).andExpect(status().isOk()).andExpect(jsonPath("$.value").value(saved));
+        assertThat(stored(ConfigService.LABEL_EDGE_MARGIN)).isEqualTo(saved);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-0.5", "-1", "10.5", "11", "abc", "7mm", "6.25", " "})
+    void edgeMarginsBelowZeroAboveTenOrFinerThanATenthAreRejected(String typed) throws Exception {
+        save(admin, ConfigService.LABEL_EDGE_MARGIN, "6").andExpect(status().isOk());
+        save(admin, ConfigService.LABEL_EDGE_MARGIN, typed).andExpect(status().isBadRequest());
+        assertThat(stored(ConfigService.LABEL_EDGE_MARGIN)).isEqualTo("6");
+    }
+
+    @Test
+    void staffCannotChangeTheEdgeMargin() throws Exception {
+        if (users.findByUsername("staff-offset").isEmpty()) {
+            userService.create("staff-offset", "staff123", "志工位移", Role.STAFF);
+        }
+        MockHttpSession staff = login("staff-offset", "staff123");
+        save(staff, ConfigService.LABEL_EDGE_MARGIN, "5").andExpect(status().isForbidden());
+        assertThat(stored(ConfigService.LABEL_EDGE_MARGIN)).isEqualTo("7");
     }
 
     @Test

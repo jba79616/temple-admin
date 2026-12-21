@@ -8,7 +8,7 @@ import { OFFSET_LIMIT, OFFSET_STEP, offsetText, parseOffset, stepOffset } from '
  * 鍵盤上下鍵自己處理（各瀏覽器一致）一次加減 0.5，夾在 ±10 內；也可以直接打 3、-1.5（打「+3」時「+」略過）。原生的小上下箭頭留給滑鼠點。
  * 打錯（超過範圍、不是數字、小數超過一位）時框變紅，由使用的地方決定要不要存。
  */
-export default function OffsetInput({ id, label, value, fallback, disabled, className, onChange, onBlur }: {
+export default function OffsetInput({ id, label, value, fallback, disabled, className, min = -OFFSET_LIMIT, parse = parseOffset, onChange, onBlur }: {
   id: string
   /** 念給螢幕閱讀器的名稱，例如「上下位移（公釐，正數往下）」 */
   label: string
@@ -17,10 +17,14 @@ export default function OffsetInput({ id, label, value, fallback, disabled, clas
   fallback: number
   disabled?: boolean
   className?: string
+  /** 下限（位移 −10；邊緣安全距離 0），上限一律 10 */
+  min?: number
+  /** 打的字換成 mm，不合格回 NaN（預設照位移的規則） */
+  parse?: (text: string) => number
   onChange: (text: string) => void
   onBlur?: () => void
 }) {
-  const n = parseOffset(value)
+  const n = parse(value)
   const valid = !Number.isNaN(n)
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -31,11 +35,11 @@ export default function OffsetInput({ id, label, value, fallback, disabled, clas
     }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
-    onChange(offsetText(stepOffset(valid ? n : fallback, e.key === 'ArrowUp' ? 1 : -1)))
+    onChange(offsetText(stepOffset(valid ? n : fallback, e.key === 'ArrowUp' ? 1 : -1, min)))
   }
 
   return (
-    <Input id={id} className={cn('w-20 text-center tabular-nums', className)} type="number" min={-OFFSET_LIMIT} max={OFFSET_LIMIT} step={OFFSET_STEP}
+    <Input id={id} className={cn('w-20 text-center tabular-nums', className)} type="number" min={min} max={OFFSET_LIMIT} step={OFFSET_STEP}
       aria-label={label} aria-invalid={!valid} disabled={disabled} value={value}
       onChange={(e) => onChange(e.target.value.replace(/[^\d.+-]/g, ''))} onKeyDown={onKeyDown} onBlur={onBlur} />
   )

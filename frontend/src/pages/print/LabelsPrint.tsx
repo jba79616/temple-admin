@@ -5,6 +5,7 @@ import { RulerIcon, Undo2Icon } from 'lucide-react'
 import { mailing as mailingApi } from '@/api'
 import type { MailingView } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { cellPaddingTop, edgeShifts } from '@/lib/labelEdge'
 import { addressLetterSpacingPt, browserMeasure, fitLabelAddress, type AddressFit } from '@/lib/labelFit'
 import { shiftStyle } from '@/lib/labelOffset'
 import { compareForMail, mailable, zipOf } from '@/lib/mailing'
@@ -24,6 +25,8 @@ export const CALIBRATION_PATH = '/print/labels?calibration=1'
 /**
  * 帖子標籤，與它的校正頁（?calibration=1）。工具列上直接改「上下位移」「左右位移」（存在後端，伺服器轉 PDF 也套用），
  * 位移時整頁內容一起平移、每格大小不變；位移 0 時版面跟原本完全一樣。
+ * 「邊緣安全距離」只動第 1 排（整組往下）和第 9 排（整組往上），讓內容離紙張上下緣至少這麼遠、避開印表機印不到的邊；
+ * 第 2～8 排、字級、左右位置都不變，移動量已把上下位移算進去。
  */
 export default function LabelsPrint() {
   const [params, setParams] = useSearchParams()
@@ -95,6 +98,7 @@ export default function LabelsPrint() {
   const noZip = rows.filter((r) => zipOf(r) === '').length
   // 有位移時：格子容器整個平移、固定 9 排高（最後一頁也是整張），超出紙張的部分由這張紙裁掉
   const shift = shiftStyle(editor.offset)
+  const edges = edgeShifts(editor.edge, editor.offset.y)
 
   return (
     <PrintRoot page={L.page}>
@@ -108,12 +112,12 @@ export default function LabelsPrint() {
         <div key={pi} className={sheetClass(pi === pages.length - 1, cn('w-(--w) min-h-(--h) print:w-auto print:min-h-0', shift && 'overflow-hidden'))}
           style={{ '--w': mm(L.sheetWidth), '--h': mm(L.sheetMinHeight) } as CSSProperties}>
           <div className="grid" style={{ gridTemplateColumns: `repeat(${L.columns}, ${mm(L.cellWidth)})`, gridAutoRows: mm(L.cellHeight), ...(shift && { gridTemplateRows: `repeat(${ROWS}, ${mm(L.cellHeight)})`, ...shift }) }}>
-            {page.map((r) => {
+            {page.map((r, i) => {
               const fit = fits.get(r.id) ?? { pt: L.addrPt, lines: 1 }
               return (
               // 位置固定：郵遞區號＋地址第一行、地址第二行、姓名各一條基線；畫面上虛線框對位，列印時不印
               <div key={r.id} data-label-cell="" className="overflow-hidden border border-dashed border-[#ccc] print:border-transparent"
-                style={{ padding: `${mm(L.cellPaddingTop)} ${mm(L.cellPaddingRight)} 0 0` }}>
+                style={{ padding: `${mm(cellPaddingTop(i, edges))} ${mm(L.cellPaddingRight)} 0 0` }}>
                 {/* 地址框固定兩行高（15pt 行距算），一行時第二行空著；三行以上才縮字，再多的裁掉，不壓到姓名 */}
                 <div data-address-pt={fit.pt} data-address-lines={fit.lines} className="overflow-hidden"
                   style={{ height: pt(L.addrLines * L.addrLineHeight * L.addrPt), fontSize: pt(fit.pt), letterSpacing: pt(addressLetterSpacingPt(fit.pt)), lineHeight: L.addrLineHeight, paddingLeft: mm(L.addrIndent), textIndent: mm(-L.zipWidth) }}>

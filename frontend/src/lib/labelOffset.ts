@@ -27,10 +27,34 @@ export function offsetFromConfig(value: string | undefined): number {
   return Number.isNaN(n) ? 0 : n
 }
 
-/** 上下鍵：加減 0.5，四捨五入到小數一位，夾在 ±10 內。 */
-export function stepOffset(current: number, direction: 1 | -1): number {
+/** 上下鍵：加減 0.5，四捨五入到小數一位，夾在 min…10 內（位移 −10，邊緣安全距離 0）。 */
+export function stepOffset(current: number, direction: 1 | -1, min = -OFFSET_LIMIT): number {
   const next = Math.round((current + direction * OFFSET_STEP) * 10) / 10
-  return Math.min(OFFSET_LIMIT, Math.max(-OFFSET_LIMIT, next)) + 0
+  return Math.min(OFFSET_LIMIT, Math.max(min, next)) + 0
+}
+
+/**
+ * 邊緣安全距離（mm）：第 1 排、第 9 排的內容離紙張上緣／下緣至少要這麼遠（避開印表機印不到的邊）。
+ * 存在 system_configs 的 label_edge_margin，範圍 0–10、最多小數一位，跟後端 ConfigService 一致；預設 7。
+ */
+export const EDGE_KEY = 'label_edge_margin'
+export const EDGE_DEFAULT = 7
+export const EDGE_MIN = 0
+
+/** 打的字換成 mm：0–10、最多小數一位；不合格就是 NaN。 */
+export function parseEdge(text: string): number {
+  const t = text.trim()
+  if (!/^(\d+(\.\d?)?|\.\d)$/.test(t)) return NaN
+  const n = Number(t)
+  return n <= OFFSET_LIMIT ? n + 0 : NaN
+}
+
+export const EDGE_HINT = `邊緣安全距離請填 0 到 ${OFFSET_LIMIT} 的公釐數，最多小數一位`
+
+/** 後端存的值；沒有或讀不懂就用預設 7mm。 */
+export function edgeFromConfig(value: string | undefined): number {
+  const n = parseEdge(value ?? '')
+  return Number.isNaN(n) ? EDGE_DEFAULT : n
 }
 
 /** 輸入框裡的寫法：3、-2.5、0。 */

@@ -274,6 +274,22 @@ describe('帖子標籤位置微調', () => {
     expect(offsetSave().disabled).toBe(true)
   })
 
+  it('邊緣安全距離在同一欄，跟位移一起按儲存；不收負數', async () => {
+    state.configs = [...offsetConfigs(), cfg('label_edge_margin', '7')]
+    await render()
+    expect([...container.querySelectorAll('label')].filter((l) => l.textContent === '帖子標籤位置微調')).toHaveLength(1)
+    const edge = container.querySelector<HTMLInputElement>('#cfg-label_edge_margin')!
+    expect(edge.value).toBe('7')
+    expect(container.textContent).toContain('只移第一排（往下）和最後一排（往上）')
+    await type(edge, '-1')
+    expect(container.textContent).toContain('邊緣安全距離請填 0 到 10')
+    expect(offsetSave().disabled).toBe(true)
+    await type(edge, '6.5')
+    await click(offsetSave())
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('label_edge_margin', '6.5')
+  })
+
   it('非管理員看得到目前的值，欄位停用、沒有儲存', async () => {
     state.role = 'STAFF'
     state.configs = offsetConfigs('1.5', '0')
