@@ -124,6 +124,15 @@ export function useLabelMarks(year: number) {
     if (state.year !== year) setState({ year, ids: loadMarks(year) })
   }, [state.year, year])
 
+  // 另一個分頁（帖子名單 ↔ 標籤頁）改了標記就跟著重讀，兩邊看到的永遠是同一份
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === marksKey(year)) setState({ year, ids: loadMarks(year) })
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [year])
+
   const update = useCallback((next: (prev: number[]) => number[]) => {
     setState((prev) => {
       const base = prev.year === year ? prev.ids : loadMarks(year)
@@ -139,7 +148,10 @@ export function useLabelMarks(year: number) {
     add: useCallback((id: number) => update((prev) => (prev.includes(id) ? prev : [...prev, id])), [update]),
     remove: useCallback((...gone: number[]) => update((prev) => prev.filter((x) => !gone.includes(x))), [update]),
     clear: useCallback(() => update(() => []), [update]),
+    /** 復原「全部清除」：把清掉的放回去，清除後才新標的也留著 */
+    restore: useCallback((ids: readonly number[]) => update((prev) => [...ids, ...prev.filter((x) => !ids.includes(x))]), [update]),
   }
 }
 
 export type LabelMarks = ReturnType<typeof useLabelMarks>
+

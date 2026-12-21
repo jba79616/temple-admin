@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
-import { Profiler } from 'react'
+import { act, Profiler } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MailingView } from '../api/types'
 import { ConfirmProvider } from '../components/confirm'
-import { flush, mount, type, type Mounted } from '../testing/dom'
+import { buttonByText, click, flush, mount, type, type Mounted } from '../testing/dom'
 import MailingPage from './MailingPage'
 
 const { list } = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('../api', () => ({ mailing: { list } }))
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ me: { role: 'ADMIN' } }) }))
+vi.mock('../lib/config', () => ({ useConfig: () => ({ currentYear: 2027, yearLabel: '民國 116 年 丁未' }) }))
+const { toastFn } = vi.hoisted(() => ({ toastFn: vi.fn() }))
+vi.mock('sonner', () => ({ toast: Object.assign(toastFn, { success: vi.fn(), error: vi.fn() }) }))
 
 const row = (id: number, name: string): MailingView => ({
   id, householdId: null, householdNumber: null, headName: null, recipientName: name, name, zip: '638', city: '雲林縣', district: '麥寮鄉',
@@ -24,7 +27,7 @@ beforeEach(() => {
   list.mockResolvedValue([...Array.from({ length: 60 }, (_, i) => row(i + 1, `王${i + 1}`)), row(61, 'Lin A'), row(62, '張登賀')])
   m = mount()
 })
-afterEach(() => { m.unmount(); vi.resetAllMocks() })
+afterEach(() => { m.unmount(); vi.resetAllMocks(); localStorage.clear() })
 
 async function render() {
   await m.render(
@@ -63,4 +66,46 @@ it('filters by name, Chinese or English, without a render loop', async () => {
   await type(search(), '')
   await flush(20)
   expect(total()).toBe('62')
+})
+
+const count = () => m.container.querySelector('[data-label-mark-count]')?.textContent
+
+it('marks a misprinted label from the list into the same localStorage as the labels page', async () => {
+  localStorage.setItem('labels.reprint.2027', JSON.stringify([10]))
+  await render()
+  expect(count()).toBe('已標記 1 張')
+  const check = (id: number) => m.container.querySelector(`[data-desktop-only] [data-label-mark-check="${id}"]`)!
+  expect(check(10).getAttribute('aria-checked')).toBe('true')
+  expect(m.container.querySelector('[data-label-position]')).toBeNull()
+  await type(search(), '王20')
+  await flush(20)
+  await click(check(20))
+  expect(JSON.parse(localStorage.getItem('labels.reprint.2027')!)).toEqual([10, 20])
+  expect(count()).toBe('已標記 2 張')
+
+  // 只看已標記的
+  await type(search(), '')
+  await click(m.container.querySelector('[data-filter-marked]')!)
+  await flush(20)
+  expect(total()).toBe('2')
+})
+
+it('clears every mark without asking and can undo from the toast', async () => {
+  localStorage.setItem('labels.reprint.2027', JSON.stringify([5, 9]))
+  await render()
+  await click(buttonByText(m.container, '全部清除')!)
+  expect(localStorage.getItem('labels.reprint.2027')).toBeNull()
+  expect(count()).toBe('已標記 0 張')
+  const undo = toastFn.mock.calls[0][1].action.onClick
+  await act(async () => undo())
+  expect(count()).toBe('已標記 2 張')
+  expect(JSON.parse(localStorage.getItem('labels.reprint.2027')!)).toEqual([5, 9])
+})
+
+it('follows marks made in another tab', async () => {
+  await render()
+  localStorage.setItem('labels.reprint.2027', JSON.stringify([1, 2, 61]))
+  window.dispatchEvent(new StorageEvent('storage', { key: 'labels.reprint.2027' }))
+  await flush(20)
+  expect(count()).toBe('已標記 3 張')
 })
