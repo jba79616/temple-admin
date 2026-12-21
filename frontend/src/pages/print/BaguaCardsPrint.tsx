@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { print as printApi, type BaguaCardTarget } from '@/api'
 import type { BaguaCard, BaguaCards } from '@/api/types'
-import { birthParts, birthText, cardGrid, cutPositions, emWidth, fitAddress, fitText, pagesOf, type BirthPart, type CardGrid } from '@/lib/baguaCard'
+import { birthParts, birthText, cardGrid, cutPositions, emWidth, fitAddress, fitText, GENDER_LABELS, genderOf, groupsByGender, pagesOf, parseGender, type BirthPart, type CardGrid } from '@/lib/baguaCard'
 import { printName } from '@/lib/names'
 import { rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
@@ -122,6 +122,9 @@ export function BaguaSheet({ cards, last }: { cards: BaguaCard[]; last: boolean 
   )
 }
 
+/**
+ * 男女用不同顏色的紙：網址帶 gender（M、F、NONE）只印那一種；沒帶就男、女、性別未填各從新的一頁開始，同一張紙不混。
+ */
 export default function BaguaCardsPrint() {
   const [params] = useSearchParams()
   const [data, setData] = useState<BaguaCards | null>(null)
@@ -130,6 +133,7 @@ export default function BaguaCardsPrint() {
   const householdId = params.get('householdId')
   const year = params.get('year')
   const batch = params.get('batch')
+  const gender = parseGender(params.get('gender'))
 
   useEffect(() => {
     setData(null)
@@ -137,23 +141,29 @@ export default function BaguaCardsPrint() {
     req.then(setData).catch((e) => setError(e.message))
   }, [orderId, householdId, year, batch])
 
-  const heading = !data ? '' : batch ? `補印第 ${batch} 批` : data.householdNumber === null ? (orderId ? `單據 #${orderId} 新增` : '全部') : `第 ${data.householdNumber} 戶${orderId ? ' 本單新增' : ''}`
+  const scope = !data ? '' : batch ? `補印第 ${batch} 批` : data.householdNumber === null ? (orderId ? `單據 #${orderId} 新增` : '全部') : `第 ${data.householdNumber} 戶${orderId ? ' 本單新增' : ''}`
+  const heading = gender ? `${scope} ${GENDER_LABELS[gender]}` : scope
   useEffect(() => {
     document.title = data ? `八卦小卡 ${heading} 民國${rocYear(data.year)}年` : '八卦小卡'
   }, [data, heading])
 
   if (error) return <PrintMessage error>{error}</PrintMessage>
   if (!data) return <PrintMessage>載入中…</PrintMessage>
-  const pages = pagesOf(data.cards, GRID.perPage)
+  const cards = gender ? data.cards.filter((c) => genderOf(c) === gender) : data.cards
+  const groups = groupsByGender(cards).map((g) => ({ ...g, pages: pagesOf(g.cards, GRID.perPage) }))
+  const pages = groups.flatMap((g) => g.pages)
+  const breakdown = !gender && groups.length > 1
+    ? ` · ${groups.map((g) => `${GENDER_LABELS[g.gender]} ${g.cards.length} 張 ${g.pages.length} 頁`).join('、')}，各從新的一頁開始`
+    : ''
 
   return (
     <PrintRoot page={L.page}>
-      <PrintToolbar title="八卦小卡" info={`${heading} · 民國 ${rocYear(data.year)} 年 · ${data.cards.length} 張 · ${pages.length} 頁（A4 一頁 ${GRID.perPage} 張，裁成 ${L.cardWidth}×${L.cardHeight}mm）`} />
+      <PrintToolbar title="八卦小卡" info={`${scope}${gender ? ` · ${GENDER_LABELS[gender]}` : ''} · 民國 ${rocYear(data.year)} 年 · ${cards.length} 張 · ${pages.length} 頁${breakdown}（A4 一頁 ${GRID.perPage} 張，裁成 ${L.cardWidth}×${L.cardHeight}mm）`} />
       {batch && data.excludedCount > 0 && <BatchExcludedNotice count={data.excludedCount} unit="張" />}
       {!batch && data.excludedCount > 0 && (
         <PrintNotice>本單另有 {data.excludedCount} 項八卦斗未列入：已取消、成員已刪除，或後來被其他單據異動過。仍有效的請到該成員目前所在戶的戶頁按「印本戶八卦小卡」補印。</PrintNotice>
       )}
-      {pages.length === 0 && <PrintMessage>沒有可印的八卦小卡</PrintMessage>}
+      {pages.length === 0 && <PrintMessage>{gender ? `沒有${GENDER_LABELS[gender]}的八卦小卡` : '沒有可印的八卦小卡'}</PrintMessage>}
       {pages.map((cards, i) => <BaguaSheet key={i} cards={cards} last={i === pages.length - 1} />)}
     </PrintRoot>
   )

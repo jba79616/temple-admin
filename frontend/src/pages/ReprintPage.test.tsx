@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PrintBatch, ReprintSummary, ReprintUnit } from '../api/types'
 import { ConfirmProvider } from '../components/confirm'
 import { TooltipProvider } from '../components/ui/tooltip'
-import { buttonByText, click, flush, mount, type, type Mounted } from '../testing/dom'
+import { buttonByText, click, flush, key, mount, type, type Mounted } from '../testing/dom'
 import ReprintPage from './ReprintPage'
 
 const api = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ const summary: ReprintSummary = {
     printedAt: '2027-01-02T09:00:00+08:00', reason: '燈已取消', itemIds: [55] }],
   batches: [
     batch({ id: 9, kind: 'CHANT', kindLabel: '頌經名冊', unit: '人', count: 2, newCount: 2, chantFrom: 1433, chantTo: 1434 }),
+    batch({ id: 8, kind: 'BAGUA_CARD', kindLabel: '八卦小卡', count: 5, newCount: 5 }),
     batch({ id: 7, status: 'PRINTED', printedAt: '2027-01-04T10:00:00+08:00', printedBy: '管理員' }),
     batch({ id: 6, kind: 'CHANT', kindLabel: '頌經名冊', unit: '人', status: 'PRINTED', printedAt: '2027-01-03T10:00:00+08:00',
       chantFrom: 1430, chantTo: 1432, undoBlocked: '名冊後面已經有別批接著編號，只能從最後一批開始取消' }),
@@ -113,6 +114,27 @@ describe('ReprintPage', () => {
     await click(buttonByText(dialog(), '印好了')!)
     await flush()
     expect(api.printed).toHaveBeenCalledWith(9)
+  })
+
+  it('opens a pending 八卦小卡 batch for men, women or 性別未填 separately, and still marks the whole batch printed', async () => {
+    await render()
+    const pending = m.container.querySelector<HTMLElement>('[data-batch="8"]')!
+    expect(m.container.textContent).toContain('八卦小卡男女用不同顏色的紙，男、女各印一份')
+    const pick = async (button: string, item: string) => {
+      await key(buttonByText(pending, button)!, 'Enter')
+      const menu = document.querySelector('[role=menu]')!
+      expect([...menu.querySelectorAll('[role=menuitem]')].map((i) => i.textContent)).toEqual(['男', '女', '性別未填'])
+      await click([...menu.querySelectorAll('[role=menuitem]')].find((i) => i.textContent === item)!)
+    }
+    await pick('列印頁', '女')
+    expect(window.open).toHaveBeenCalledWith('/print/bagua-cards?batch=8&gender=F', '_blank', 'noopener')
+    await pick('列印頁', '男')
+    expect(window.open).toHaveBeenCalledWith('/print/bagua-cards?batch=8&gender=M', '_blank', 'noopener')
+
+    await click(buttonByText(pending, '印好了')!)
+    await click(buttonByText(dialog(), '印好了')!)
+    await flush()
+    expect(api.printed).toHaveBeenCalledWith(8)
   })
 
   it('lists cancelled lamps that were printed and records them as pulled out', async () => {

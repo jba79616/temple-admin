@@ -114,9 +114,10 @@ public class PrintService {
      * 八卦小卡：一位成員安的一項八卦斗印一張。生辰原樣傳（空值由前端印「吉」）。
      * 住址是申報單、八卦轉運斗同一套列印住址（成員沒填用戶的；成員只填街路就只印街路），
      * 拆成縣市鄉鎮與街路兩段，跟安燈卡一樣讓前端在縣市鄉鎮後面換行；兩段接起來就是申報單的住址。
+     * gender 是成員的性別（M、F，沒填是 null）：男女用不同顏色的紙，前端照它分開印。
      */
-    public record BaguaCard(Long recordId, Integer householdNumber, String typeName, String name, String ganzhi, boolean leap,
-                            Short month, Short day, String hour, String cityDistrict, String street) {
+    public record BaguaCard(Long recordId, Integer householdNumber, String typeName, String name, String gender, String ganzhi,
+                            boolean leap, Short month, Short day, String hour, String cityDistrict, String street) {
     }
 
     /** 跟安燈卡一樣：整年、單戶或單張單據；依單據時 excludedCount 是本單點過、但現在不由它啟用的八卦斗。 */
@@ -302,7 +303,7 @@ public class PrintService {
         Member m = r.getMember();
         String typeName = isLegacyBagua(type) ? BAGUA_LABEL : type.getName();
         boolean streetOnly = m.getCity() == null && m.getDistrict() == null && m.getAddress() != null;
-        return new BaguaCard(r.getId(), r.getHousehold().getHouseholdNumber(), typeName, m.getName(), m.getBirthGanzhi(),
+        return new BaguaCard(r.getId(), r.getHousehold().getHouseholdNumber(), typeName, m.getName(), m.getGender(), m.getBirthGanzhi(),
             m.isBirthMonthIsLeap(), m.getBirthMonth(), m.getBirthDay(), m.getBirthHourBranch(),
             streetOnly ? "" : m.printCityDistrict(), streetOnly ? m.getAddress() : m.printAddress());
     }

@@ -365,6 +365,8 @@ export interface BaguaCard {
   householdNumber: number
   typeName: string
   name: string
+  /** 成員性別；沒填是 null */
+  gender: 'M' | 'F' | null
   ganzhi: string | null
   leap: boolean
   month: number | null

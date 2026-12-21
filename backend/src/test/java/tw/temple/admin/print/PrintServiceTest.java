@@ -646,6 +646,8 @@ class PrintServiceTest {
         assertThat(ofHousehold.cards()).as("一人一項一張、照成員順序再照斗型順序，只點光明燈的人不印")
             .extracting(c -> c.name() + "/" + c.typeName())
             .containsExactly("陳小卡/補財庫", "陳小卡/制太陰", "林自己住/補財庫", "李國外/制太陰");
+        assertThat(ofHousehold.cards()).as("帶成員性別，前端男女分開印（男女用不同顏色的紙）")
+            .extracting(BaguaCard::gender).containsExactly("M", "M", "F", "M");
         BaguaCard head = ofHousehold.cards().get(0);
         assertThat(head.cityDistrict() + head.street()).as("成員住址空白沿用戶住址").isEqualTo("嘉義縣新港鄉福德路140巷57號");
         assertThat(head.cityDistrict()).as("縣市鄉鎮與街路分開，前端在中間換行").isEqualTo("嘉義縣新港鄉");

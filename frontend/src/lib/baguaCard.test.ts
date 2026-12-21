@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BAGUA_CARD } from '../pages/print/layout'
 import {
-  birthParts, birthText, cardGrid, cardGridOptions, charEm, cutPositions, emWidth, fitAddress, fitText, pagesOf, tokensOf,
+  birthParts, birthText, cardGrid, cardGridOptions, charEm, cutPositions, emWidth, fitAddress, fitText, groupsByGender, pagesOf, parseGender,
+  tokensOf, withGender,
 } from './baguaCard'
 
 const PT_MM = 25.4 / 72
@@ -104,5 +105,19 @@ describe('生辰', () => {
     const parts = birthParts({ ganzhi: '辛亥', leap: true, month: 12, day: 29, hour: '亥' })
     expect(birthText(parts)).toBe('辛亥年閏12月29日亥時生')
     expect(birthText(birthParts({ ganzhi: null, leap: false, month: null, day: null, hour: null }))).toBe('吉年吉月吉日吉時生')
+  })
+})
+
+describe('男女分開印', () => {
+  it('groups men, women, then no gender, keeping the order inside each group and leaving out empty groups', () => {
+    const cards = [{ id: 1, gender: 'F' as const }, { id: 2, gender: 'M' as const }, { id: 3, gender: null }, { id: 4, gender: 'F' as const }]
+    expect(groupsByGender(cards).map((g) => [g.gender, g.cards.map((c) => c.id)])).toEqual([['M', [2]], ['F', [1, 4]], ['NONE', [3]]])
+    expect(groupsByGender(cards.filter((c) => c.gender === 'F')).map((g) => g.gender)).toEqual(['F'])
+  })
+
+  it('reads and writes the gender in the print URL', () => {
+    expect(['M', 'F', 'NONE', 'X', null].map(parseGender)).toEqual(['M', 'F', 'NONE', null, null])
+    expect(withGender('/print/bagua-cards?batch=3', 'F')).toBe('/print/bagua-cards?batch=3&gender=F')
+    expect(withGender('/print/bagua-cards?year=2027')).toBe('/print/bagua-cards?year=2027')
   })
 })
