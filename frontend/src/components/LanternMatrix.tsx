@@ -289,7 +289,7 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                         </Popover>
                         {/* Tab 停在編號格，不停「八卦」按鈕（用 B、方向鍵或滑鼠），所以每列的 Tab 次數跟以前一樣；矩陣太窄（手機、小視窗）放不下時用選單裡那一格 */}
                         {hasNumbers && (
-                          <BaguaNumberInput className="h-8 w-20 bg-background px-1.5 text-[13px] md:text-[13px] @max-[42rem]:w-16 @max-[40rem]:hidden" memberName={m.name} bagua={bagua}
+                          <BaguaNumberInput className="h-8 w-20 bg-background px-1.5 text-[13px] md:text-[13px] @max-[42rem]:w-18 @max-[40rem]:hidden" memberName={m.name} bagua={bagua}
                             status={(t) => status(m, t)} onToggle={(t) => onToggle(m.id, t.id)}
                             onMove={(step, by) => moveNumber(root.current, m.id, step, by)} onLeave={() => focusBagua(root.current, m.id)} />
                         )}

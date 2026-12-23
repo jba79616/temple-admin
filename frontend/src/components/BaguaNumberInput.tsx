@@ -88,7 +88,7 @@ export default function BaguaNumberInput({ memberName, bagua, status, onToggle, 
 
   const input = (
     <Input data-bagua-number="" data-col="bagua-number" value={text} onChange={(e) => change(e.target.value)} onKeyDown={onKeyDown}
-      onFocus={() => setFocused(true)} onBlur={onBlur} autoComplete="off" placeholder="編號" aria-label={`${memberName} 八卦斗編號`}
+      onFocus={() => setFocused(true)} onBlur={onBlur} autoComplete="off" placeholder="八卦編號" aria-label={`${memberName} 八卦斗編號`}
       aria-invalid={problem ? true : undefined} aria-describedby={text.trim() ? previewId : undefined}
       title={problem || '打八卦斗編號，用空格、逗號或頓號分開，例如 6 12；Enter 套用並到下一位（N）'}
       className={cn('scroll-mt-36 scroll-mb-24', className)} />
