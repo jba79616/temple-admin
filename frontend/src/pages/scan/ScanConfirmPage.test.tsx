@@ -95,6 +95,23 @@ describe('scan confirm screen', () => {
     expect(router.state.location.pathname).toBe('/scan/drafts/42')
   })
 
+  it('Enter in the bagua number box applies the numbers and goes down the members instead of saving', async () => {
+    api.types.mockResolvedValue([lt(1, '光明燈'), lt(2, '文昌燈'), lt(3, '太歲燈'), { ...lt(9, '制劍鋒'), category: 'BAGUA', legacyCode: '06' }])
+    await render()
+    await key(document.activeElement!, 'n')
+    const box = document.activeElement as HTMLInputElement
+    expect(box.getAttribute('aria-label')).toBe('王大 八卦斗編號')
+    await type(box, '6')
+    await enter()
+    expect(chip('王大 八卦斗').textContent).toBe('1 型')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('王二 八卦斗編號')
+    await enter() // 空的：跳過，最後一位回到「八卦」格
+    expect(document.activeElement).toBe(chip('王二 八卦斗'))
+    expect(document.body.textContent).not.toContain('還有 1 格不確定')
+    await enter() // 這時才是存檔（先提醒不確定的格子）
+    expect(document.body.textContent).toContain('還有 1 格不確定')
+  })
+
   it('→ and ← move between households and S skips without saving', async () => {
     api.skip.mockResolvedValue({})
     await render()

@@ -15,7 +15,7 @@ interface Handlers {
 }
 
 /**
- * 安燈頁整頁的單鍵快捷鍵（Shift+數字、S、R、?；列內的 1、2、3、B、. 在燈矩陣裡處理）。
+ * 安燈頁整頁的單鍵快捷鍵（Shift+數字、S、R、?；列內的 1、2、3、B、N、. 在燈矩陣裡處理）。
  * 輸入框、對話框、選單、彈出框裡或中文組字中不觸發，見 shortcutBlocked。
  */
 export function useHouseholdShortcuts(handlers: Handlers) {
@@ -64,6 +64,7 @@ const sections = (lamps: string[]): { title: string; rows: [ReactNode, string][]
       [or(keys('←'), keys('→')), '在這一列的燈格間移動'],
       [keys('Space'), '切換目前的燈格'],
       [keys('B'), '打開這位成員的八卦斗選單：打字篩選、Enter 勾選、Esc 關閉'],
+      [keys('N'), '到這位成員的八卦斗編號格：打 6 12（空格、逗號、頓號分開），Enter 套用並到下一位；只加不減'],
       [or(keys('.'), keys('Shift', 'F10')), '打開「⋯」成員動作選單（改生辰資料、設為戶長）'],
     ],
   },

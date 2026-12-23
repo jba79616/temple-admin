@@ -96,3 +96,38 @@ test('single-key shortcuts do nothing while typing in a box, and ? lists them', 
   await page.keyboard.press('.')
   await expect(page.getByRole('menuitem', { name: '改生辰資料' })).toBeVisible()
 })
+
+test('N types bagua numbers for the whole household without the mouse', async ({ page }) => {
+  const stamp = Date.now().toString().slice(-6)
+  const h = await createHousehold(page, `編號${stamp}`)
+  await page.goto(`/households/${h.id}`)
+  const rows = page.locator('[data-member-row]')
+  const no = (row: number) => rows.nth(row).getByRole('textbox')
+  const bagua = (row: number) => rows.nth(row).locator('button[data-col="bagua"]')
+  await expect(rows.nth(0).locator('button[data-chip]').first()).toBeFocused()
+
+  await page.keyboard.press('n')
+  await expect(no(0)).toBeFocused()
+  await page.keyboard.type('6 12')
+  await expect(page.locator('[data-slot=popover-content]')).toHaveText(/06 制劍鋒.*12 制五鬼官符/)
+  await page.keyboard.press('Enter')
+  await expect(bagua(0)).toHaveText('2 型')
+  await expect(no(1)).toBeFocused()
+
+  // 打錯的留在格子裡，其他照樣套用；有錯時 Ctrl+Enter 不開收款確認框
+  await page.keyboard.type('３、99')
+  await page.keyboard.press('Control+Enter')
+  await expect(no(1)).toHaveValue('99')
+  await expect(bagua(1)).toHaveText('1 型')
+  await expect(page.locator('[data-slot=popover-content][data-state=open]')).toContainText('沒有這個編號：99')
+  await expect(page.locator('#confirm-save')).toHaveCount(0)
+
+  // 改對、按 Tab 離開也會套用
+  await page.keyboard.type('22')
+  await page.keyboard.press('Tab')
+  await expect(bagua(1)).toHaveText('2 型')
+  await page.keyboard.press('Shift+Tab')
+  await expect(no(1)).toBeFocused()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByRole('dialog')).toContainText('新增 4 盞')
+})

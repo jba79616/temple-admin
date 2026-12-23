@@ -183,6 +183,8 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
       if (e.key === 'Enter') {
         if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
         if (document.querySelector('[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog]')) return
+        // 八卦斗編號格：Enter 是套用並到下一位成員
+        if (target?.closest('[data-bagua-number]')) return
         // 其他按鈕、連結照常；格子、輸入框、空白處按 Enter 都是確認存檔
         if (target?.closest('a, button:not([data-chip]):not([data-lamp]), select, textarea')) return
         e.preventDefault()
@@ -223,7 +225,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
     const id = Number(row.dataset.memberId)
     setFocusMember(id)
     // 焦點在八卦斗那一格時看八卦轉運斗單那一頁，其他看申報單
-    const wantBagua = (e.target as HTMLElement).dataset.col === 'bagua' || !!(e.target as HTMLElement).closest('[data-bagua-row]')
+    const wantBagua = ['bagua', 'bagua-number'].includes((e.target as HTMLElement).dataset.col ?? '') || !!(e.target as HTMLElement).closest('[data-bagua-row]')
     const has = (p: (typeof pages)[number]) => p.rows.some((r) => r.memberId === id)
     const preferred = pages.findIndex((p) => has(p) && (p.kind === 'BAGUA') === wantBagua)
     const at = preferred >= 0 ? preferred : pages.findIndex(has)
@@ -298,7 +300,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
 
           {baguaRows.length > 0 && (
             <Card className="gap-3 px-3 py-3" data-bagua-written="">
-              <h2 className="font-medium">八卦轉運斗（看手寫編號選斗型：在該列按 <Kbd>B</Kbd>，或按右邊的按鈕）</h2>
+              <h2 className="font-medium">八卦轉運斗（看手寫編號：在該列按 <Kbd>N</Kbd> 直接打編號，或按 <Kbd>B</Kbd>、右邊的按鈕選斗型）</h2>
               {baguaRows.map((r) => {
                 const m = memberById.get(r.memberId)
                 const picked = types.filter((t) => t.category === 'BAGUA' && (cells[cellKey(r.memberId, t.id)] === 'add' || cells[cellKey(r.memberId, t.id)] === 'existing'))

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HouseholdDetail, LightType, MemberView } from '../../api/types'
 import { ConfirmProvider } from '../../components/confirm'
 import { TooltipProvider } from '../../components/ui/tooltip'
-import { click, flush, focus, key, mount, type, type Mounted } from '../../testing/dom'
+import { blur, click, flush, focus, key, mount, tabStops, type, type Mounted } from '../../testing/dom'
 import HouseholdPage from '../HouseholdPage'
 
 const api = vi.hoisted(() => ({ lastYear: vi.fn(), get: vi.fn(), types: vi.fn(), byHousehold: vi.fn(), create: vi.fn(), status: vi.fn(), mailing: vi.fn(), search: vi.fn() }))
@@ -29,7 +29,7 @@ const DETAIL = {
   records: [{ memberId: 13, lightTypeId: 2, unitPrice: 500 }], deletedMembers: [], headName: null, deletedAt: null, deleteReason: null,
 } as HouseholdDetail
 const TYPES = [lt(1, '光明燈', 300), lt(2, '太歲燈', 500, { taisui: true }), lt(3, '文昌燈', 400),
-  lt(21, '補財庫', 100, { category: 'BAGUA', shortName: '補財' }), lt(22, '制病符', 100, { category: 'BAGUA', shortName: '病符' })]
+  lt(21, '補財庫', 100, { category: 'BAGUA', shortName: '補財', legacyCode: '01' }), lt(22, '制病符', 100, { category: 'BAGUA', shortName: '病符', legacyCode: '08' })]
 
 let m: Mounted
 beforeEach(() => {
@@ -53,6 +53,7 @@ async function render() {
 
 const chip = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
 const st = (label: string) => chip(label).dataset.status
+const no = (name: string) => document.querySelector<HTMLInputElement>(`[data-member-row] input[aria-label="${name} 八卦斗編號"]`)!
 const due = () => document.querySelector('[data-testid=due]')!.textContent
 const active = () => document.activeElement as HTMLElement
 const press = (k: string, init: KeyboardEventInit = {}, el: Element = active()) => key(el, k, init)
@@ -133,6 +134,81 @@ describe('household keyboard shortcuts', () => {
     await flush(10)
     expect(document.querySelector('[cmdk-input]')).toBeNull()
     expect(active()).toBe(chip('王二 八卦斗'))
+  })
+
+  it('N types bagua numbers down the whole household: Enter applies and goes to the next member', async () => {
+    await render()
+    await press('n')
+    expect(active()).toBe(no('王大'))
+    await type(no('王大'), '1')
+    expect(open('[data-slot=popover-content]')?.textContent).toContain('01 補財庫')
+    expect(st('王大 光明燈')).toBe('none')
+    await press('Enter')
+    expect(chip('王大 八卦斗').textContent).toBe('1 型') // blur 沒有再套用一次把它取消
+    expect(no('王大').value).toBe('')
+    expect(active()).toBe(no('王二'))
+    await press('Enter') // 空的就跳過
+    expect(chip('王二 八卦斗').textContent).toBe('八卦')
+    await type(no('王三'), '０８、01')
+    await press('Enter')
+    expect(chip('王三 八卦斗').textContent).toBe('2 型')
+    expect(active()).toBe(chip('王三 八卦斗'))
+    expect(due()).toBe('NT$ 300')
+  })
+
+  it('applies on leaving the box, only adds, and keeps the wrong numbers there', async () => {
+    api.get.mockResolvedValue({ ...DETAIL, records: [{ memberId: 11, lightTypeId: 21, unitPrice: 100 }] })
+    await render()
+    await focus(no('王大'))
+    await type(no('王大'), '8 99，1 23')
+    await blur(no('王大'))
+    expect(no('王大').value).toBe('99 23')
+    expect(no('王大').getAttribute('aria-invalid')).toBe('true')
+    expect(chip('王大 八卦斗').textContent).toBe('2 型') // 已安的 01 沒被取消，08 新增
+    expect(due()).toBe('NT$ 100')
+    await focus(no('王大'))
+    expect(open('[data-slot=popover-content]')?.textContent).toContain('沒有這個編號：99、23')
+    await press('Enter')
+    expect(active()).toBe(no('王大'))
+    await press('Escape')
+    expect(no('王大').value).toBe('')
+    await blur(no('王大'))
+    expect(due()).toBe('NT$ 100')
+  })
+
+  it('brings back a bagua that was going to be cancelled', async () => {
+    api.get.mockResolvedValue({ ...DETAIL, records: [{ memberId: 11, lightTypeId: 21, unitPrice: 100 }] })
+    await render()
+    await press('b')
+    await key(document.querySelector('[cmdk-input]')!, 'Enter')
+    expect(chip('王大 八卦斗').dataset.status).toBe('remove')
+    await key(document.querySelector('[cmdk-input]')!, 'Escape')
+    await flush(10)
+    await focus(no('王大'))
+    await type(no('王大'), '1')
+    await press('Enter')
+    expect(chip('王大 八卦斗').dataset.status).toBe('existing')
+  })
+
+  it('Ctrl+Enter in the number box applies first, and does not open the payment confirm when a number is wrong', async () => {
+    await render()
+    await focus(no('王大'))
+    await type(no('王大'), '1 99')
+    await press('Enter', { ctrlKey: true })
+    expect(open('[role=dialog]')).toBeNull()
+    await type(no('王大'), '8')
+    await press('Enter', { ctrlKey: true })
+    expect(open('[role=dialog]')?.textContent).toContain('確認收款 NT$ 200 並存檔？')
+  })
+
+  it('keeps the number of tab stops per row: the number box takes the place of the bagua button', async () => {
+    await render()
+    const row = document.querySelector('[data-member-row]')!
+    expect(tabStops(row).map((e) => e.getAttribute('aria-label'))).toEqual(['王大 光明燈', '王大 太歲燈', '王大 文昌燈', '王大 八卦斗編號', '王大 的成員動作'])
+    await press('ArrowRight', {}, chip('王大 八卦斗'))
+    expect(active()).toBe(no('王大'))
+    await press('ArrowLeft')
+    expect(active()).toBe(chip('王大 八卦斗'))
   })
 
   it('. opens the row menu with the member actions', async () => {

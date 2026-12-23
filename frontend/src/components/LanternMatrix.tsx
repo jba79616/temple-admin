@@ -1,12 +1,14 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cva } from 'class-variance-authority'
 import { MoreHorizontalIcon } from 'lucide-react'
 import type { LightType, MemberView } from '@/api/types'
+import { baguaNo, baguaNumber } from '@/lib/baguaNumbers'
 import { cellKey, statusOf, type CellStatus, type Cells } from '@/lib/cells'
 import { genderLabel } from '@/lib/labels'
 import { money } from '@/lib/roc'
 import { plainDigit, shortcutBlocked } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
+import BaguaNumberInput from '@/components/BaguaNumberInput'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -71,6 +73,7 @@ export const chipVariants = cva(
 const STATUS_TITLE: Record<CellStatus, string> = { none: '未安', existing: '已安', add: '本次新增', remove: '本次取消' }
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 const CHIP = 'button[data-chip]'
+const BAGUA_NUMBER = 'input[data-bagua-number]'
 const lit = (st: CellStatus) => st === 'existing' || st === 'add'
 
 /** 左右在同一列的格子間移動，上下換列、停在同一欄（那一列沒那欄就落到第一格）。 */
@@ -81,7 +84,7 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
   if (!row) return
   let next: Element | null | undefined
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    const chips = Array.from(row.querySelectorAll(`${CHIP}:not([disabled])`))
+    const chips = Array.from(row.querySelectorAll(`${CHIP}:not([disabled]), ${BAGUA_NUMBER}`))
     next = chips[chips.indexOf(chip) + (e.key === 'ArrowRight' ? 1 : -1)]
   } else {
     const step = e.key === 'ArrowDown' ? 1 : -1
@@ -96,6 +99,18 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
+/** 從某位成員的八卦斗編號格換到上／下一位的；最後一位按 Enter 就回到他的「八卦」格。 */
+function moveNumber(root: HTMLElement | null, memberId: number, step: 1 | -1, by: 'enter' | 'arrow') {
+  const rows = Array.from(root?.querySelectorAll<HTMLElement>('[data-member-row]') ?? [])
+  const at = rows.findIndex((r) => r.dataset.memberId === String(memberId))
+  const next = rows[at + step]?.querySelector<HTMLElement>(BAGUA_NUMBER)
+  if (next) next.focus()
+  else if (by === 'enter') focusBagua(root, memberId)
+}
+
+const focusBagua = (root: HTMLElement | null, memberId: number) =>
+  root?.querySelector<HTMLElement>(`[data-member-row][data-member-id="${memberId}"] ${CHIP}[data-col="bagua"]`)?.focus()
+
 /** 生辰縮寫：辛亥年3月10日午時；全空時「生辰待補」。 */
 export function birthShort(m: Pick<MemberView, 'birthGanzhi' | 'birthMonth' | 'birthMonthIsLeap' | 'birthDay' | 'birthHourBranch'>): string {
   if (!m.birthGanzhi && m.birthMonth == null && m.birthDay == null && !m.birthHourBranch) return '生辰待補'
@@ -105,7 +120,7 @@ export function birthShort(m: Pick<MemberView, 'birthGanzhi' | 'birthMonth' | 'b
 
 function Chip({ status, size = 'md', col, label, sub, title, pressed, disabled, flag, onClick, children, ...rest }: {
   status: CellStatus | 'hint'; size?: 'md' | 'xs'; col: number | string; label: string; sub?: string; title: string; pressed?: boolean; disabled?: boolean
-  flag?: boolean; onClick?: () => void; children: ReactNode
+  flag?: boolean; tabIndex?: number; onClick?: () => void; children: ReactNode
 }) {
   return (
     <button type="button" data-chip="" data-col={col} data-status={status} data-flag={flag ? '' : undefined}
@@ -121,16 +136,26 @@ const CELL = 'px-1 py-0.5 text-center'
 
 export default function LanternMatrix({ members, lightTypes, cells, onToggle, showPrice, showBagua, showGeneral = true, memberMenu, footer, fillAll, suggested, renewed, baguaToPick, flagged }: Props) {
   const [baguaFor, setBaguaFor] = useState<number | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const numberFirst = useRef(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const status = (m: MemberView, t: LightType): CellStatus => statusOf(cells, m.id, t.id)
   const general = showGeneral ? lightTypes.filter((t) => t.category === 'GENERAL') : []
   const bagua = lightTypes.filter((t) => t.category === 'BAGUA')
   const title = (t: LightType, st: CellStatus) => (t.active ? STATUS_TITLE[st] : `${STATUS_TITLE[st]}（燈種已停用，不能新安）`)
+  const hasNumbers = bagua.some((t) => baguaNumber(t) !== null)
   const priceOf = (t: LightType) => (showPrice ? money(t.price) : '')
   const locked = (t: LightType, st: CellStatus) => st === 'none' && !t.active
   const columns = 2 + general.length + (bagua.length > 0 ? 1 : 0) + (memberMenu ? 1 : 0)
 
-  /** 列內快捷鍵：1、2、3 切換畫面上左到右的燈，B 開八卦斗，. 或 Shift+F10 開⋯選單。 */
+  function focusNumberOnOpen(e: Event) {
+    if (!numberFirst.current) return
+    numberFirst.current = false
+    e.preventDefault()
+    ;(e.target as HTMLElement).querySelector<HTMLElement>(BAGUA_NUMBER)?.focus()
+  }
+
+  /** 列內快捷鍵：1、2、3 切換畫面上左到右的燈，B 開八卦斗，N 到八卦斗編號格，. 或 Shift+F10 開⋯選單。 */
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement
     if (!e.currentTarget.contains(target)) return // 從彈出框（portal）冒上來的
@@ -151,6 +176,14 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
     } else if ((e.key === 'b' || e.key === 'B') && bagua.length > 0) {
       e.preventDefault()
       setBaguaFor(member.id)
+    } else if ((e.key === 'n' || e.key === 'N') && hasNumbers) {
+      e.preventDefault()
+      const box = row.querySelector<HTMLElement>(BAGUA_NUMBER)
+      box?.focus()
+      if (document.activeElement === box) return
+      // 矩陣太窄、列上的編號格收起來時，改開選單、焦點放在裡面那一格
+      numberFirst.current = true
+      setBaguaFor(member.id)
     } else if (memberMenu && (e.key === '.' || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
       e.preventDefault()
       setMenuFor(member.id)
@@ -158,7 +191,7 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
   }
 
   return (
-    <div onKeyDown={onKeyDown} data-lantern-matrix="">
+    <div ref={root} onKeyDown={onKeyDown} data-lantern-matrix="" className="@container">
       <table className="w-full caption-bottom text-sm">
         <TableHeader className="[&_th]:sticky [&_th]:top-14 [&_th]:z-10 [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
           <TableRow data-matrix-row="" data-fill-row="" className="hover:bg-transparent">
@@ -185,7 +218,9 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
             })}
             {bagua.length > 0 && (
               <TableHead className="h-auto w-px px-1 py-1.5 text-center text-xs">
-                <span className="flex items-center justify-center gap-1">八卦斗<Kbd className="h-4 min-w-4 text-[10px] max-md:hidden">B</Kbd></span>
+                <span className="flex items-center justify-center gap-1">八卦斗<Kbd className="h-4 min-w-4 text-[10px] max-md:hidden">B</Kbd>
+                  {hasNumbers && <span className="ml-1 flex items-center gap-1 @max-[40rem]:hidden">編號<Kbd className="h-4 min-w-4 text-[10px]">N</Kbd></span>}
+                </span>
               </TableHead>
             )}
             {memberMenu && <TableHead className="h-auto w-px px-1 py-1.5"><span className="sr-only">成員動作</span></TableHead>}
@@ -210,8 +245,8 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                       {m.taisui && <Badge variant="warning" className="h-4 px-1 text-[10px]">{m.taisui}</Badge>}
                     </div>
                   </TableCell>
-                  <TableCell className="py-0.5 text-xs text-muted-foreground max-md:hidden">
-                    {genderLabel(m.gender)} · {m.zodiac ?? '—'} · {birthShort(m)}
+                  <TableCell className="py-0.5 text-xs whitespace-normal text-muted-foreground max-md:hidden">
+                    <span className="whitespace-nowrap">{genderLabel(m.gender)} · {m.zodiac ?? '—'} ·</span> <span className="whitespace-nowrap">{birthShort(m)}</span>
                   </TableCell>
                   {general.map((t) => {
                     const st = status(m, t)
@@ -232,19 +267,33 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                   })}
                   {bagua.length > 0 && (
                     <TableCell className={CELL}>
-                      <Popover open={baguaFor === m.id} onOpenChange={(open) => setBaguaFor(open ? m.id : null)}>
-                        <PopoverTrigger asChild>
-                          <Chip status={toPick ? 'hint' : baguaStatus} col="bagua" label={`${m.name} 八卦斗`}
-                            title={picked.length ? `八卦轉運斗：${picked.map((t) => t.name).join('、')}${baguaRenewed ? '（照去年帶的）' : ''}（B）`
-                              : toPick ? '去年有安八卦斗，舊資料沒有斗型：看單子選斗型（B）' : '選八卦轉運斗（B）'}
-                            sub={toPick ? '去年有斗' : baguaRenewed ? '去年' : undefined}>
-                            {picked.length ? `${picked.length} 型` : '八卦'}
-                          </Chip>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" className="w-64 p-0">
-                          <BaguaPicker member={m} bagua={bagua} status={(t) => status(m, t)} showPrice={showPrice} onToggle={(t) => onToggle(m.id, t.id)} />
-                        </PopoverContent>
-                      </Popover>
+                      <div className="flex items-center justify-center gap-1">
+                        <Popover open={baguaFor === m.id} onOpenChange={(open) => setBaguaFor(open ? m.id : null)}>
+                          <PopoverTrigger asChild>
+                            <Chip status={toPick ? 'hint' : baguaStatus} col="bagua" tabIndex={hasNumbers ? -1 : undefined} label={`${m.name} 八卦斗`}
+                              title={picked.length ? `八卦轉運斗：${picked.map((t) => `${baguaNo(t)} ${t.name}`.trim()).join('、')}${baguaRenewed ? '（照去年帶的）' : ''}（B）`
+                                : toPick ? '去年有安八卦斗，舊資料沒有斗型：看單子選斗型（B）' : '選八卦轉運斗（B）'}
+                              sub={toPick ? '去年有斗' : baguaRenewed ? '去年' : undefined}>
+                              {picked.length ? `${picked.length} 型` : '八卦'}
+                            </Chip>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-64 gap-0 p-0" onOpenAutoFocus={focusNumberOnOpen}>
+                            <BaguaPicker member={m} bagua={bagua} status={(t) => status(m, t)} showPrice={showPrice} onToggle={(t) => onToggle(m.id, t.id)} />
+                            {hasNumbers && (
+                              <div className="border-t p-2">
+                                <BaguaNumberInput preview="inline" memberName={m.name} bagua={bagua} status={(t) => status(m, t)} onToggle={(t) => onToggle(m.id, t.id)}
+                                  onMove={(_, by) => { if (by === 'enter') setBaguaFor(null) }} />
+                              </div>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                        {/* Tab 停在編號格，不停「八卦」按鈕（用 B、方向鍵或滑鼠），所以每列的 Tab 次數跟以前一樣；矩陣太窄（手機、小視窗）放不下時用選單裡那一格 */}
+                        {hasNumbers && (
+                          <BaguaNumberInput className="h-8 w-20 bg-background px-1.5 text-[13px] md:text-[13px] @max-[42rem]:w-16 @max-[40rem]:hidden" memberName={m.name} bagua={bagua}
+                            status={(t) => status(m, t)} onToggle={(t) => onToggle(m.id, t.id)}
+                            onMove={(step, by) => moveNumber(root.current, m.id, step, by)} onLeave={() => focusBagua(root.current, m.id)} />
+                        )}
+                      </div>
                     </TableCell>
                   )}
                   {memberMenu && (
@@ -273,7 +322,7 @@ export default function LanternMatrix({ members, lightTypes, cells, onToggle, sh
                           return (
                             <Chip key={t.id} size="xs" status={st} col={t.id} pressed={lit(st)} label={`${m.name} ${t.name}`} title={title(t, st)}
                               disabled={locked(t, st)} sub={priceOf(t)} onClick={() => onToggle(m.id, t.id)}>
-                              {t.name}
+                              {baguaNo(t)} {t.name}
                             </Chip>
                           )
                         })}
@@ -297,15 +346,16 @@ function BaguaPicker({ member, bagua, status, showPrice, onToggle }: {
 }) {
   return (
     <Command loop>
-      <CommandInput placeholder="篩選八卦斗，例如：財" aria-label={`篩選 ${member.name} 的八卦斗`} />
+      <CommandInput placeholder="篩選八卦斗，例如：財、06" aria-label={`篩選 ${member.name} 的八卦斗`} />
       <CommandList label={`${member.name} 的八卦轉運斗`}>
         <CommandEmpty>沒有符合的八卦斗</CommandEmpty>
         <CommandGroup heading={`${member.name} 的八卦轉運斗${showPrice && bagua[0] ? `（每型 ${money(bagua[0].price)}）` : ''}`}>
           {bagua.map((t) => {
             const st = status(t)
             return (
-              <CommandItem key={t.id} value={t.name} keywords={[t.shortName]} disabled={st === 'none' && !t.active}
+              <CommandItem key={t.id} value={t.name} keywords={[t.shortName, baguaNo(t)]} disabled={st === 'none' && !t.active}
                 data-checked={lit(st)} data-status={st} onSelect={() => onToggle(t)}>
+                {baguaNo(t) && <span className="text-xs text-muted-foreground tabular-nums">{baguaNo(t)}</span>}
                 <span className={cn('flex-1', st === 'remove' && 'text-destructive line-through')}>{t.name}</span>
                 {st !== 'none' && (
                   <span className={cn('text-xs', st === 'add' ? 'text-success-foreground' : st === 'remove' ? 'text-destructive' : 'text-primary')}>{STATUS_TITLE[st]}</span>

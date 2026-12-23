@@ -120,7 +120,7 @@ export default function ChargePanel({ changes, canOverride, onOverride, backfill
         )}
         {baguaToPick.length > 0 && (
           <Alert variant="warning" data-testid="bagua-to-pick">
-            <AlertDescription>去年有安八卦斗、斗型待選：{baguaToPick.join('、')}。看單子在那一列按 <Kbd>B</Kbd> 選；不安就不用理，存檔不受影響。</AlertDescription>
+            <AlertDescription>去年有安八卦斗、斗型待選：{baguaToPick.join('、')}。看單子在那一列按 <Kbd>N</Kbd> 打編號或按 <Kbd>B</Kbd> 選；不安就不用理，存檔不受影響。</AlertDescription>
           </Alert>
         )}
 
