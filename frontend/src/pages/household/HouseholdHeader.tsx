@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { PencilIcon, PrinterIcon } from 'lucide-react'
+import { PencilIcon, PrinterIcon, Trash2Icon } from 'lucide-react'
 import type { HouseholdDetail, MemberView } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -18,7 +18,7 @@ function Item({ label, children, title }: { label: string; children: ReactNode; 
   )
 }
 
-export default function HouseholdHeader({ detail, head, mailing }: { detail: HouseholdDetail; head?: MemberView; mailing: HouseholdMailing }) {
+export default function HouseholdHeader({ detail, head, mailing, onDelete }: { detail: HouseholdDetail; head?: MemberView; mailing: HouseholdMailing; onDelete: () => void }) {
   const row = mailing.row
   return (
     <Card size="sm">
@@ -59,6 +59,7 @@ export default function HouseholdHeader({ detail, head, mailing }: { detail: Hou
             <TooltipContent>這戶今年安的每一項八卦斗各一張（58×45mm，A4 一頁 18 張），印名字、生辰、住址</TooltipContent>
           </Tooltip>
           <Button asChild variant="outline" size="sm"><Link to={`/households/${detail.id}/edit`}><PencilIcon />改戶資料</Link></Button>
+          <Button type="button" variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}><Trash2Icon />刪除整戶</Button>
         </div>
       </CardContent>
     </Card>

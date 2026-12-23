@@ -26,7 +26,7 @@ const DETAIL = {
   id: 1, householdNumber: 7, city: '雲林縣', district: '元長鄉', address: '中正路1號', phone: null, contactNote: null, notes: null, douHeadName: null, year: 2026,
   members: [member(11, '王大', { head: true }), member(12, '王二', { taisui: '犯太歲' }), member(13, '王三', { taisui: '沖太歲' })],
   // 王三今年已安太歲燈：套用建議不重複勾
-  records: [{ memberId: 13, lightTypeId: 2, unitPrice: 500 }], deletedMembers: [],
+  records: [{ memberId: 13, lightTypeId: 2, unitPrice: 500 }], deletedMembers: [], headName: null, deletedAt: null, deleteReason: null,
 } as HouseholdDetail
 const TYPES = [lt(1, '光明燈', 300), lt(2, '太歲燈', 500, { taisui: true }), lt(3, '文昌燈', 400),
   lt(21, '補財庫', 100, { category: 'BAGUA', shortName: '補財' }), lt(22, '制病符', 100, { category: 'BAGUA', shortName: '病符' })]

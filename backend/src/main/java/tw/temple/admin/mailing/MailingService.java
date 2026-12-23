@@ -41,7 +41,8 @@ public class MailingService {
     @Transactional(readOnly = true)
     public List<MailingView> list(Long householdId) {
         if (householdId != null) {
-            return views(recipients.findByHouseholdId(householdId).map(List::of).orElse(List.of()));
+            return views(recipients.findByHouseholdId(householdId).filter(r -> !r.getHousehold().isDeleted())
+                .map(List::of).orElse(List.of()));
         }
         return views(recipients.findAllOrdered());
     }
@@ -55,6 +56,16 @@ public class MailingService {
         return recipients.findById(id).orElseThrow(() -> ApiException.notFound("找不到這筆收件人"));
     }
 
+    /** 戶已刪除的帖子先凍結，畫面沒重新整理也改不到，復原整戶時才會是原本的狀態。 */
+    private MailingRecipient getEditable(Long id) {
+        MailingRecipient recipient = get(id);
+        Household h = recipient.getHousehold();
+        if (h != null && h.isDeleted()) {
+            throw ApiException.badRequest("第 " + h.getHouseholdNumber() + " 戶已刪除，帖子已停寄；要改請先復原整戶");
+        }
+        return recipient;
+    }
+
     public MailingRecipient create(MailingInput input, User actor) {
         Household household = resolveHousehold(input.householdNumber(), null);
         MailingRecipient saved = recipients.save(new MailingRecipient(household, validated(input.toFields(), household), "手動建立"));
@@ -63,7 +74,7 @@ public class MailingService {
     }
 
     public MailingRecipient update(Long id, MailingInput input, User actor) {
-        MailingRecipient recipient = get(id);
+        MailingRecipient recipient = getEditable(id);
         if (input.version() != null && input.version() != recipient.getVersion()) {
             throw ApiException.conflict("這筆收件人剛被別人改過，請重新整理後再改");
         }
@@ -77,7 +88,7 @@ public class MailingService {
 
     /** 戶頁與名單上的暫停／恢復只動 active，不把畫面上的舊欄位整包送回來蓋掉別人的修改。 */
     public MailingRecipient setActive(Long id, boolean active, User actor) {
-        MailingRecipient recipient = get(id);
+        MailingRecipient recipient = getEditable(id);
         Map<String, Object> before = recipient.snapshot();
         recipient.setActive(active);
         MailingRecipient saved = recipients.save(recipient);
@@ -86,7 +97,7 @@ public class MailingService {
     }
 
     public void delete(Long id, User actor) {
-        MailingRecipient recipient = get(id);
+        MailingRecipient recipient = getEditable(id);
         Map<String, Object> before = recipient.snapshot();
         recipients.delete(recipient);
         audit.record(TABLE, id, "DELETE", before, null, actor);
@@ -109,6 +120,9 @@ public class MailingService {
         }
         Household household = households.findByHouseholdNumber(householdNumber)
             .orElseThrow(() -> ApiException.notFound("找不到戶 " + householdNumber));
+        if (household.isDeleted()) {
+            throw ApiException.badRequest("戶 " + householdNumber + " 已刪除，要先復原整戶");
+        }
         recipients.findByHouseholdId(household.getId())
             .filter(existing -> !existing.getId().equals(selfId))
             .ifPresent(existing -> {

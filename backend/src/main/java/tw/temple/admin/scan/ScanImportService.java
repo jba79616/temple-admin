@@ -302,6 +302,10 @@ public class ScanImportService implements DisposableBean {
             return new Recognized(ScanPage.Status.UNKNOWN_FORM, "找不到這張單的版面（民國 %d 年、戶號 %d、第 %d 版），可能是別套系統印的"
                 .formatted(Ganzhi.roc(p.year()), p.householdNumber(), p.version()), qrText, a.aligned(), imagePath, null, null, null);
         }
+        if (households.findById(print.get().getHouseholdId()).orElseThrow().isDeleted()) {
+            return new Recognized(ScanPage.Status.UNKNOWN_FORM, "第 %d 戶已刪除，不列入；要登記請先復原整戶，再按「指定戶」"
+                .formatted(p.householdNumber()), qrText, a.aligned(), imagePath, null, null, null);
+        }
         List<SnapPage> snap = formPrints.pages(print.get());
         if (p.page() > snap.size()) {
             return new Recognized(ScanPage.Status.UNKNOWN_FORM, "頁碼超出這份單子的頁數", qrText, a.aligned(), imagePath, null, null, null);
@@ -378,6 +382,9 @@ public class ScanImportService implements DisposableBean {
         ScanPage page = pages.findById(pageId).orElseThrow(() -> ApiException.notFound("找不到這一頁"));
         ensureEditable(page);
         Household h = households.findById(req.householdId()).orElseThrow(() -> ApiException.notFound("找不到戶"));
+        if (h.isDeleted()) {
+            throw ApiException.badRequest("第 " + h.getHouseholdNumber() + " 戶已刪除，要先復原整戶");
+        }
         Optional<FormPrint> print = req.kind() == null ? prints.findFirstByHouseholdIdOrderByYearDescVersionDesc(h.getId())
             : prints.findFirstByHouseholdIdAndFormKindOrderByYearDescVersionDesc(h.getId(), req.kind().name());
         int pageNo = req.pageNo() == null ? 1 : req.pageNo();
@@ -589,7 +596,7 @@ public class ScanImportService implements DisposableBean {
     }
 
     private String headName(Household h) {
-        return members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(h.getId()).map(Member::getName).orElse(h.getDouHeadName());
+        return members.findHeadsIncludingDeletedHouseholds(List.of(h.getId())).stream().findFirst().map(Member::getName).orElse(h.getDouHeadName());
     }
 
     DraftSummary draftSummary(ScanDraft d, Map<Long, Household> cache) {
@@ -645,6 +652,9 @@ public class ScanImportService implements DisposableBean {
             }
         }
         boolean manual = used.stream().anyMatch(ScanPage::isManual);
+        if (h.isDeleted() && d.getStatus() != ScanDraft.Status.CONFIRMED) {
+            warnings.add("這一戶已刪除，不能確認存檔；請按略過，或先復原整戶");
+        }
         if (duplicates > 0) {
             warnings.add("有 " + duplicates + " 頁重複掃描，用先掃到的那張");
         }

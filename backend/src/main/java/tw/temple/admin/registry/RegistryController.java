@@ -31,4 +31,11 @@ public class RegistryController {
                                              @RequestParam(defaultValue = "") String q) {
         return service.households(page, size, lit, year, q);
     }
+
+    /** 已刪除的戶，最近刪的在前；成員是跟著整戶刪除的人。 */
+    @GetMapping("/deleted-households")
+    public PageView<HouseholdRow> deletedHouseholds(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+                                                    @RequestParam(defaultValue = "") String q) {
+        return service.deletedHouseholds(page, size, q);
+    }
 }

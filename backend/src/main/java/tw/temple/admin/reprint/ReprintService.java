@@ -244,7 +244,7 @@ public class ReprintService {
                     if (first.printedAt() != null && deletedAt.isBefore(first.printedAt())) {
                         return;
                     }
-                    reason = "成員已刪除";
+                    reason = r.getMember().isDeletedWithHousehold() ? "整戶已刪除" : "成員已刪除";
                 } else {
                     reason = kind.bySheet() ? "這份的燈都取消了" : "燈已取消";
                 }

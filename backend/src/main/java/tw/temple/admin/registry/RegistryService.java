@@ -78,10 +78,24 @@ public class RegistryService {
             : households.pageRegistry(litOnly, year, query, SearchText.likePattern(query),
                 SearchText.matchesAddress(query), pageable);
         List<Long> ids = found.getContent().stream().map(Household::getId).toList();
-        Map<Long, List<Member>> membersByHousehold = ids.isEmpty() ? Map.of()
-            : members.findByHouseholdIdInAndDeletedAtIsNullOrderBySortOrderAscIdAsc(ids).stream()
-                .collect(Collectors.groupingBy(m -> m.getHousehold().getId()));
-        List<AnnualLightRecord> lit = ids.isEmpty() ? List.of() : records.findByYearAndHouseholdIdInAndActiveTrueAndMemberDeletedAtIsNull(year, ids);
+        return householdPage(found, year,
+            ids.isEmpty() ? List.of() : members.findByHouseholdIdInAndDeletedAtIsNullOrderBySortOrderAscIdAsc(ids),
+            ids.isEmpty() ? List.of() : records.findByYearAndHouseholdIdInAndActiveTrueAndMemberDeletedAtIsNull(year, ids));
+    }
+
+    /** 已刪除的戶，最近刪的在前。q 比的欄位同 {@link #households}，成員比跟著整戶刪除的人；燈數是這些人今年還留著的燈。 */
+    public PageView<HouseholdRow> deletedHouseholds(int page, int size, String q) {
+        int year = config.currentYear();
+        String query = q == null ? "" : q.trim();
+        Page<Household> found = households.pageDeleted(query, SearchText.likePattern(query), SearchText.matchesAddress(query), pageable(page, size));
+        List<Long> ids = found.getContent().stream().map(Household::getId).toList();
+        List<Member> people = ids.isEmpty() ? List.of() : members.findByHouseholdIdInAndDeletedWithHouseholdTrueOrderBySortOrderAscIdAsc(ids);
+        List<Long> memberIds = people.stream().map(Member::getId).toList();
+        return householdPage(found, year, people, memberIds.isEmpty() ? List.of() : records.findByYearAndMemberIdInAndActiveTrue(year, memberIds));
+    }
+
+    private PageView<HouseholdRow> householdPage(Page<Household> found, int year, List<Member> people, List<AnnualLightRecord> lit) {
+        Map<Long, List<Member>> membersByHousehold = people.stream().collect(Collectors.groupingBy(m -> m.getHousehold().getId()));
         Map<Long, Long> lanternCounts = lit.stream().collect(Collectors.groupingBy(r -> r.getHousehold().getId(), Collectors.counting()));
         Map<Long, List<String>> lanterns = lanternNames(lit);
         Map<Character, String> taisui = memberViews.taisuiMap(year);
@@ -125,6 +139,7 @@ public class RegistryService {
         return new HouseholdRow(h.getId(), h.getHouseholdNumber(), head == null ? null : head.getId(),
             head == null ? null : head.getName(), headView == null ? null : headView.birthText(),
             headView == null ? null : headView.zodiac(), headView == null ? null : headView.taisui(),
-            h.cityDistrict(), h.getAddress(), phone, activeMembers.size(), lanternCount, memberRows);
+            h.cityDistrict(), h.getAddress(), phone, activeMembers.size(), lanternCount, memberRows,
+            h.getDeletedAt(), h.getDeleteReason());
     }
 }

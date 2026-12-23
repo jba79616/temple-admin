@@ -77,6 +77,10 @@ public class Member {
     @Column(name = "delete_reason", length = 100)
     private String deleteReason;
 
+    /** 跟著整戶一起刪的；復原整戶時只復原這些人。 */
+    @Column(name = "deleted_with_household", nullable = false)
+    private boolean deletedWithHousehold;
+
     @Column(name = "legacy_id")
     private Integer legacyId;
 
@@ -129,6 +133,7 @@ public class Member {
     public void moveTo(Household target) {
         this.household = target;
         this.head = false;
+        this.deletedWithHousehold = false;
     }
 
     public void linkLegacy(int legacyId) {
@@ -141,6 +146,17 @@ public class Member {
         this.head = false;
     }
 
+    /** 跟著整戶刪除：戶長身分與順序都留著，復原整戶時跟刪除前一樣。 */
+    public void softDeleteWithHousehold(String reason, OffsetDateTime at) {
+        this.deletedAt = at;
+        this.deleteReason = reason;
+        this.deletedWithHousehold = true;
+    }
+
+    public boolean isDeletedWithHousehold() {
+        return deletedWithHousehold;
+    }
+
     public boolean isDeleted() {
         return deletedAt != null;
     }
@@ -148,6 +164,7 @@ public class Member {
     public void restore() {
         this.deletedAt = null;
         this.deleteReason = null;
+        this.deletedWithHousehold = false;
     }
 
     public Long getId() {

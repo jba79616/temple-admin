@@ -49,6 +49,12 @@ public class Household {
     @Column(name = "legacy_id")
     private Integer legacyId;
 
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
+    @Column(name = "delete_reason", length = 100)
+    private String deleteReason;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -76,6 +82,28 @@ public class Household {
         this.contactNote = fields.contactNote();
         this.notes = fields.notes();
         this.douHeadName = fields.douHeadName();
+    }
+
+    public void softDelete(String reason, OffsetDateTime at) {
+        this.deletedAt = at;
+        this.deleteReason = reason;
+    }
+
+    public void restore() {
+        this.deletedAt = null;
+        this.deleteReason = null;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    public OffsetDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public String getDeleteReason() {
+        return deleteReason;
     }
 
     public Long getId() {
@@ -140,6 +168,8 @@ public class Household {
         map.put("contactNote", contactNote);
         map.put("notes", notes);
         map.put("douHeadName", douHeadName);
+        map.put("deletedAt", deletedAt == null ? null : deletedAt.toString());
+        map.put("deleteReason", deleteReason);
         return map;
     }
 }

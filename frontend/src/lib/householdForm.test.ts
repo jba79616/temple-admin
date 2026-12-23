@@ -4,7 +4,7 @@ import { householdLabel, isBlankMember, NEW_MEMBER, newHouseholdMembers, toHouse
 
 const detail = (over: Partial<HouseholdDetail> = {}): HouseholdDetail => ({
   id: 1, householdNumber: 42, city: '臺北市', district: '大同區', address: null, phone: null, contactNote: null, notes: null, douHeadName: null,
-  year: 2026, members: [], records: [], deletedMembers: [], ...over,
+  year: 2026, members: [], records: [], deletedMembers: [], headName: null, deletedAt: null, deleteReason: null, ...over,
 })
 
 describe('household form', () => {

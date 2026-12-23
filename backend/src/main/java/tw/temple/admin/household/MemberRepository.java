@@ -21,6 +21,16 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     List<Member> findByLegacyIdIsNotNull();
 
+    /** 整戶刪除時一起刪的成員，順序同戶頁。 */
+    List<Member> findByHouseholdIdInAndDeletedWithHouseholdTrueOrderBySortOrderAscIdAsc(Collection<Long> householdIds);
+
+    /** 單據、日結這些歷史畫面顯示的戶長：整戶刪除後仍是刪除前的戶長（每戶最多一位）。 */
+    @Query("""
+        select m from Member m
+        where m.household.id in :householdIds and m.head = true and (m.deletedAt is null or m.deletedWithHousehold = true)
+        """)
+    List<Member> findHeadsIncludingDeletedHouseholds(@Param("householdIds") Collection<Long> householdIds);
+
     @Query("""
         select m from Member m join fetch m.household h
         where m.deletedAt is null

@@ -68,15 +68,30 @@ public final class HouseholdDtos {
     public record LastYearView(int year, List<RecordView> records) {
     }
 
-    public record DeletedMemberView(Long id, String name, String gender, String birthText, OffsetDateTime deletedAt, String deleteReason) {
+    /** withHousehold：跟著整戶一起刪的，復原整戶時會一起回來。 */
+    public record DeletedMemberView(Long id, String name, String gender, String birthText, OffsetDateTime deletedAt, String deleteReason,
+                                    boolean withHousehold) {
     }
 
+    /** headName：整戶已刪除時是刪除前的戶長；deletedAt 有值就是整戶已刪除。 */
     public record HouseholdDetail(Long id, Integer householdNumber, String city, String district, String address, String phone,
                                   String contactNote, String notes, String douHeadName, int year, List<MemberView> members,
-                                  List<RecordView> records, List<DeletedMemberView> deletedMembers) {
+                                  List<RecordView> records, List<DeletedMemberView> deletedMembers, String headName,
+                                  OffsetDateTime deletedAt, String deleteReason) {
     }
 
     public record DeleteMemberRequest(@NotBlank @Size(max = 100) String reason, Long newHeadId) {
+    }
+
+    public record DeleteHouseholdRequest(@NotBlank @Size(max = 100) String reason) {
+    }
+
+    /** 某個安燈年度的有效燈數與收款；payments 是收款筆數，amount 是合計。 */
+    public record YearActivity(int year, long lanterns, long payments, long amount) {
+    }
+
+    /** 刪除整戶前的提醒：會一起刪的在籍成員數、今年（系統年度與日曆年取早的）起每年的燈與收款。 */
+    public record HouseholdDeletePreview(int memberCount, List<YearActivity> years) {
     }
 
     public record MoveMemberRequest(@NotNull Long householdId) {

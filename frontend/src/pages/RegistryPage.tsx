@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getCoreRowModel, getExpandedRowModel, type ColumnDef, type ExpandedState } from '@tanstack/react-table'
-import { ChevronRightIcon, SearchIcon } from 'lucide-react'
-import { registry } from '@/api'
+import { ChevronRightIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
+import { toast } from 'sonner'
+import { households as householdsApi, registry } from '@/api'
 import type { HouseholdRow, MemberRow, PageView } from '@/api/types'
 import { DataTable, Pager, useDataTable } from '@/components/DataTable'
 import ImeInput from '@/components/ImeInput'
@@ -16,7 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfig } from '@/lib/config'
 import { genderLabel } from '@/lib/labels'
-import { rocYear } from '@/lib/roc'
+import { rocDateTime, rocYear } from '@/lib/roc'
 import { cn } from '@/lib/utils'
 
 /** 一列：人員檢視是一個人；戶檢視的戶列帶戶長的資料，展開的子列是同戶其他成員。 */
@@ -87,6 +88,38 @@ const expanderColumn: ColumnDef<Row> = {
   ) : null,
 }
 
+/** 已刪除的戶：成員不能點進去改，所以姓名是純文字；展開看一起刪除的其他人。 */
+const deletedColumns = (busyId: number | null, onRestore: (h: HouseholdRow) => void): ColumnDef<Row>[] => [
+  expanderColumn,
+  {
+    id: 'household', header: '戶號', meta: { className: 'w-24' },
+    cell: ({ row: { original: { household: h } } }) => h && (
+      <div>
+        <Link to={`/households/${h.id}`} className="font-bold text-primary tabular-nums hover:underline">{h.householdNumber}</Link>
+        <div className="text-xs whitespace-nowrap text-muted-foreground">{h.memberCount} 人 · {h.lanternCount} 盞</div>
+      </div>
+    ),
+  },
+  {
+    id: 'name', header: '姓名',
+    cell: ({ row: { original: { member: m } } }) => m
+      ? <span className="flex items-center gap-1.5 font-semibold">{m.name}{m.head && <Badge variant="secondary">戶長</Badge>}</span>
+      : <span className="text-muted-foreground">（無戶長）</span>,
+  },
+  {
+    id: 'address', header: '住址', meta: { className: 'min-w-56 whitespace-normal' },
+    cell: ({ row: { original: { member: m, household: h } } }) => (m ? `${m.cityDistrict ?? ''}${m.address ?? ''}` : `${h?.cityDistrict ?? ''}${h?.address ?? ''}`),
+  },
+  { id: 'deletedAt', header: '刪除時間', meta: { className: 'text-xs text-muted-foreground' }, cell: ({ row: { original: { household: h } } }) => h && rocDateTime(h.deletedAt) },
+  { id: 'reason', header: '原因', meta: { className: 'min-w-40 whitespace-normal' }, cell: ({ row: { original: { household: h } } }) => h && (h.deleteReason ?? '—') },
+  {
+    id: 'restore', header: () => <span className="sr-only">復原</span>, meta: { className: 'text-right' },
+    cell: ({ row: { original: { household: h } } }) => h && (
+      <Button type="button" size="sm" variant="outline" disabled={busyId !== null} onClick={() => onRestore(h)}><RotateCcwIcon />復原整戶</Button>
+    ),
+  },
+]
+
 const householdRow = (h: HouseholdRow): Row => {
   const head = h.members.find((m) => m.head) ?? null
   return {
@@ -95,9 +128,13 @@ const householdRow = (h: HouseholdRow): Row => {
   }
 }
 
+const membersView = [idColumn, ...memberColumns]
+const householdsView = [expanderColumn, ...memberColumns]
+
 export default function RegistryPage() {
   const [params, setParams] = useSearchParams()
-  const view = params.get('view') === 'households' ? 'households' : 'members'
+  const viewParam = params.get('view')
+  const view = viewParam === 'households' || viewParam === 'deleted' ? viewParam : 'members'
   const lit = params.get('lit') === 'true'
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0)
   const q = params.get('q') ?? ''
@@ -107,6 +144,8 @@ export default function RegistryPage() {
   const [expanded, setExpanded] = useState<ExpandedState>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [restoringId, setRestoringId] = useState<number | null>(null)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let stale = false
@@ -115,7 +154,7 @@ export default function RegistryPage() {
     setExpanded({})
     const load = view === 'members'
       ? registry.members(page, lit, q).then((p) => { if (!stale) setResult({ view, page: p }) })
-      : registry.households(page, lit, q).then((p) => {
+      : (view === 'deleted' ? registry.deletedHouseholds(page, q) : registry.households(page, lit, q)).then((p) => {
         if (stale) return
         setResult({ view, page: p })
         // 搜尋時把每戶都展開，符合的可能是戶長以外的成員
@@ -123,7 +162,23 @@ export default function RegistryPage() {
       })
     load.catch((e) => { if (!stale) setError(e.message) }).finally(() => { if (!stale) setLoading(false) })
     return () => { stale = true }
-  }, [view, lit, page, q])
+  }, [view, lit, page, q, reload])
+
+  async function restore(h: HouseholdRow) {
+    setRestoringId(h.id)
+    setError('')
+    try {
+      await householdsApi.restore(h.id)
+      toast.success(`已復原第 ${h.householdNumber} 戶${h.headName ? ` ${h.headName}` : ''}`)
+      // 這頁最後一戶復原了就退回前一頁
+      if (current?.items.length === 1 && page > 0) set({ page: String(page - 1) }, true)
+      else setReload((n) => n + 1)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '復原失敗')
+    } finally {
+      setRestoringId(null)
+    }
+  }
 
   const set = (patch: Record<string, string>, replace = false) => {
     const next = { view, lit: String(lit), page: String(page), q, ...patch }
@@ -145,7 +200,11 @@ export default function RegistryPage() {
       ? (current as PageView<MemberRow>).items.map((m) => ({ key: `m${m.id}`, member: m }))
       : (current as PageView<HouseholdRow>).items.map(householdRow)
   }, [current, view])
-  const columns = useMemo(() => [view === 'members' ? idColumn : expanderColumn, ...memberColumns], [view])
+  // 欄位要保持同一個參考，不然每次 render 儲存格都重新掛載、焦點會掉
+  const restoreRef = useRef(restore)
+  restoreRef.current = restore
+  const deletedView = useMemo(() => deletedColumns(restoringId, (h) => restoreRef.current(h)), [restoringId])
+  const columns = view === 'deleted' ? deletedView : view === 'members' ? membersView : householdsView
 
   const table = useDataTable({
     data, columns, state: { expanded }, onExpandedChange: setExpanded,
@@ -167,11 +226,16 @@ export default function RegistryPage() {
             <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => { if (v) set({ view: v, page: '0' }) }} aria-label="檢視">
               <ToggleGroupItem value="members" className="px-3">人員（照編號）</ToggleGroupItem>
               <ToggleGroupItem value="households" className="px-3">戶（點箭頭展開）</ToggleGroupItem>
+              <ToggleGroupItem value="deleted" className="px-3">已刪除的戶</ToggleGroupItem>
             </ToggleGroup>
-            <div className="flex items-center gap-2">
-              <Checkbox id="lit" checked={lit} onCheckedChange={(c) => set({ lit: String(c === true), page: '0' })} />
-              <Label htmlFor="lit" className="font-normal">只看今年（民國 {rocYear(currentYear)} 年）有安燈的</Label>
-            </div>
+            {view === 'deleted' ? (
+              <p className="text-sm text-muted-foreground">最近刪除的在前。復原後成員、戶長、今年的燈與帖子都跟刪除前一樣。</p>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Checkbox id="lit" checked={lit} onCheckedChange={(c) => set({ lit: String(c === true), page: '0' })} />
+                <Label htmlFor="lit" className="font-normal">只看今年（民國 {rocYear(currentYear)} 年）有安燈的</Label>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -179,7 +243,7 @@ export default function RegistryPage() {
       {pager}
       <Card className="py-0">
         <DataTable table={table} minWidth={960} loading={loading && !current}
-          empty={q ? `找不到符合「${q.trim()}」的${view === 'members' ? '人' : '戶'}` : '沒有資料'} />
+          empty={q ? `找不到符合「${q.trim()}」的${view === 'members' ? '人' : '戶'}` : view === 'deleted' ? '沒有已刪除的戶' : '沒有資料'} />
       </Card>
       {pager}
     </Page>

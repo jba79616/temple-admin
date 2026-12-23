@@ -223,10 +223,12 @@ public class MailingImportService {
             return null;
         }
         int number = parsed.getAsInt();
-        return households.findByHouseholdNumber(number).orElseGet(() -> {
-            batch.skip(row.issue(IssueKind.HOUSEHOLD, "找不到戶 " + number));
+        Household found = households.findByHouseholdNumber(number).orElse(null);
+        if (found == null || found.isDeleted()) {
+            batch.skip(row.issue(IssueKind.HOUSEHOLD, found == null ? "找不到戶 " + number : "戶 " + number + " 已刪除，略過"));
             return null;
-        });
+        }
+        return found;
     }
 
     /** Excel 把戶號欄當數值存檔時會寫成「12.0」，小數部分全是 0 才當整數接受。 */

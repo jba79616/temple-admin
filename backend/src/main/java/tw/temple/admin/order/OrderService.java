@@ -58,6 +58,9 @@ public class OrderService {
         LocalDate today = clock.today();
         ensureOpenForPosting(today);
         Household household = households.findById(req.householdId()).orElseThrow(() -> ApiException.notFound("找不到戶"));
+        if (household.isDeleted()) {
+            throw ApiException.badRequest("第 " + household.getHouseholdNumber() + " 戶已刪除，不能開單；要先復原整戶");
+        }
         LightOrder order = orders.save(new LightOrder(OrderKind.COUNTER, resolveYear(req.year()), household,
             resolvePastDate(req.registeredOn(), today, "登記日"), today, null, req.note(), actor));
         int due = applyItems(order, req.items(), actor, false);
@@ -86,6 +89,9 @@ public class OrderService {
         ensureOpenForPosting(today);
         Long householdId = req.householdId() != null ? req.householdId() : original.getHousehold().getId();
         Household household = households.findById(householdId).orElseThrow(() -> ApiException.notFound("找不到戶"));
+        if (household.isDeleted()) {
+            throw ApiException.badRequest("第 " + household.getHouseholdNumber() + " 戶已刪除，不能開更正單；要先復原整戶");
+        }
         LightOrder order = orders.save(new LightOrder(OrderKind.CORRECTION, original.getYear(), household,
             resolvePastDate(req.registeredOn(), today, "登記日"), today, original, req.reason(), actor));
         int due = applyItems(order, req.items(), actor, true);
@@ -298,7 +304,7 @@ public class OrderService {
                 p.getReceivedBy() == null ? null : p.getReceivedBy().getDisplayName(), p.getNote(), p.getCreatedAt()))
             .toList();
         List<Long> correctedBy = orders.findByCorrectsOrderIdOrderByIdAsc(order.getId()).stream().map(LightOrder::getId).toList();
-        String headName = members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(order.getHousehold().getId())
+        String headName = members.findHeadsIncludingDeletedHouseholds(List.of(order.getHousehold().getId())).stream().findFirst()
             .map(Member::getName).orElse(null);
         return new OrderView(order.getId(), order.getKind(), order.getStatus(), order.getYear(), order.getHousehold().getId(),
             order.getHousehold().getHouseholdNumber(), headName, order.getRegisteredOn(), order.getPostedOn(), order.getTotalDue(),

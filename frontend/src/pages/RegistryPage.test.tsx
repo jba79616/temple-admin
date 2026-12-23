@@ -5,8 +5,8 @@ import type { HouseholdRow, MemberRow, PageView } from '../api/types'
 import { buttonByText, click, flush, key, mount, type, type Mounted } from '../testing/dom'
 import RegistryPage from './RegistryPage'
 
-const { members, households } = vi.hoisted(() => ({ members: vi.fn(), households: vi.fn() }))
-vi.mock('../api', () => ({ registry: { members, households } }))
+const { members, households, deletedHouseholds, restore } = vi.hoisted(() => ({ members: vi.fn(), households: vi.fn(), deletedHouseholds: vi.fn(), restore: vi.fn() }))
+vi.mock('../api', () => ({ registry: { members, households, deletedHouseholds }, households: { restore } }))
 vi.mock('../lib/config', () => ({ useConfig: () => ({ currentYear: 2027 }) }))
 
 const row = (id: number, name: string, head = false): MemberRow => ({
@@ -17,6 +17,7 @@ const page = <T,>(items: T[], total = items.length): PageView<T> => ({ items, pa
 const household: HouseholdRow = {
   id: 1, householdNumber: 5, headId: 11, headName: '李戶長', headBirthText: '吉', headZodiac: null, headTaisui: null, cityDistrict: '新北市新莊區',
   address: '中和街59巷10弄7號', phone: null, memberCount: 2, lanternCount: 0, members: [row(11, '李戶長', true), row(12, '李中和')],
+  deletedAt: null, deleteReason: null,
 }
 
 let m: Mounted
@@ -99,5 +100,24 @@ describe('registry paging', () => {
     await flush(300)
     expect(members).toHaveBeenLastCalledWith(0, false, '中和街')
     expect(router.state.location.search).toContain('page=0')
+  })
+})
+
+describe('deleted households', () => {
+  it('lists them with time and reason, and restores one with a single click', async () => {
+    deletedHouseholds.mockResolvedValue(page([{ ...household, deletedAt: '2026-12-23T10:00:00+08:00', deleteReason: '重複建檔' }]))
+    restore.mockResolvedValue({})
+    await render()
+    await click(buttonByText(m.container, '已刪除的戶')!)
+    await flush()
+    expect(deletedHouseholds).toHaveBeenLastCalledWith(0, '')
+    expect(m.container.textContent).toContain('重複建檔')
+    expect(m.container.querySelector('#lit')).toBeNull()
+
+    deletedHouseholds.mockResolvedValue(page([]))
+    await click(buttonByText(m.container, '復原整戶')!)
+    await flush()
+    expect(restore).toHaveBeenCalledWith(1)
+    expect(m.container.textContent).toContain('沒有已刪除的戶')
   })
 })

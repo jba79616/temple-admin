@@ -104,6 +104,17 @@ export interface HouseholdDetail {
   members: MemberView[]
   records: RecordView[]
   deletedMembers: DeletedMemberView[]
+  /** 戶長；整戶已刪除時是刪除前的戶長 */
+  headName: string | null
+  /** 有值就是整戶已刪除 */
+  deletedAt: string | null
+  deleteReason: string | null
+}
+
+/** 刪除整戶前的提醒：今年（系統年度與日曆年取早的）起每年的有效燈數與收款，沒有的年度不列 */
+export interface HouseholdDeletePreview {
+  memberCount: number
+  years: { year: number; lanterns: number; payments: number; amount: number }[]
 }
 
 export interface DeletedMemberView {
@@ -113,6 +124,8 @@ export interface DeletedMemberView {
   birthText: string
   deletedAt: string
   deleteReason: string | null
+  /** 跟著整戶一起刪的 */
+  withHousehold: boolean
 }
 
 export type LightCategory = 'GENERAL' | 'BAGUA'
@@ -534,6 +547,9 @@ export interface HouseholdRow {
   memberCount: number
   lanternCount: number
   members: MemberRow[]
+  /** 只有「已刪除的戶」清單有值 */
+  deletedAt: string | null
+  deleteReason: string | null
 }
 
 export type FormScope = 'ALL' | 'LIT' | 'BAGUA'

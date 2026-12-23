@@ -219,6 +219,26 @@ class LegacyImportServiceTest {
             .filteredOn(Member::isHead).extracting(Member::getName).containsExactly("張登賀");
     }
 
+    /** 整戶刪除後重匯，不會把成員加回已刪除的戶。 */
+    @Test
+    @Order(4)
+    void reimportSkipsHouseholdsDeletedHere() {
+        Household h1 = households.findByHouseholdNumber(9001).orElseThrow();
+        householdService.deleteHousehold(h1.getId(), "測試", admin());
+
+        Report report = service.run(DUMP, admin(), true);
+
+        assertThat(report.counts().households()).isEqualTo(1);
+        assertThat(report.counts().membersCreated()).isZero();
+        assertThat(report.issues()).anySatisfy(i -> {
+            assertThat(i.householdNumber()).isEqualTo(9001);
+            assertThat(i.detail()).contains("已刪除，略過");
+        });
+        assertThat(members.countByHouseholdIdAndDeletedAtIsNull(h1.getId())).isZero();
+        householdService.restoreHousehold(h1.getId(), admin());
+        assertThat(members.countByHouseholdIdAndDeletedAtIsNull(h1.getId())).isEqualTo(2);
+    }
+
     @Test
     void splitsAddressesWithOldCountyNames() {
         assertThat(TaiwanAddress.split("桃園縣龜山鄉楓樹村楓樹一街70巷28號"))

@@ -1,10 +1,12 @@
 package tw.temple.admin.household;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,21 +34,41 @@ public interface HouseholdRepository extends JpaRepository<Household, Long> {
         + " or m.phone" + LIKE
         + " or (:addr = true and" + MEMBER_ADDRESS + LIKE + ")";
 
-    String HOUSEHOLD_FILTER = " (:q = ''"
+    /** q 是空字串就不篩；search、戶籍清單、已刪除的戶共用，成員限定是哪些由 members 決定。 */
+    String QUERY_FILTER_HEAD = " (:q = ''"
         + " or cast(h.householdNumber as string) = :q"
         + " or h.phone" + LIKE
         + " or (:addr = true and" + HOUSEHOLD_ADDRESS + LIKE + ")"
-        + " or exists (select m.id from Member m where m.household = h and m.deletedAt is null and (" + MEMBER_MATCH + ")))";
+        + " or exists (select m.id from Member m where m.household = h and ";
+
+    /** 沒刪除的戶，比在籍成員。 */
+    String HOUSEHOLD_FILTER = " h.deletedAt is null and" + QUERY_FILTER_HEAD + "m.deletedAt is null and (" + MEMBER_MATCH + ")))";
+
+    /** 已刪除的戶，比跟著整戶刪除的成員。 */
+    String DELETED_FILTER = " h.deletedAt is not null and" + QUERY_FILTER_HEAD + "m.deletedWithHousehold = true and (" + MEMBER_MATCH + ")))";
 
     @Query("select h from Household h where" + HOUSEHOLD_FILTER + NUMBER_FIRST)
     List<Household> search(@Param("q") String q, @Param("pattern") String pattern, @Param("addr") boolean addr, Pageable pageable);
 
     List<Household> findByLegacyIdIsNotNull();
 
+    List<Household> findByDeletedAtIsNotNull();
+
     Optional<Household> findByHouseholdNumber(Integer householdNumber);
 
-    @Query(value = "select h from Household h order by h.householdNumber", countQuery = "select count(h) from Household h")
+    /** 刪除、復原、加成員、移入成員先鎖住這一戶，同時操作時不會有在籍成員掛在已刪除的戶。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select h from Household h where h.id = :id")
+    Optional<Household> findByIdForUpdate(@Param("id") Long id);
+
+    @Query(value = "select h from Household h where h.deletedAt is null order by h.householdNumber",
+           countQuery = "select count(h) from Household h where h.deletedAt is null")
     Page<Household> pageAll(Pageable pageable);
+
+    /** 戶籍清單的「已刪除的戶」，最近刪的在前。 */
+    @Query(value = "select h from Household h where" + DELETED_FILTER + " order by h.deletedAt desc, h.householdNumber",
+           countQuery = "select count(h) from Household h where" + DELETED_FILTER)
+    Page<Household> pageDeleted(@Param("q") String q, @Param("pattern") String pattern, @Param("addr") boolean addr, Pageable pageable);
 
     String REGISTRY_HOUSEHOLD_FILTER = " where (:lit = false or exists (select r.id from AnnualLightRecord r"
         + " where r.household = h and r.year = :year and r.active = true and r.member.deletedAt is null))"

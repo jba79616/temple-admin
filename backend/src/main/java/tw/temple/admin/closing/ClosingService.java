@@ -127,8 +127,7 @@ public class ClosingService implements DayClosingStatus {
         if (householdIds.isEmpty()) {
             return Map.of();
         }
-        return members.findByHouseholdIdInAndDeletedAtIsNullOrderBySortOrderAscIdAsc(householdIds).stream()
-            .filter(Member::isHead)
+        return members.findHeadsIncludingDeletedHouseholds(householdIds).stream()
             .collect(Collectors.toMap(m -> m.getHousehold().getId(), Member::getName, (first, second) -> first));
     }
 

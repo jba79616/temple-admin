@@ -1,7 +1,7 @@
 import { api, errorOf } from './client'
 import { putFile } from './upload'
 import type { ChantJob, ChantPeaks, ChantSettings, ChantSlot, ChantUploadResult, ChantYear, EditList } from './types'
-import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintBatch, PrintKind, PrintedCard, RebuildReport, RegisteredForm, ReprintFilter, ReprintSummary, ReprintUnit, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDeletePreview, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintBatch, PrintKind, PrintedCard, RebuildReport, RegisteredForm, ReprintFilter, ReprintSummary, ReprintUnit, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -16,6 +16,9 @@ export const households = {
   lastYear: (id: number) => api<LastYearView>(`/api/households/${id}/last-year`),
   create: (input: HouseholdInput) => api<HouseholdDetail>('/api/households', { method: 'POST', json: input }),
   update: (id: number, input: HouseholdInput) => api<HouseholdDetail>(`/api/households/${id}`, { method: 'PUT', json: input }),
+  deletePreview: (id: number) => api<HouseholdDeletePreview>(`/api/households/${id}/delete-preview`),
+  remove: (id: number, reason: string) => api<void>(`/api/households/${id}`, { method: 'DELETE', json: { reason } }),
+  restore: (id: number) => api<HouseholdDetail>(`/api/households/${id}/restore`, { method: 'POST' }),
   addMember: (id: number, input: MemberInput) => api<MemberView>(`/api/households/${id}/members`, { method: 'POST', json: input }),
 }
 
@@ -50,6 +53,8 @@ const registryQuery = (page: number, lit: boolean, q: string, size: number) =>
 export const registry = {
   members: (page: number, lit: boolean, q = '', size = 10) => api<PageView<MemberRow>>(`/api/registry/members?${registryQuery(page, lit, q, size)}`),
   households: (page: number, lit: boolean, q = '', size = 10) => api<PageView<HouseholdRow>>(`/api/registry/households?${registryQuery(page, lit, q, size)}`),
+  /** 已刪除的戶，最近刪的在前 */
+  deletedHouseholds: (page: number, q = '', size = 10) => api<PageView<HouseholdRow>>(`/api/registry/deleted-households?${registryQuery(page, false, q, size)}`),
 }
 
 export const closings = {

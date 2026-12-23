@@ -63,6 +63,9 @@ public class FormPrintService {
         List<RegisteredForm> out = new ArrayList<>();
         for (HouseholdSnapshot hs : req.households()) {
             Household h = households.findById(hs.householdId()).orElseThrow(() -> ApiException.notFound("找不到戶 " + hs.householdId()));
+            if (h.isDeleted()) {
+                throw ApiException.badRequest("第 " + h.getHouseholdNumber() + " 戶剛被刪除，請重新整理列印頁");
+            }
             validate(h, hs.pages(), typeIds);
             String json = mapper.writeValueAsString(hs.pages());
             String kind = req.kindOrGeneral().name();

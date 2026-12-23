@@ -212,6 +212,41 @@ class ScanImportFlowTest {
         return getJson("/api/closings/summary").get("systemCash").asLong();
     }
 
+    /** 整戶刪除後：還沒確認的草稿不能存檔、新掃到的單子不比對到這一戶、不能指定；復原後照常。 */
+    @Test
+    void deletedHouseholdIsNotMatched() throws Exception {
+        int year = 2032;
+        Random rnd = new Random(7);
+        Form f = form("掃刪", 2, year);
+        List<Mark> marks = List.of(Mark.CHECK, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY, Mark.EMPTY,
+            Mark.EMPTY, Mark.EMPTY, Mark.EMPTY);
+        byte[] pdf = pdf(List.of(scan(f, year, 1, marks, true, false, rnd)));
+        long before = upload(pdf, "刪除前.pdf", "application/pdf", LocalDate.now()).get("id").asLong();
+        long draftId = getJson("/api/scan/batches/" + before).get("drafts").get(0).get("id").asLong();
+        var admin = users.findByUsername("admin").orElseThrow();
+        households.deleteHousehold(f.household().getId(), "測試刪整戶", admin);
+
+        assertThat(getJson("/api/scan/drafts/" + draftId).get("summary").get("warnings").toString()).contains("這一戶已刪除");
+        String confirm = mapper.writeValueAsString(Map.of("items", List.of(item(f.people().get(0).getId(), lamps.get(0)))));
+        mvc.perform(post("/api/scan/drafts/" + draftId + "/confirm").session(session).contentType(MediaType.APPLICATION_JSON).content(confirm))
+            .andExpect(status().isBadRequest());
+
+        long after = upload(pdf, "刪除後.pdf", "application/pdf", LocalDate.now()).get("id").asLong();
+        JsonNode detail = getJson("/api/scan/batches/" + after);
+        assertThat(detail.get("drafts")).isEmpty();
+        assertThat(detail.get("pages").get(0).get("problem").asString()).contains("戶已刪除");
+        long pageId = detail.get("pages").get(0).get("id").asLong();
+        String assign = "{\"householdId\":" + f.household().getId() + ",\"pageNo\":1}";
+        mvc.perform(post("/api/scan/pages/" + pageId + "/assign").session(session).contentType(MediaType.APPLICATION_JSON).content(assign))
+            .andExpect(status().isBadRequest());
+
+        households.restoreHousehold(f.household().getId(), admin);
+        mvc.perform(post("/api/scan/pages/" + pageId + "/assign").session(session).contentType(MediaType.APPLICATION_JSON).content(assign))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/scan/drafts/" + draftId + "/confirm").session(session).contentType(MediaType.APPLICATION_JSON).content(confirm))
+            .andExpect(status().isOk());
+    }
+
     @Test
     void wholeBatchFlowFromScansToOrdersAndClosing() throws Exception {
         int year = 2031;

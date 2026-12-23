@@ -1,5 +1,6 @@
 package tw.temple.admin.household;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +14,7 @@ import tw.temple.admin.common.ApiException;
 import tw.temple.admin.common.SearchText;
 import tw.temple.admin.config.TempleClock;
 import tw.temple.admin.household.HouseholdDtos.DeletedMemberView;
+import tw.temple.admin.household.HouseholdDtos.HouseholdDeletePreview;
 import tw.temple.admin.household.HouseholdDtos.HouseholdDetail;
 import tw.temple.admin.household.HouseholdDtos.HouseholdInput;
 import tw.temple.admin.household.HouseholdDtos.HouseholdSummary;
@@ -97,6 +99,7 @@ public class HouseholdService {
     public HouseholdSummary byNumber(Integer householdNumber) {
         Household h = households.findByHouseholdNumber(householdNumber)
             .orElseThrow(() -> ApiException.notFound("找不到第 " + householdNumber + " 戶"));
+        requireNotDeleted(h);
         return summarize(h, config.currentYear());
     }
 
@@ -122,10 +125,13 @@ public class HouseholdService {
             .toList();
         List<RecordView> recordViews = records.activeRecords(id, year);
         List<DeletedMemberView> deleted = members.findByHouseholdIdAndDeletedAtIsNotNullOrderByDeletedAtDescIdAsc(id).stream()
-            .map(m -> new DeletedMemberView(m.getId(), m.getName(), m.getGender(), m.birthText(), m.getDeletedAt(), m.getDeleteReason()))
+            .map(m -> new DeletedMemberView(m.getId(), m.getName(), m.getGender(), m.birthText(), m.getDeletedAt(), m.getDeleteReason(),
+                m.isDeletedWithHousehold()))
             .toList();
+        String headName = members.findHeadsIncludingDeletedHouseholds(List.of(id)).stream().findFirst().map(Member::getName).orElse(null);
         return new HouseholdDetail(h.getId(), h.getHouseholdNumber(), h.getCity(), h.getDistrict(), h.getAddress(), h.getPhone(),
-            h.getContactNote(), h.getNotes(), h.getDouHeadName(), year, views, recordViews, deleted);
+            h.getContactNote(), h.getNotes(), h.getDouHeadName(), year, views, recordViews, deleted, headName,
+            h.getDeletedAt(), h.getDeleteReason());
     }
 
     /**
@@ -143,6 +149,23 @@ public class HouseholdService {
     @Transactional(readOnly = true)
     public Household get(Long id) {
         return households.findById(id).orElseThrow(() -> ApiException.notFound("找不到戶"));
+    }
+
+    /** 鎖住這一戶再改；已刪除的戶不能改、不能加人。 */
+    private Household lockActive(Long id) {
+        Household h = lock(id);
+        requireNotDeleted(h);
+        return h;
+    }
+
+    private Household lock(Long id) {
+        return households.findByIdForUpdate(id).orElseThrow(() -> ApiException.notFound("找不到戶"));
+    }
+
+    private static void requireNotDeleted(Household h) {
+        if (h.isDeleted()) {
+            throw ApiException.badRequest("第 " + h.getHouseholdNumber() + " 戶已刪除，要先復原整戶");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -175,7 +198,7 @@ public class HouseholdService {
     }
 
     public Household update(Long id, HouseholdInput input, User actor) {
-        Household h = get(id);
+        Household h = lockActive(id);
         var before = h.snapshot();
         h.update(input.toFields());
         Household saved = households.save(h);
@@ -184,7 +207,7 @@ public class HouseholdService {
     }
 
     public Member addMember(Long householdId, MemberInput input, User actor) {
-        Household h = get(householdId);
+        Household h = lockActive(householdId);
         MemberFields fields = validated(input.toFields());
         boolean firstMember = members.countByHouseholdIdAndDeletedAtIsNull(householdId) == 0;
         if (fields.sortOrder() == null) {
@@ -235,13 +258,60 @@ public class HouseholdService {
         audit.record("members", saved.getId(), "DELETE", before, saved.snapshot(), actor);
     }
 
+    @Transactional(readOnly = true)
+    public HouseholdDeletePreview deletePreview(Long id) {
+        requireNotDeleted(get(id));
+        // 年底系統年度已經換成明年時，日曆上今年的燈還在點，也要提醒
+        int fromYear = Math.min(config.currentYear(), clock.today().getYear());
+        return new HouseholdDeletePreview(members.countByHouseholdIdAndDeletedAtIsNull(id), records.activitySince(id, fromYear));
+    }
+
+    /**
+     * 刪除整戶：戶與在籍成員一起軟刪除，之前就個別刪除的成員不動。燈、單據、收款、日結都留著；
+     * 各種清單與列印只看在籍成員、沒刪除的戶，所以不會再出現。帖子的寄／停寄設定不改，名單直接不列已刪除的戶，復原後自然是原本的狀態。
+     */
+    public void deleteHousehold(Long id, String reason, User actor) {
+        Household h = lockActive(id);
+        OffsetDateTime now = clock.now();
+        String why = reason.trim();
+        for (Member m : members.findByHouseholdIdAndDeletedAtIsNullOrderBySortOrderAscIdAsc(id)) {
+            var before = m.snapshot();
+            m.softDeleteWithHousehold(why, now);
+            Member saved = members.save(m);
+            audit.record("members", saved.getId(), "DELETE", before, saved.snapshot(), actor);
+        }
+        var before = h.snapshot();
+        h.softDelete(why, now);
+        Household saved = households.save(h);
+        audit.record("households", saved.getId(), "DELETE", before, saved.snapshot(), actor);
+    }
+
+    /** 復原整戶：只復原跟著整戶刪除的成員，戶長與順序跟刪除前一樣。 */
+    public void restoreHousehold(Long id, User actor) {
+        Household h = lock(id);
+        if (!h.isDeleted()) {
+            throw ApiException.badRequest("這一戶沒有被刪除");
+        }
+        var before = h.snapshot();
+        h.restore();
+        Household saved = households.save(h);
+        audit.record("households", saved.getId(), "UPDATE", before, saved.snapshot(), actor);
+        for (Member m : members.findByHouseholdIdInAndDeletedWithHouseholdTrueOrderBySortOrderAscIdAsc(List.of(id))) {
+            var memberBefore = m.snapshot();
+            m.restore();
+            Member restored = members.save(m);
+            audit.record("members", restored.getId(), "UPDATE", memberBefore, restored.snapshot(), actor);
+        }
+    }
+
     public Member restoreMember(Long memberId, User actor) {
         Member m = getMember(memberId);
         if (!m.isDeleted()) {
             throw ApiException.badRequest("這位成員沒有被刪除");
         }
-        var before = m.snapshot();
         Long householdId = m.getHousehold().getId();
+        lockActive(householdId);
+        var before = m.snapshot();
         m.restore();
         m.setSortOrder(members.maxSortOrder(householdId) + 1);
         if (members.findFirstByHouseholdIdAndHeadTrueAndDeletedAtIsNull(householdId).isEmpty()) {
@@ -281,7 +351,7 @@ public class HouseholdService {
         if (m.isDeleted()) {
             throw ApiException.badRequest("成員已刪除");
         }
-        Household target = get(targetHouseholdId);
+        Household target = lockActive(targetHouseholdId);
         if (target.getId().equals(m.getHousehold().getId())) {
             throw ApiException.badRequest("成員已在這一戶");
         }

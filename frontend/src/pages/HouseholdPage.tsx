@@ -18,7 +18,9 @@ import { registrationItems } from '@/lib/registration'
 import { money, rocYear } from '@/lib/roc'
 import { useUnsavedGuard } from '@/lib/useUnsavedGuard'
 import ChargePanel, { ConfirmSaveDialog } from './household/ChargePanel'
+import DeletedHousehold from './household/DeletedHousehold'
 import DeletedMembers from './household/DeletedMembers'
+import DeleteHouseholdDialog from './household/DeleteHouseholdDialog'
 import HouseholdHeader from './household/HouseholdHeader'
 import HouseholdOrders from './household/HouseholdOrders'
 import NewMemberRow from './household/NewMemberRow'
@@ -27,6 +29,7 @@ import { ShortcutHelpDialog, useHouseholdShortcuts } from './household/Shortcuts
 import { useBackfill } from './household/useBackfill'
 import { useCtrlEnter } from './household/useCtrlEnter'
 import { useHouseholdMailing } from './household/useHouseholdMailing'
+import { useHouseholdRemoval } from './household/useHouseholdRemoval'
 import { useLanternEdits } from './household/useLanternEdits'
 
 /** 燈格顏色圖例：小色塊，跟燈格同一組顏色。 */
@@ -77,7 +80,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
       mailingApi.byHousehold(householdId).catch(() => []), households.lastYear(householdId).catch(() => null),
     ])
     setDetail(d)
-    setLastYear(last)
+    setLastYear(d.deletedAt ? null : last)
     setTypes(t)
     setHistory(h)
     setTodayClosed(today?.closed ?? false)
@@ -96,6 +99,24 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   useEffect(() => {
     load().catch((e) => setError(e.message))
   }, [load])
+
+  const removal = useHouseholdRemoval(detail, load)
+  const [restoring, setRestoring] = useState(false)
+
+  async function restoreHousehold() {
+    if (restoring) return
+    setRestoring(true)
+    setError('')
+    try {
+      await households.restore(householdId)
+      await load()
+      toast.success('已復原整戶')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '復原失敗')
+    } finally {
+      setRestoring(false)
+    }
+  }
 
   const changes = edits.changes
 
@@ -203,6 +224,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
   })
 
   if (!detail) return <PageLoading error={error} />
+  if (detail.deletedAt) return <DeletedHousehold detail={detail} orders={history} error={error} restoring={restoring} onRestore={restoreHousehold} />
   const head = detail.members.find((m) => m.head)
   const lastRoc = rocYear(detail.year - 1)
   const renewLabel = edits.renewOn ? '取消照去年' : edits.lastYearHas === false ? '去年沒有安燈紀錄' : edits.lastYearHas && edits.renewCount === 0 ? '去年的都已安' : `照去年（${edits.renewCount}）`
@@ -215,7 +237,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
       <Page className="gap-3 pb-28 sm:pt-4 xl:pb-6">
         <Crumbs items={[{ label: `戶 ${detail.householdNumber} ${head?.name ?? ''}` }]} />
 
-        <HouseholdHeader detail={detail} head={head} mailing={mailing} />
+        <HouseholdHeader detail={detail} head={head} mailing={mailing} onDelete={() => removal.setOpen(true)} />
 
         {saved && <SavedBanner order={saved} />}
         <ErrorAlert>{error}</ErrorAlert>
@@ -278,6 +300,7 @@ function HouseholdScreen({ householdId }: { householdId: number }) {
         <Button type="button" className="ml-auto h-11" disabled={cannotSave || saving} onClick={startConfirm}>存檔並收款</Button>
       </div>
 
+      <DeleteHouseholdDialog removal={removal} detail={detail} />
       <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} lamps={generalColumns.map((t) => t.name)} />
       <ConfirmSaveDialog open={confirming} onOpenChange={setConfirming} changes={changes} backfill={backfill} receiver={me?.displayName} saving={saving} onSave={save} />
     </>

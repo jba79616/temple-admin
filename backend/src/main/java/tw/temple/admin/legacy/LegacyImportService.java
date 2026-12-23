@@ -222,7 +222,7 @@ public class LegacyImportService {
         List<Person> persons = people.rows().stream().map(row -> toPerson(row, issues)).filter(Objects::nonNull).toList();
         tally.people = persons.size();
         tally.deleted = (int) persons.stream().filter(Person::deleted).count();
-        List<HouseholdPlan> plans = plan(persons, issues, tally);
+        List<HouseholdPlan> plans = withoutDeletedHouseholds(plan(persons, issues, tally), issues);
         tally.households = plans.size();
 
         Map<Integer, Household> householdsByNumber = writeHouseholds(plans, issues, tally);
@@ -237,6 +237,18 @@ public class LegacyImportService {
         }
         issues.sort(Comparator.comparing(Issue::householdNumber, Comparator.nullsLast(Comparator.naturalOrder())));
         return new Report(commit, tally.toCounts(), yearCounts(persons, years), List.copyOf(issues));
+    }
+
+    /** 新系統已刪除整戶的不匯入，不然新成員會掛到已刪除的戶、又跑回各種名冊。 */
+    private List<HouseholdPlan> withoutDeletedHouseholds(List<HouseholdPlan> plans, List<Issue> issues) {
+        Set<Integer> deleted = households.findByDeletedAtIsNotNull().stream().map(Household::getHouseholdNumber).collect(Collectors.toSet());
+        return plans.stream().filter(p -> {
+            if (deleted.contains(p.number())) {
+                issues.add(new Issue(IssueKind.HEAD, p.number(), null, "此戶在新系統已刪除，略過；要匯入請先復原整戶"));
+                return false;
+            }
+            return true;
+        }).toList();
     }
 
     private List<Integer> years(List<String> columns) {

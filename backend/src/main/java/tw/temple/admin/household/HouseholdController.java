@@ -2,6 +2,7 @@ package tw.temple.admin.household;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tw.temple.admin.household.HouseholdDtos.DeleteHouseholdRequest;
+import tw.temple.admin.household.HouseholdDtos.HouseholdDeletePreview;
 import tw.temple.admin.household.HouseholdDtos.HouseholdDetail;
 import tw.temple.admin.household.HouseholdDtos.HouseholdInput;
 import tw.temple.admin.household.HouseholdDtos.HouseholdSummary;
@@ -60,6 +63,24 @@ public class HouseholdController {
     @PutMapping("/{id}")
     public HouseholdDetail update(@PathVariable Long id, @Valid @RequestBody HouseholdInput input) {
         service.update(id, input, currentUser.get());
+        return service.detail(id, null);
+    }
+
+    /** 刪除整戶對話框的提醒。只讀。 */
+    @GetMapping("/{id}/delete-preview")
+    public HouseholdDeletePreview deletePreview(@PathVariable Long id) {
+        return service.deletePreview(id);
+    }
+
+    /** 刪除整戶：戶和在籍成員一起軟刪除；燈、單據、收款都不動。 */
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id, @Valid @RequestBody DeleteHouseholdRequest req) {
+        service.deleteHousehold(id, req.reason(), currentUser.get());
+    }
+
+    @PostMapping("/{id}/restore")
+    public HouseholdDetail restore(@PathVariable Long id) {
+        service.restoreHousehold(id, currentUser.get());
         return service.detail(id, null);
     }
 

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tw.temple.admin.common.ApiException;
 import tw.temple.admin.config.TempleClock;
+import tw.temple.admin.household.Household;
 import tw.temple.admin.household.HouseholdDtos.MemberInput;
 import tw.temple.admin.household.HouseholdService;
 import tw.temple.admin.household.Member;
@@ -47,6 +48,10 @@ public class ScanConfirmService {
         ScanDraft d = drafts.findById(draftId).orElseThrow(() -> ApiException.notFound("找不到這一戶的掃描草稿"));
         if (d.getStatus() == ScanDraft.Status.CONFIRMED) {
             throw ApiException.conflict("這一戶已經確認存檔過了" + (d.getOrderId() == null ? "" : "（單號 #" + d.getOrderId() + "）"));
+        }
+        Household h = households.get(d.getHouseholdId());
+        if (h.isDeleted()) {
+            throw ApiException.badRequest("第 " + h.getHouseholdNumber() + " 戶已刪除，不能確認存檔；請按略過，或先復原整戶");
         }
         ScanBatch batch = batches.findById(d.getBatchId()).orElseThrow();
         LocalDate registeredOn = req.registeredOn() == null ? batch.getFormDate() : req.registeredOn();

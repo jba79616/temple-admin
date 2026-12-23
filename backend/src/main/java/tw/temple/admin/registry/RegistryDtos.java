@@ -1,5 +1,6 @@
 package tw.temple.admin.registry;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public final class RegistryDtos {
@@ -17,6 +18,7 @@ public final class RegistryDtos {
 
     public record HouseholdRow(Long id, Integer householdNumber, Long headId, String headName, String headBirthText,
                                String headZodiac, String headTaisui, String cityDistrict, String address, String phone,
-                               int memberCount, long lanternCount, List<MemberRow> members) {
+                               int memberCount, long lanternCount, List<MemberRow> members, OffsetDateTime deletedAt,
+                               String deleteReason) {
     }
 }

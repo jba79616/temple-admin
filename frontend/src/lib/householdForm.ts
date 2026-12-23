@@ -14,7 +14,7 @@ export function toHouseholdForm(d: HouseholdDetail): HouseholdInput {
 }
 
 export function householdLabel(d: HouseholdDetail): string {
-  return `戶 ${d.householdNumber} ${d.members.find((m) => m.head)?.name ?? ''}`
+  return `戶 ${d.householdNumber} ${d.members.find((m) => m.head)?.name ?? d.headName ?? ''}`
 }
 
 const FILLABLE: (keyof MemberInput)[] = ['name', 'city', 'district', 'address', 'phone', 'birthGanzhi', 'birthMonth', 'birthDay', 'birthHourBranch']

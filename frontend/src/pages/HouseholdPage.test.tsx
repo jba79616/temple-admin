@@ -10,9 +10,10 @@ import HouseholdPage from './HouseholdPage'
 const api = vi.hoisted(() => ({
   lastYear: vi.fn(),
   get: vi.fn(), types: vi.fn(), byHousehold: vi.fn(), create: vi.fn(), status: vi.fn(), mailing: vi.fn(), search: vi.fn(),
+  deletePreview: vi.fn(), remove: vi.fn(), restore: vi.fn(),
 }))
 vi.mock('../api', () => ({
-  households: { get: api.get, search: api.search, addMember: vi.fn(), lastYear: api.lastYear },
+  households: { get: api.get, search: api.search, addMember: vi.fn(), lastYear: api.lastYear, deletePreview: api.deletePreview, remove: api.remove, restore: api.restore },
   lightTypes: { list: api.types },
   orders: { byHousehold: api.byHousehold, create: api.create },
   closings: { status: api.status },
@@ -28,7 +29,7 @@ const member = (id: number, name: string, head = false) =>
   ({ id, householdId: 1, name, head, gender: 'M', sortOrder: id, birthText: '吉', zodiac: null, taisui: null, birthMonthIsLeap: false, deleted: false }) as MemberView
 const DETAIL = {
   id: 1, householdNumber: 7, city: '雲林縣', district: '元長鄉', address: '中正路1號', phone: null, contactNote: null, notes: null, douHeadName: null, year: 2026,
-  members: [member(11, '王大', true), member(12, '王二')], records: [], deletedMembers: [],
+  members: [member(11, '王大', true), member(12, '王二')], records: [], deletedMembers: [], headName: '王大', deletedAt: null, deleteReason: null,
 } as HouseholdDetail
 const ORDER = { id: 501, totalDue: 300, paid: 300, items: [], payments: [{ amount: 300 }] } as unknown as OrderView
 
@@ -142,5 +143,68 @@ describe('price override dialog (ADMIN)', () => {
     await render()
     await click(chip('王二 光明燈'))
     expect(document.querySelector('button[aria-label="改價 王二 光明燈"]')).toBeNull()
+  })
+})
+
+describe('deleting the whole household', () => {
+  const alertDialog = () => document.querySelector<HTMLElement>('[role=alertdialog]')
+  const DELETED = {
+    ...DETAIL, members: [], deletedAt: '2026-12-23T10:00:00+08:00', deleteReason: '重複建檔',
+    deletedMembers: [
+      { id: 11, name: '王大', gender: 'M', birthText: '吉', deletedAt: '2026-12-23T10:00:00+08:00', deleteReason: '重複建檔', withHousehold: true },
+      { id: 13, name: '王早', gender: 'M', birthText: '吉', deletedAt: '2025-01-01T10:00:00+08:00', deleteReason: '往生', withHousehold: false },
+    ],
+  } as HouseholdDetail
+
+  async function openDialog() {
+    await render()
+    await click(buttonByText(m.container, '刪除整戶')!)
+    await flush(10)
+  }
+
+  it('warns about lanterns and payments, requires a reason, then shows the deleted household with a restore button', async () => {
+    api.deletePreview.mockResolvedValue({ memberCount: 2, years: [{ year: 2026, lanterns: 3, payments: 2, amount: 900 }] })
+    api.remove.mockResolvedValue(undefined)
+    await openDialog()
+    expect(alertDialog()!.textContent).toContain('民國 115 年：安燈 3 盞、收款 2 筆（NT$ 900）')
+    const confirm = buttonByText(alertDialog()!, '刪除整戶')!
+    expect(confirm.disabled).toBe(true)
+    await type(document.querySelector<HTMLInputElement>('#household-delete-reason')!, ' 重複建檔 ')
+    expect(confirm.disabled).toBe(false)
+
+    api.get.mockResolvedValue(DELETED)
+    await click(confirm)
+    await flush(10)
+    expect(api.remove).toHaveBeenCalledWith(1, '重複建檔')
+    expect(alertDialog()).toBeNull()
+    expect(m.container.textContent).toContain('這一戶已刪除')
+    expect(m.container.textContent).toContain('另有 1 位在整戶刪除前就個別刪除了')
+    expect(saveButtons()).toHaveLength(0)
+
+    api.get.mockResolvedValue(DETAIL)
+    api.restore.mockResolvedValue(DETAIL)
+    await click(buttonByText(m.container, '復原整戶（1 人）')!)
+    await flush(10)
+    expect(api.restore).toHaveBeenCalledWith(1)
+    expect(chip('王二 光明燈')).not.toBeNull()
+  })
+
+  it('shows no warning without lanterns or payments, and keeps the dialog open with the error when deleting fails', async () => {
+    api.deletePreview.mockResolvedValue({ memberCount: 2, years: [] })
+    api.remove.mockRejectedValue(new Error('第 7 戶已刪除'))
+    await openDialog()
+    expect(alertDialog()!.textContent).not.toContain('已經有安燈或收款')
+    await type(document.querySelector<HTMLInputElement>('#household-delete-reason')!, '搬走')
+    await click(buttonByText(alertDialog()!, '刪除整戶')!)
+    await flush(10)
+    expect(alertDialog()!.textContent).toContain('第 7 戶已刪除')
+  })
+
+  it('cannot confirm until the warning has loaded', async () => {
+    api.deletePreview.mockRejectedValue(new Error('連線失敗'))
+    await openDialog()
+    await type(document.querySelector<HTMLInputElement>('#household-delete-reason')!, '搬走')
+    expect(buttonByText(alertDialog()!, '刪除整戶')!.disabled).toBe(true)
+    expect(alertDialog()!.textContent).toContain('連線失敗')
   })
 })
