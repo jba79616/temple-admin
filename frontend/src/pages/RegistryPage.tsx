@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getCoreRowModel, getExpandedRowModel, type ColumnDef, type ExpandedState } from '@tanstack/react-table'
-import { ChevronRightIcon, RotateCcwIcon, SearchIcon } from 'lucide-react'
+import { ChevronRightIcon, RotateCcwIcon, SearchIcon, UsersIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { households as householdsApi, registry } from '@/api'
 import type { HouseholdRow, MemberRow, PageView } from '@/api/types'
@@ -214,7 +214,8 @@ export default function RegistryPage() {
   const pager = current && <Pager page={current.page} pages={current.totalPages} total={current.total} onPage={(n) => set({ page: String(n) })} />
 
   return (
-    <Page title="戶籍" description="全部成員的生辰與住址。點姓名改資料，點戶號進戶頁安燈。生肖黃底是今年犯太歲。">
+    <Page title="戶籍" description="全部成員的生辰與住址。點姓名改資料，點戶號進戶頁安燈。生肖黃底是今年犯太歲。"
+      actions={<Button asChild variant="outline"><Link to="/registry/duplicates"><UsersIcon />疑似重複</Link></Button>}>
       <Card size="sm">
         <CardContent className="flex flex-col gap-3">
           <div className="relative">

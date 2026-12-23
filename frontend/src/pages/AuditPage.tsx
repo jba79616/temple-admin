@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AUDIT_ACTION, TABLE_NAME } from '@/lib/labels'
 import { rocDateTime } from '@/lib/roc'
 
-const TABLES = ['members', 'households', 'light_types', 'system_configs', 'mailing_recipients']
+const TABLES = ['members', 'households', 'light_types', 'system_configs', 'mailing_recipients', 'duplicate_dismissals']
 const ALL = '_all'
 
 function diff(before: string | null, after: string | null): string {

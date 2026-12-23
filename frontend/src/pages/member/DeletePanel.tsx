@@ -14,7 +14,7 @@ export default function DeletePanel({ removal, name, newHeadCandidates }: { remo
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>刪除成員 {name}</DialogTitle>
-          <DialogDescription>歷年安燈紀錄全部保留，今年已安的燈留到年底，疏文照印。刪除後可在戶頁「已刪除成員」復原。</DialogDescription>
+          <DialogDescription>刪除後不再出現在搜尋、名冊和列印，今年已安的燈也不會再印。安燈、單據與收款紀錄都保留，之後可以在戶頁「已刪除成員」復原。</DialogDescription>
         </DialogHeader>
         <form id="delete-form" onSubmit={(e) => { e.preventDefault(); if (removal.canConfirm) removal.confirm() }}>
           <FieldGroup className="gap-4">

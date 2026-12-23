@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { households, members as membersApi } from '@/api'
 import type { HouseholdDetail, MemberInput, MemberView } from '@/api/types'
 import Crumbs from '@/components/Crumbs'
+import { useDuplicateWarning } from '@/components/DuplicateWarning'
 import MemberFields from '@/components/MemberFields'
 import { ErrorAlert, Page, PageLoading } from '@/components/Page'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -36,6 +37,8 @@ export default function MemberPage() {
   const move = useMemberMove(member)
   const removal = useMemberRemoval(member, headWithOthers)
 
+  const duplicate = useDuplicateWarning()
+
   const dirty = isMemberDirty(form, member)
   useUnsavedGuard(dirty && !saving && !removal.busy && !move.busy)
 
@@ -50,10 +53,11 @@ export default function MemberPage() {
   if (!member || !form || !household) return <PageLoading error={error} width="narrow" />
 
   async function save() {
-    if (!form) return
+    if (!form || saving) return
     setError('')
     setSaving(true)
     try {
+      if (!(await duplicate.confirmSave([form], memberId))) return
       const updated = await membersApi.update(memberId, form)
       setMember(updated)
       setForm(toMemberInput(updated))
@@ -86,6 +90,7 @@ export default function MemberPage() {
         </Card>
         <MemberCheck form={form} savedTaisui={member.taisui} currentYear={currentYear} />
       </div>
+      {duplicate.dialog}
       <MovePanel move={move} name={member.name} blockedAsHead={headWithOthers} />
       <DeletePanel removal={removal} name={member.name} newHeadCandidates={headWithOthers ? others : null} />
     </Page>

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { households } from '@/api'
 import type { HouseholdInput, MemberInput } from '@/api/types'
 import Crumbs from '@/components/Crumbs'
+import { useDuplicateWarning } from '@/components/DuplicateWarning'
 import MemberFields from '@/components/MemberFields'
 import { ErrorAlert, Page, PageLoading } from '@/components/Page'
 import RegionInput from '@/components/RegionInput'
@@ -48,6 +49,7 @@ export default function HouseholdFormPage() {
   }, [focusKey])
 
   const [saving, setSaving] = useState(false)
+  const duplicate = useDuplicateWarning()
   const members = newHouseholdMembers(people.map((p) => p.value))
   const cannotSave = saving || (!editing && !members.ok)
 
@@ -61,6 +63,7 @@ export default function HouseholdFormPage() {
         toast.success('戶資料已儲存')
         navigate(`/households/${id}`)
       } else if (members.ok) {
+        if (!(await duplicate.confirmSave([members.head, ...members.others]))) return
         const created = await households.create({ ...form, head: members.head, others: members.others })
         toast.success(`已建立戶 ${created.householdNumber}`)
         navigate(`/households/${created.id}`)
@@ -97,6 +100,7 @@ export default function HouseholdFormPage() {
     <Page width="narrow">
       <Crumbs items={editing ? [{ to: `/households/${id}`, label: title }, { label: '改戶資料' }] : [{ label: '新增戶' }]} />
       <ErrorAlert>{error}</ErrorAlert>
+      {duplicate.dialog}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{editing ? '地址、聯絡方式與斗首' : '戶資料'}</CardTitle>

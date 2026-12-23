@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login } from './helpers'
+import { createHousehold, login } from './helpers'
 
 test.beforeEach(async ({ page }) => { await login(page) })
 
@@ -44,8 +44,14 @@ test('new household: type several members with the keyboard and create them in o
 })
 
 test('registry search finds a household by address', async ({ page }) => {
+  // 用自己建的門牌找：住址欄顯示的是戶長自己的住址，戶地址符合的舊資料不一定看得到關鍵字，不能只看第一列有沒有「新庄」
+  const stamp = Date.now().toString().slice(-6)
+  const h = await createHousehold(page, `地址戶${stamp}`, `新庄${stamp}號`)
   await page.goto('/registry?view=households&lit=false&page=0')
-  await page.locator('#registry-q').fill('新庄')
+  await page.locator('#registry-q').fill(`新庄${stamp}`)
   await expect(page).toHaveURL(/q=%E6%96%B0%E5%BA%84/)
-  await expect(page.locator('tbody tr').first()).toContainText('新庄')
+  await expect(page.getByText('共 1 筆').first()).toBeVisible()
+  const row = page.locator('tbody tr', { has: page.getByRole('link', { name: `地址戶${stamp}`, exact: true }) })
+  await expect(row).toContainText(String(h.householdNumber))
+  await expect(row).toContainText(`新庄${stamp}號`)
 })

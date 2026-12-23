@@ -31,6 +31,7 @@ const ScanConfirmPage = lazyPage(() => import('./pages/scan/ScanConfirmPage'))
 const AuditPage = lazyPage(() => import('./pages/AuditPage'))
 const UsersPage = lazyPage(() => import('./pages/UsersPage'))
 const ChantPage = lazyPage(() => import('./pages/ChantPage'))
+const DuplicatesPage = lazyPage(() => import('./pages/DuplicatesPage'))
 const ReprintPage = lazyPage(() => import('./pages/ReprintPage'))
 
 // 列印頁與管理頁另外切成小檔，櫃台平常用不到就不先下載；部署新版後舊分頁載不到舊檔會自動重新整理（lazyPage）
@@ -52,6 +53,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<SearchPage />} />
           <Route path="/registry" element={<RegistryPage />} />
+          <Route path="/registry/duplicates" element={<DuplicatesPage />} />
           <Route path="/households/new" element={<HouseholdFormPage />} />
           <Route path="/households/:id" element={<HouseholdPage />} />
           <Route path="/households/:id/edit" element={<HouseholdFormPage />} />

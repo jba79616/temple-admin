@@ -17,6 +17,6 @@ export const AUDIT_ACTION: Record<string, string> = { INSERT: '新增', UPDATE: 
 export const TABLE_NAME: Record<string, string> = {
   households: '戶', members: '成員', light_types: '燈種', light_orders: '單據', light_order_items: '單據明細',
   annual_light_records: '年度安燈', payments: '收款', daily_closings: '日結', system_configs: '設定', users: '使用者',
-  mailing_recipients: '帖子名單', chant_programs: '頌經錄音', chant_segments: '頌經錄音段落', chant_templates: '頌經片頭片尾樣板',
+  mailing_recipients: '帖子名單', duplicate_dismissals: '不是重複', chant_programs: '頌經錄音', chant_segments: '頌經錄音段落', chant_templates: '頌經片頭片尾樣板',
   chant_jobs: '頌經匯出', audio_assets: '音檔',
 }

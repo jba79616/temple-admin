@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, SkipForwardIcon, ZoomInIcon, ZoomOut
 import { toast } from 'sonner'
 import { households as householdsApi, lightTypes as lightTypesApi, scan as scanApi } from '@/api'
 import type { DraftDetail, HouseholdDetail, LightType, PaperRectView } from '@/api/types'
+import { useDuplicateWarning } from '@/components/DuplicateWarning'
 import LanternMatrix from '@/components/LanternMatrix'
 import { ErrorAlert, PageLoading } from '@/components/Page'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -46,6 +47,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
   const [armed, setArmed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const { confirmSave, dialog: duplicateDialog } = useDuplicateWarning()
   const matrixRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -145,6 +147,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
     setSaving(true)
     setError('')
     try {
+      if (!(await confirmSave(inputs))) return
       const result = await scanApi.confirm(draftId, { registeredOn: regDate, items: registrationItems(changes), newMembers: inputs })
       toast.success(result.orderId
         ? `戶 ${data.draft.summary.householdNumber} 已存檔：單號 #${result.orderId}，收 ${money(result.totalDue)}`
@@ -155,7 +158,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
     } finally {
       setSaving(false)
     }
-  }, [data, saving, status, people, armed, untouchedUncertain, slotProblems.length, draftId, regDate, changes, goTo])
+  }, [data, saving, status, people, armed, untouchedUncertain, slotProblems.length, draftId, regDate, changes, goTo, confirmSave])
 
   const skip = useCallback(async () => {
     if (!data || status === 'CONFIRMED') return
@@ -179,7 +182,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
       const target = e.target as HTMLElement | null
       if (e.key === 'Enter') {
         if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-        if (document.querySelector('[data-radix-popper-content-wrapper], [role=dialog]')) return
+        if (document.querySelector('[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog]')) return
         // 其他按鈕、連結照常；格子、輸入框、空白處按 Enter 都是確認存檔
         if (target?.closest('a, button:not([data-chip]):not([data-lamp]), select, textarea')) return
         e.preventDefault()
@@ -255,6 +258,7 @@ function ConfirmScreen({ draftId }: { draftId: number }) {
       </div>
 
       <ErrorAlert>{error}</ErrorAlert>
+      {duplicateDialog}
       {s.warnings.length > 0 && (
         <Alert variant="warning"><AlertDescription className="text-warning-foreground">{s.warnings.map((w, i) => <div key={i}>{w}</div>)}</AlertDescription></Alert>
       )}

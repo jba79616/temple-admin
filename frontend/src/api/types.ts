@@ -128,6 +128,45 @@ export interface DeletedMemberView {
   withHousehold: boolean
 }
 
+export interface DuplicatePerson {
+  id: number
+  householdId: number
+  householdNumber: number
+  headName: string | null
+  name: string
+  gender: string | null
+  head: boolean
+  cityDistrict: string
+  address: string
+  phone: string
+  birthText: string
+  /** 目前年度在前；系統年度已調成明年時，日曆上今年的也列 */
+  lanterns: { year: number; lanterns: string[] }[]
+}
+
+/** LIKELY 很可能（同姓名同生辰）、POSSIBLE 可能（同姓名同地址） */
+export type DuplicateLevel = 'LIKELY' | 'POSSIBLE'
+
+export interface DuplicateReason {
+  kind: 'BIRTH' | 'ADDRESS'
+  memberIds: number[]
+}
+
+export interface DuplicateGroup {
+  key: string
+  level: DuplicateLevel
+  reasons: DuplicateReason[]
+  people: DuplicatePerson[]
+}
+
+export type DuplicateCheckPerson = Pick<MemberInput, 'name' | 'birthGanzhi' | 'birthMonth' | 'birthMonthIsLeap' | 'birthDay'>
+
+/** name 是正要存的人，people 是已經在籍的 */
+export interface DuplicateMatch {
+  name: string
+  people: DuplicatePerson[]
+}
+
 export type LightCategory = 'GENERAL' | 'BAGUA'
 
 export interface LightType {

@@ -1,7 +1,7 @@
 import { api, errorOf } from './client'
 import { putFile } from './upload'
 import type { ChantJob, ChantPeaks, ChantSettings, ChantSlot, ChantUploadResult, ChantYear, EditList } from './types'
-import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, FormKind, FormScope, HouseholdDeletePreview, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintBatch, PrintKind, PrintedCard, RebuildReport, RegisteredForm, ReprintFilter, ReprintSummary, ReprintUnit, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
+import type { ApplicationForm, AssignRequest, AuditView, BaguaCards, BatchDetail, BatchSummary, Cards, ChantList, ClosingView, ConfigView, ConfirmRequest, ConfirmResult, CreateCorrectionRequest, CreateOrderRequest, DayStatus, DaySummary, DraftDetail, DraftSummary, DuplicateCheckPerson, DuplicateGroup, DuplicateMatch, FormKind, FormScope, HouseholdDeletePreview, HouseholdDetail, HouseholdInput, HouseholdRow, HouseholdSnapshot, HouseholdSummary, LastYearView, LegacyImportReport, LightCategory, LightType, MailingImportReport, MailingInput, MailingView, Me, MemberInput, MemberRow, MemberView, NameList, OrderView, PageView, PrintBatch, PrintKind, PrintedCard, RebuildReport, RegisteredForm, ReprintFilter, ReprintSummary, ReprintUnit, Role, ScanPageView, TaisuiView, UserView, Wenshu, WenshuBatch } from './types'
 
 export const auth = {
   login: (username: string, password: string) => api<Me>('/api/auth/login', { method: 'POST', json: { username, password } }),
@@ -30,6 +30,16 @@ export const members = {
   setHead: (id: number) => api<MemberView>(`/api/members/${id}/head`, { method: 'POST' }),
   restore: (id: number) => api<MemberView>(`/api/members/${id}/restore`, { method: 'POST' }),
   move: (id: number, householdId: number) => api<MemberView>(`/api/members/${id}/move`, { method: 'POST', json: { householdId } }),
+}
+
+/** 疑似重複的在籍成員 */
+export const duplicates = {
+  groups: () => api<DuplicateGroup[]>('/api/duplicates'),
+  /** 標「不是重複」，回傳這一組的成員編號（復原時帶回去） */
+  dismiss: (key: string) => api<number[]>('/api/duplicates/dismiss', { method: 'POST', json: { key } }),
+  undoDismiss: (memberIds: number[]) => api<void>('/api/duplicates/undo-dismiss', { method: 'POST', json: { memberIds } }),
+  /** 存檔前的提醒：已在籍、同姓名同生辰的人；memberId 是正在修改的那位 */
+  check: (people: DuplicateCheckPerson[], memberId?: number) => api<DuplicateMatch[]>('/api/duplicates/check', { method: 'POST', json: { memberId: memberId ?? null, people } }),
 }
 
 export const lightTypes = {
